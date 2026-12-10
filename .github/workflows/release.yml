@@ -82,7 +82,7 @@ jobs:
         run: python scripts/build_zipapp.py --out dist
       - name: Smoke test
         run: python scripts/smoke_test.py -- python dist/paneboard.pyz
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-zipapp
           path: dist/paneboard.pyz
@@ -122,7 +122,7 @@ jobs:
           if [ -f "$RUNNER_TEMP/unzipped/paneboard/paneboard.exe" ]; then BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard.exe"; else BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard"; fi
           chmod +x "$BIN"  # belt and braces if python -m zipfile was used
           python scripts/smoke_test.py -- "$BIN"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-bundle-${{ matrix.label }}
           path: dist/paneboard-*.zip
