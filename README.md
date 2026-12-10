@@ -1,6 +1,6 @@
 # Paneboard
 
-Paneboard (formerly Dock) is an open-source, local-first dashboard and CLI command center for developers on **Windows and macOS/Linux**. One page brings together your tasks (**Owner Review Queue** for Jira + ad-hoc sessions), calendar, open work, Claude Code and Antigravity (`agy`) activity, **Leadership Wins & Delivered Value**, **Session Outcomes Tracking**, and optional managed terminals. It runs as a small Python server on your own machine, uses only the Python standard library (with optional `pywinpty` on Windows for full ConPTY terminals), and has no build step and no telemetry. Nothing is configured by default: you point it at the folders you want it to read.
+Paneboard is an open-source, local-first dashboard and CLI command center for developers, engineering managers, and TPMs on **Windows and macOS/Linux**. One page brings together your tasks (**Owner Review Queue** for Jira + ad-hoc sessions), **Team & TPM Insights** (team tasks, Jira-to-commit linkage, and cross-repo delivery tracking), calendar, open work, Claude Code and Antigravity (`agy`) activity, **Leadership Wins & Delivered Value**, **Session Outcomes Tracking**, and optional managed terminals. It runs as a small Python server on your own machine, uses only the Python standard library (with optional `pywinpty` on Windows for full ConPTY terminals), and has no build step and no telemetry. On startup, Paneboard automatically discovers accessible local git repositories so core views work out of the box without editing JSON; optional sources (Obsidian, Jira, calendars) stay off until you configure them.
 
 - **Try it in your browser (zero backend, canned data):** [Interactive Static Demo](docs/demo/index.html)
 - **Architecture, specs & build status:** [Product Storyboard](docs/storyboard/index.html)
@@ -11,13 +11,14 @@ Status: v0.1 preview (`oss-prep`). See [Status and limits](#status-and-limits) b
 
 ## Highlights
 
-- **Insights → Leadership Wins & Delivered Value (`#/insights`, `GET /api/insights/impact`, `POST /api/insights/impact/ai-summary`)**: translates local sessions and commits into a **Top 10 Business Impacts** executive digest (plain English) paired with **Approx. AI Build Cost**, tokens used, cache hit rate, 5 business categories (**New Features**, **SEO, Content & Marketing**, **Performance & Reliability**, **CI/CD, DevOps & Release**, and **Security & Quality**), **1-click Copy Leadership Update** (Executive summary vs Engineering detail), and **Generate AI Summary** using your own local **Claude Code (`claude`)** or **Antigravity (`agy`)** CLI in read-only, tool-free print mode.
+- **Team & TPM Insights (`#/team`, `GET /api/team/insights`)**: built for **Engineering Managers and TPMs** to track team members' assigned manual tasks, linked Jira issues, cross-repo delivery stage (`Shipped to prod` / `In dev` / `Pending`), and commit-driven contributor insights in one view — enriching manual team records with read-only git logs and cached Jira cross-links (zero raw email or path leakage).
+- **Insights → Leadership Wins & Delivered Value (`#/insights`, `GET /api/insights/impact`, `POST /api/insights/impact/ai-summary`)**: translates local sessions and commits into a **Top 10 Business Impacts** executive digest (CEO/Director-ready plain English) paired with **Approx. AI Build Cost**, tokens used, cache hit rate, 5 business categories (**New Features**, **SEO, Content & Marketing**, **Performance & Reliability**, **CI/CD, DevOps & Release**, and **Security & Quality**), **1-click Copy Leadership Update** (Executive summary vs Engineering detail), and **Generate AI Summary** using your own local **Claude Code (`claude`)** or **Antigravity (`agy`)** CLI in read-only, tool-free print mode.
 - **Tasks → Owner Review Queue (`#/tasks`)**: tracks both **Jira stories** (key extraction + cached Jira cross-link) and **ad-hoc Claude Code / `agy` sessions** (customer observations, screenshots/UI fixes, error log fixes) showing the full **cause / problem statement**, commit SHA(s), `Dev ✓ / Prod ⏳`, simple **`Open` / `Pending` / `Closed`** owner status, and 1-click *Add to My Tasks*.
-- **Calmer grouped sidebar & automatic repo discovery**: organizes all 14 routes into **Core Command**, a collapsible **Workspace & Tools** group, and footer-pinned **Settings**. On startup, Paneboard automatically discovers accessible local git repositories in your common workspace folders (plus any explicit `sources.git.repos`; disable with `PANEBOARD_AUTO_REPOS=0`) so the `#/terminals` launcher, Sessions, and Insights work out of the box without editing JSON.
+- **Calmer grouped sidebar, automatic startup repo discovery & 50-repo fast path**: organizes all 14 routes into **Core Command**, a collapsible **Workspace & Tools** group, and footer-pinned **Settings**. On startup, Paneboard automatically discovers and populates accessible local git repositories (up to 50 repos) from your common workspace folders and local transcripts (plus any explicit `sources.git.repos`; disable with `PANEBOARD_AUTO_REPOS=0`) and uses a fast, bounded git scan + caching path so `#/terminals`, Sessions, Insights, and Team & TPM Insights load rapidly without editing JSON.
 - **Windows + macOS/Linux parity**: managed PTYs work on Windows via optional `pywinpty` ConPTY + Job Object tree kill (with pipe fallback) and on macOS/Linux via Python stdlib `pty` + `termios` + `os.killpg` with **zero extra dependencies**. Use **`paneboard wrap <cli>`** to mirror CLIs started in your own Windows Terminal or macOS/Linux Terminal live into Paneboard, or click **Resume in Terminal** (`claude --resume`) from `#/sessions`.
 - **Session Outcomes Tracker (`#/sessions`)**: 100% Python stdlib, cross-platform Windows and macOS path decoding, read-only `git --no-optional-locks` correlation mapping every Claude Code and `agy` prompt to commit SHAs and branch resolution (`Done in prod`, `Done in dev`, `Not merged`, `Uncommitted`, `No commits`, `Untracked`) with local manual overrides.
 - **Opt-in Pane Relay (`#/terminals`)**: off by default; hand off commits or validation findings between any two managed panes in the same repo with **Draft & Confirm** default, **idle-only delivery**, a **3-round cap**, and full classifier, audit, and kill-switch enforcement.
-- **Safety-first controls**: loopback-only bind, per-start CSRF token (`X-Paneboard-Token` + legacy `X-Dock-Token`), dynamic SHA-256 CSP, strict/heuristic input classifier with typed-session-ID high-risk confirm, per-session exact-match allowlist, restart-persistent kill switch (`paneboard-killswitch.json`), and keyed HMAC-chained audit log.
+- **Safety-first controls**: loopback-only bind, per-start CSRF token (`X-Paneboard-Token`), dynamic SHA-256 CSP, strict/heuristic input classifier with typed-session-ID high-risk confirm, per-session exact-match allowlist, restart-persistent kill switch (`paneboard-killswitch.json`), and keyed HMAC-chained audit log.
 
 ## What you get
 
@@ -29,8 +30,8 @@ Hash routes, for example `#/home`. "Server" means the page needs the local serve
 | Tasks | **Owner Review Queue** (tracks Jira stories + ad-hoc Claude/`agy` sessions with full cause/problem statements, commit SHAs, `Dev ✓ / Prod ⏳`, `Open` / `Pending` / `Closed` owner status & 1-click *Add to My Tasks*) plus manual task list | static for manual tasks; server for Owner Review Queue |
 | Calendar | Month grid and day agenda; optional read-only Google or Outlook feeds via secret iCal link | static for own events; server for feeds |
 | Projects | Projects with progress | static |
-| Insights | **Leadership Wins & Delivered Value** (5 business categories + tokens ROI + 1-click **Copy Leadership Update** in Executive or Engineering detail), usage, token efficiency, optional token-only daily/weekly budgets, and **Pause new launches** toggle | server |
-| Team | Team cards | static |
+| Insights | **Leadership Wins & Delivered Value** (**Top 10 Business Impacts** in plain English, **Approx. AI Build Cost**, **Generate AI Summary** via local Claude/`agy`, 5 business categories, tokens ROI & 1-click **Copy Leadership Update** in Executive or Engineering detail), usage, token efficiency, optional token-only daily/weekly budgets, and **Pause new launches** toggle | server |
+| Team | **Team & TPM Insights** for Engineering Managers & TPMs: assigned manual tasks, linked Jira issues, cross-repo commit delivery stages (`Shipped to prod` / `In dev` / `Pending`), and contributor insights (`GET /api/team/insights`) | static for manual team/tasks; server for live Team & TPM Insights |
 | Settings | Pinned in sidebar footer: name, 6-shade theme picker, focus length, calendar and Jira setup, **Safety & Audit** panel (persistent kill switch & audit tail), reset | static (integrations & safety panel need server) |
 | Open items | Unchecked boxes in your Obsidian vault, Claude memory notes, dirty or unpushed git worktrees | server |
 | My work | Jira issues assigned to you (read-only) | server |
@@ -82,7 +83,7 @@ Add sources in `paneboard.config.json`. Start from `paneboard.config.example.jso
 }
 ```
 
-Paneboard looks for the file in this order: `PANEBOARD_CONFIG` (legacy `DOCK_CONFIG`), the current directory, then the platform config folder. All keys and environment variables are in [docs/config.md](docs/config.md).
+Paneboard looks for the file in this order: `PANEBOARD_CONFIG`, the current directory, then the platform config folder. All keys and environment variables are in [docs/config.md](docs/config.md).
 
 Run `paneboard doctor` to print the version, which config file and data folder were found, which sources are configured, whether managed terminals and PTY support are active, and which agent CLIs are on your PATH. It prints facts only, with your home folder shown as `~`, and executes nothing.
 
@@ -108,7 +109,7 @@ Grok bots, Muse and similar phone or desktop apps appear on the Terminals page a
 
 ## Privacy and security
 
-- Loopback only. The server binds to `127.0.0.1` and refuses any other `Host` header. Writes need a per-start random token (`X-Paneboard-Token`, plus legacy `X-Dock-Token`, fetched from `GET /api/csrf`), a matching `Origin`, and `Sec-Fetch-Site` validation. HTML responses emit a dynamic SHA-256 `Content-Security-Policy` with zero inline `on*=` handlers. Static files are an allowlist of two paths.
+- Loopback only. The server binds to `127.0.0.1` and refuses any other `Host` header. Writes need a per-start random token (`X-Paneboard-Token`, fetched from `GET /api/csrf`), a matching `Origin`, and `Sec-Fetch-Site` validation. HTML responses emit a dynamic SHA-256 `Content-Security-Policy` with zero inline `on*=` handlers. Static files are an allowlist of two paths.
 - No telemetry, no accounts, no analytics.
 - Reads are read-only: transcripts, vaults and git repos (`git --no-optional-locks`) are never modified. Transcript text shown in Sessions is redacted for common secret shapes. That is pattern matching, not a guarantee.
 
@@ -116,12 +117,12 @@ Where data is stored (first match wins):
 
 | Order | Location |
 | --- | --- |
-| 1 | `PANEBOARD_DATA_DIR` or `--data-dir` (legacy `DOCK_DATA_DIR`) |
+| 1 | `PANEBOARD_DATA_DIR` or `--data-dir` |
 | 2 | `dataDir` in the config file |
-| 3 | The checkout folder, when started with `python serve.py` or when it already holds legacy data files |
+| 3 | The checkout folder, when started with `python serve.py` or when it already holds local Paneboard data files |
 | 4 | Windows `%LOCALAPPDATA%\paneboard`, macOS `~/Library/Application Support/paneboard`, Linux `$XDG_DATA_HOME/paneboard` or `~/.local/share/paneboard` |
 
-Files there: `dock-data.local.json` (tasks and settings, plus `.bak1` to `.bak3`), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, `dock.log`, plus `paneboard-audit.jsonl` and `paneboard-killswitch.json` when terminals are used.
+Files there: your local Paneboard state file (tasks and settings, plus `.bak1` to `.bak3`), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, the local server log, plus `paneboard-audit.jsonl` and `paneboard-killswitch.json` when terminals are used.
 
 Secrets (calendar iCal links, Jira token): on Windows they are encrypted with DPAPI for the current user. On macOS and Linux they are stored as plain text in a file with mode 0600. Anything running as your user can read them, so treat your account as the boundary. The Settings page states which method is active.
 
@@ -137,7 +138,7 @@ Nothing else is sent anywhere. Full detail: [docs/security.md](docs/security.md)
 
 - v0.1 preview on `oss-prep`. All P1–P6 features are implemented and covered by the local unittest suite on Windows; real-hardware hand-testing on macOS/Linux and Python 3.9 is not yet done.
 - Remaining before public v0.1 release: physical macOS/Linux POSIX PTY & `paneboard wrap` hand-tests, real Codex & Gemini CLI hand-runs and captured tool-approval fixtures, external security audit, signed releases with SHA256 checksums, a PyPI package, and syncing `oss-prep` to `public-main`. See [docs/roadmap.md](docs/roadmap.md) and [docs/storyboard/index.html](docs/storyboard/index.html).
-- Token and usage numbers are estimates from local logs (tokens only, no dollar price table). Paneboard does not know your plan limits.
+- Token and usage numbers are estimates from local logs. Optional budgets are token-only, while Insights also computes an approximate API-equivalent AI build cost from local token counts; Paneboard does not know your plan limits.
 - Common questions: [docs/faq.md](docs/faq.md).
 
 ## Contributing and tests

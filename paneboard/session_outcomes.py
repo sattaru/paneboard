@@ -11,6 +11,7 @@ Safety & privacy invariants:
   - Never returns raw tool outputs or full filesystem paths (only repo basename and opaque repoId).
   - Redacts secrets from problem statements and commit subjects before returning.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -58,7 +59,7 @@ PATH_ARG_KEYS = ("Cwd", "DirectoryPath", "SearchPath", "AbsolutePath", "TargetFi
 HUGE_LINE = 2 * 1024 * 1024
 GIT_TIMEOUT = 6
 DEFAULT_TTL = 30
-DEFAULT_DAYS = 30
+DEFAULT_DAYS = 7
 MAX_DAYS = 120
 ITEM_CAP = 200
 MAX_COMMITS_PER_SESSION = 20
@@ -324,10 +325,91 @@ def _run_git(cwd, args, timeout=GIT_TIMEOUT):
         return -1, ""
 
 
+def _run_git_stdin(cwd, args, stdin_text, timeout=GIT_TIMEOUT):
+    """Strictly read-only git helper accepting bounded stdin text (e.g. cat-file --batch-check)."""
+    cmd = ["git", "--no-optional-locks", "-C", cwd] + list(args)
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        p = subprocess.run(
+            cmd,
+            input=stdin_text,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+            **kw,
+        )
+        return p.returncode, p.stdout
+    except (OSError, subprocess.SubprocessError):
+        return -1, ""
+
+
+def _read_worktrees_from_common_dir(common_git_dir):
+    """Read linked worktree paths directly from <common_git_dir>/worktrees/*/gitdir (zero subprocesses)."""
+    paths = []
+    wt_root = os.path.join(common_git_dir, "worktrees")
+    try:
+        entries = os.listdir(wt_root)
+    except OSError:
+        return paths
+    for name in entries:
+        gd_file = os.path.join(wt_root, name, "gitdir")
+        try:
+            with open(gd_file, "r", encoding="utf-8", errors="replace") as fh:
+                raw = fh.readline().strip()
+        except OSError:
+            continue
+        if not raw:
+            continue
+        if not os.path.isabs(raw):
+            raw = os.path.normpath(os.path.join(wt_root, name, raw))
+        # gitdir points to <worktree>/.git
+        base = os.path.basename(raw.rstrip("/\\"))
+        wt = os.path.dirname(raw.rstrip("/\\")) if base == ".git" else raw
+        if wt:
+            paths.append(wt)
+    return paths
+
+
 def _list_worktree_paths(repo_path):
-    """Return discovered worktree paths for repo_path (read-only), or [] on failure."""
+    """Return discovered worktree paths for repo_path (read-only), or [] on failure.
+
+    Fast path: read .git/worktrees/*/gitdir (and linked worktree .git files via commondir)
+    directly in pure Python to avoid spawning git per repo. Falls back to git only if needed.
+    """
     if not repo_path or not os.path.isdir(repo_path):
         return []
+    git_entry = os.path.join(repo_path, ".git")
+    if os.path.isdir(git_entry):
+        return _read_worktrees_from_common_dir(git_entry)
+    if os.path.isfile(git_entry):
+        try:
+            with open(git_entry, "r", encoding="utf-8", errors="replace") as fh:
+                first = fh.readline().strip()
+            if first.lower().startswith("gitdir:"):
+                gd = first[7:].strip()
+                if gd and not os.path.isabs(gd):
+                    gd = os.path.normpath(os.path.join(repo_path, gd))
+                common = gd
+                cfile = os.path.join(gd, "commondir")
+                if os.path.isfile(cfile):
+                    with open(cfile, "r", encoding="utf-8", errors="replace") as cfh:
+                        crel = cfh.readline().strip()
+                    if crel:
+                        common = crel if os.path.isabs(crel) else os.path.normpath(os.path.join(gd, crel))
+                paths = []
+                if os.path.basename(common.rstrip("/\\")) == ".git":
+                    main_wt = os.path.dirname(common.rstrip("/\\"))
+                    if main_wt:
+                        paths.append(main_wt)
+                paths.extend(_read_worktrees_from_common_dir(common))
+                return paths
+        except OSError:
+            pass
     rc, out = _run_git(repo_path, ["worktree", "list", "--porcelain"])
     if rc != 0:
         return []
@@ -381,10 +463,6 @@ class RepoIndex:
                 for wt in _list_worktree_paths(raw):
                     if wt not in candidates:
                         candidates.append(wt)
-                    if os.path.isdir(wt):
-                        wtp = os.path.realpath(wt)
-                        if wtp and wtp not in candidates:
-                            candidates.append(wtp)
 
             for cand in candidates:
                 norm = normalize_path(cand)
@@ -394,36 +472,42 @@ class RepoIndex:
                 if low in seen_paths:
                     continue
                 seen_paths.add(low)
-                wt_disk = cand if os.path.isdir(cand) else raw
-                entry = _RepoEntry(raw, wt_disk, rname, rid, norm)
+                # Avoid eager os.path.isdir() on hundreds of linked worktrees during index build;
+                # dirty_count() verifies os.path.isdir(worktree_path) lazily only when needed.
+                entry = _RepoEntry(raw, cand, rname, rid, norm)
                 self._path_entries.append(entry)
                 for ek in entry.enc_keys:
                     self._enc_entries.append((ek, entry))
 
         self._path_entries.sort(key=lambda e: -len(e.norm_low))
         self._enc_entries.sort(key=lambda pair: -len(pair[0]))
+        self._match_cache = {}
+
+    def _match_norm(self, cand):
+        for e in self._path_entries:
+            if cand == e.norm_path or cand.startswith(e.norm_path + "/"):
+                return e
+        low = cand.lower()
+        for e in self._path_entries:
+            if low == e.norm_low or low.startswith(e.norm_low + "/"):
+                return e
+        return None
 
     def match_path(self, path):
         """Match an absolute/file:// path (or subpath) against configured repos/worktrees."""
         norm = normalize_path(path)
         if not norm:
             return None
-        candidates = [norm]
-        if os.path.exists(norm):
+        if norm in self._match_cache:
+            return self._match_cache[norm]
+        hit = self._match_norm(norm)
+        if hit is None and os.path.exists(norm):
             rp = normalize_path(os.path.realpath(norm))
-            if rp and rp not in candidates:
-                candidates.append(rp)
-        # Try exact/prefix case-sensitive first, then case-insensitive (Windows/macOS friendly)
-        for cand in candidates:
-            for e in self._path_entries:
-                if cand == e.norm_path or cand.startswith(e.norm_path + "/"):
-                    return e
-        for cand in candidates:
-            low = cand.lower()
-            for e in self._path_entries:
-                if low == e.norm_low or low.startswith(e.norm_low + "/"):
-                    return e
-        return None
+            if rp and rp != norm:
+                hit = self._match_norm(rp)
+        if len(self._match_cache) < 4096:
+            self._match_cache[norm] = hit
+        return hit
 
     def match_claude(self, pdir, cwd=""):
         """Match a Claude session using cwd first, then encoded pdir (handles hyphens on Windows & macOS)."""
@@ -448,6 +532,139 @@ class RepoIndex:
 
 
 _ANSI_CSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# Fast raw-byte pre-filters so lines that cannot yield prompts, images, toolPaths, or commit SHAs skip json.loads.
+_CLAUDE_KEEP_TOKENS = (
+    b'"type":"user"',
+    b'"type":"assistant"',
+    b'"type":"ai-title"',
+    b'"type": "user"',
+    b'"type": "assistant"',
+    b'"type": "ai-title"',
+)
+_BYTES_BRACKET_SHA_RE = re.compile(
+    rb"\[[A-Za-z0-9._/@-][A-Za-z0-9._/@\\() -]{0,80} [0-9a-f]{7,40}\]"
+)
+_BYTES_COMMIT_SHA_LOCAL_RE = re.compile(
+    rb"(?i)commit(?:ted)?(?:\s+(?:id|sha|hash|as))?\s*:?\s+`?[0-9a-f]{7,40}\b"
+)
+_COMMIT_PREFIX_TOKENS = (b"commit", b"Commit", b"COMMIT")
+_BYTES_CLAUDE_TS_RE = re.compile(rb'"timestamp"\s*:\s*"([^"]{10,40})"')
+_BYTES_CLAUDE_BRANCH_RE = re.compile(rb'"gitBranch"\s*:\s*"([^"\\]{1,120})"')
+_BYTES_AGY_TS_RE = re.compile(rb'"(?:created_at|timestamp)"\s*:\s*"([^"]{10,40})"')
+_NAME_REV_SUFFIX_RE = re.compile(r"(?:[~^][0-9]*)+$")
+
+
+def _fast_ts_from_raw(raw, rx):
+    """Extract ISO timestamp from head/tail slice of a JSONL line without full JSON decoding."""
+    mt = rx.search(raw[:1024])
+    if not mt and len(raw) > 1024:
+        mt = rx.search(raw[-1024:])
+    if mt:
+        return _parse_ts(mt.group(1).decode("ascii", "replace"))
+    return None
+
+
+def _has_sha_hint_bytes(raw):
+    """Fast C-level check before regex: returns True only if raw bytes could match RX_COMMIT_WORD or RX_GIT_COMMIT_OUT."""
+    for tok in _COMMIT_PREFIX_TOKENS:
+        pos = 0
+        while True:
+            idx = raw.find(tok, pos)
+            if idx < 0:
+                break
+            if (idx == 0 or not (65 <= raw[idx - 1] <= 90 or 97 <= raw[idx - 1] <= 122 or 48 <= raw[idx - 1] <= 57 or raw[idx - 1] == 95)):
+                if _BYTES_COMMIT_SHA_LOCAL_RE.match(raw, idx, idx + 96) is not None:
+                    return True
+            pos = idx + 6
+    return _BYTES_BRACKET_SHA_RE.search(raw) is not None
+
+
+_FAST_CHUNK_THRESHOLD = 256 * 1024
+_FAST_CHUNK_SIZE = 2 * 1024 * 1024
+
+
+def _line_span_in_chunk(chunk, pos):
+    ls = chunk.rfind(b"\n", 0, pos)
+    ls = 0 if ls < 0 else ls + 1
+    le = chunk.find(b"\n", pos)
+    if le < 0:
+        le = len(chunk)
+    return ls, le
+
+
+def _read_aligned_chunk(fh, chunk_size=_FAST_CHUNK_SIZE):
+    """Read up to chunk_size bytes extended to the next newline (safely skipping >HUGE_LINE tails)."""
+    chunk = fh.read(chunk_size)
+    if not chunk:
+        return b""
+    if not chunk.endswith(b"\n"):
+        rest = fh.readline(HUGE_LINE + 1)
+        if rest:
+            if len(rest) > HUGE_LINE and not rest.endswith(b"\n"):
+                while True:
+                    more = fh.readline(1 << 20)
+                    if not more or more.endswith(b"\n"):
+                        break
+            chunk += rest
+    return chunk
+
+
+def _collect_sha_line_spans(chunk, spans, need_shas, extra_tokens=()):
+    """Collect unique (start, end) line spans in chunk containing candidate SHA or extra byte tokens."""
+    for tok in extra_tokens:
+        start = 0
+        while True:
+            idx = chunk.find(tok, start)
+            if idx < 0:
+                break
+            ls, le = _line_span_in_chunk(chunk, idx)
+            spans.add((ls, le))
+            start = le + 1
+    if not need_shas:
+        return
+    pos = 0
+    clen = len(chunk)
+    while pos < clen:
+        m = _BYTES_BRACKET_SHA_RE.search(chunk, pos)
+        if m is None:
+            break
+        ls, le = _line_span_in_chunk(chunk, m.start())
+        spans.add((ls, le))
+        pos = le + 1
+    for tok in _COMMIT_PREFIX_TOKENS:
+        pos = 0
+        while True:
+            idx = chunk.find(tok, pos)
+            if idx < 0:
+                break
+            if idx == 0 or not (65 <= chunk[idx - 1] <= 90 or 97 <= chunk[idx - 1] <= 122 or 48 <= chunk[idx - 1] <= 57 or chunk[idx - 1] == 95):
+                if _BYTES_COMMIT_SHA_LOCAL_RE.match(chunk, idx, idx + 96) is not None:
+                    ls, le = _line_span_in_chunk(chunk, idx)
+                    spans.add((ls, le))
+                    pos = le + 1
+                    continue
+            pos = idx + 6
+
+
+def _scan_tail_ts_branch(fh, size, ts_rx, branch_rx=None):
+    """Read only the last 32KB of a transcript to capture final timestamp and latest gitBranch accurately."""
+    tail_ts = None
+    tail_branch = ""
+    try:
+        fh.seek(max(0, size - 32768))
+        data = fh.read(32768)
+    except OSError:
+        return tail_ts, tail_branch
+    for m in ts_rx.finditer(data):
+        ts = _parse_ts(m.group(1).decode("ascii", "replace"))
+        if ts is not None and (tail_ts is None or ts > tail_ts):
+            tail_ts = ts
+    if branch_rx is not None:
+        for m in branch_rx.finditer(data):
+            b_str = m.group(1).decode("utf-8", "replace").strip()
+            if b_str:
+                tail_branch = b_str
+    return tail_ts, tail_branch
 
 
 def _extract_shas_from_text(text, shas, seen, branches_found):
@@ -514,76 +731,152 @@ def parse_claude_session(path, pdir, sid, st):
     commit_branches = []
     has_image = False
 
-    with open(path, "rb") as fh:
-        for raw in fh:
-            if not raw.strip():
-                continue
-            if len(raw) > HUGE_LINE:
-                # Bounded regex fallback for timestamps/images on huge lines; never parse huge JSON in memory
-                head = raw[:32768]
-                mt = re.search(rb'"timestamp"\s*:\s*"([^"]+)"', head[:8192])
-                if mt:
-                    ts = _parse_ts(mt.group(1).decode("ascii", "replace"))
-                    if ts is not None:
-                        first_ts = ts if first_ts is None or ts < first_ts else first_ts
-                        last_ts = ts if last_ts is None or ts > last_ts else last_ts
-                if (not has_image and b'"type":"user"' in head[:4096]
-                        and b'"isSidechain":true' not in head[:4096]
-                        and b'"isMeta":true' not in head[:4096]
-                        and b'"type":"image"' in head):
+    def _process_claude_line(raw, prematched=False):
+        nonlocal prompt, title, cwd, branch, first_ts, last_ts, has_image
+        if not raw.strip():
+            return
+        if len(raw) > HUGE_LINE:
+            # Bounded regex fallback for timestamps/images on huge lines; never parse huge JSON in memory
+            head = raw[:32768]
+            mt = re.search(rb'"timestamp"\s*:\s*"([^"]+)"', head[:8192])
+            if mt:
+                ts = _parse_ts(mt.group(1).decode("ascii", "replace"))
+                if ts is not None:
+                    first_ts = ts if first_ts is None or ts < first_ts else first_ts
+                    last_ts = ts if last_ts is None or ts > last_ts else last_ts
+            if (not has_image and b'"type":"user"' in head[:4096]
+                    and b'"isSidechain":true' not in head[:4096]
+                    and b'"isMeta":true' not in head[:4096]
+                    and b'"type":"image"' in head):
+                has_image = True
+            return
+        head_s = raw[:512]
+        tail_s = raw[-512:] if len(raw) > 512 else b""
+        keep_type = (
+            b'"type":"user"' in head_s
+            or b'"type":"assistant"' in head_s
+            or b'"type":"ai-title"' in head_s
+            or b'"type": "user"' in head_s
+            or b'"type": "assistant"' in head_s
+            or b'"type": "ai-title"' in head_s
+            or (tail_s and (
+                b'"type":"user"' in tail_s
+                or b'"type":"assistant"' in tail_s
+                or b'"type":"ai-title"' in tail_s
+                or b'"type": "user"' in tail_s
+                or b'"type": "assistant"' in tail_s
+                or b'"type": "ai-title"' in tail_s
+            ))
+        )
+        if not keep_type:
+            if first_ts is None:
+                ts = _fast_ts_from_raw(raw, _BYTES_CLAUDE_TS_RE)
+                if ts is not None:
+                    first_ts = ts
+                    last_ts = ts if last_ts is None or ts > last_ts else last_ts
+            return
+        if (
+            not prematched
+            and prompt
+            and cwd
+            and (has_image or b'"image"' not in raw)
+            and (len(shas) >= MAX_CANDIDATE_SHAS or not _has_sha_hint_bytes(raw))
+        ):
+            if first_ts is None:
+                ts = _fast_ts_from_raw(raw, _BYTES_CLAUDE_TS_RE)
+                if ts is not None:
+                    first_ts = ts
+                    last_ts = ts if last_ts is None or ts > last_ts else last_ts
+            return
+        try:
+            o = json.loads(raw)
+        except ValueError:
+            return
+        if not isinstance(o, dict):
+            return
+        ts = _parse_ts(o.get("timestamp"))
+        if ts is not None:
+            first_ts = ts if first_ts is None or ts < first_ts else first_ts
+            last_ts = ts if last_ts is None or ts > last_ts else last_ts
+        c_val = o.get("cwd")
+        if isinstance(c_val, str) and c_val.strip():
+            cwd = c_val.strip()
+        b_val = o.get("gitBranch")
+        if isinstance(b_val, str) and b_val.strip():
+            branch = b_val.strip()
+        typ = o.get("type")
+        if typ == "ai-title" and not title and isinstance(o.get("aiTitle"), str):
+            title = o["aiTitle"].strip()
+            return
+        if o.get("isSidechain"):
+            return
+        m = o.get("message")
+        if not isinstance(m, dict):
+            return
+        content = m.get("content")
+        if typ == "user":
+            if not prompt:
+                prompt = _real_claude_user_text(o)
+            if not has_image and not o.get("isMeta") and isinstance(content, list):
+                if any(isinstance(blk, dict) and blk.get("type") == "image" for blk in content):
                     has_image = True
-                continue
-            try:
-                o = json.loads(raw)
-            except ValueError:
-                continue
-            if not isinstance(o, dict):
-                continue
-            ts = _parse_ts(o.get("timestamp"))
-            if ts is not None:
-                first_ts = ts if first_ts is None or ts < first_ts else first_ts
-                last_ts = ts if last_ts is None or ts > last_ts else last_ts
-            c_val = o.get("cwd")
-            if isinstance(c_val, str) and c_val.strip():
-                cwd = c_val.strip()
-            b_val = o.get("gitBranch")
-            if isinstance(b_val, str) and b_val.strip():
-                branch = b_val.strip()
-            typ = o.get("type")
-            if typ == "ai-title" and not title and isinstance(o.get("aiTitle"), str):
-                title = o["aiTitle"].strip()
-                continue
-            if o.get("isSidechain"):
-                continue
-            m = o.get("message")
-            if not isinstance(m, dict):
-                continue
-            content = m.get("content")
-            if typ == "user":
-                if not prompt:
-                    prompt = _real_claude_user_text(o)
-                if not has_image and not o.get("isMeta") and isinstance(content, list):
-                    if any(isinstance(blk, dict) and blk.get("type") == "image" for blk in content):
-                        has_image = True
-                # Scan tool_result blocks strictly for commit SHAs
-                if isinstance(content, list):
-                    for blk in content:
-                        if not isinstance(blk, dict) or blk.get("type") != "tool_result":
-                            continue
-                        tc = blk.get("content")
-                        if isinstance(tc, str):
-                            _extract_shas_from_text(tc, shas, seen_shas, commit_branches)
-                        elif isinstance(tc, list):
-                            for sub in tc:
-                                if isinstance(sub, dict) and isinstance(sub.get("text"), str):
-                                    _extract_shas_from_text(sub["text"], shas, seen_shas, commit_branches)
-            elif typ == "assistant":
-                if isinstance(content, str):
-                    _extract_shas_from_text(content, shas, seen_shas, commit_branches)
-                elif isinstance(content, list):
-                    for blk in content:
-                        if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
-                            _extract_shas_from_text(blk["text"], shas, seen_shas, commit_branches)
+            # Scan tool_result blocks strictly for commit SHAs
+            if isinstance(content, list):
+                for blk in content:
+                    if not isinstance(blk, dict) or blk.get("type") != "tool_result":
+                        continue
+                    tc = blk.get("content")
+                    if isinstance(tc, str):
+                        _extract_shas_from_text(tc, shas, seen_shas, commit_branches)
+                    elif isinstance(tc, list):
+                        for sub in tc:
+                            if isinstance(sub, dict) and isinstance(sub.get("text"), str):
+                                _extract_shas_from_text(sub["text"], shas, seen_shas, commit_branches)
+        elif typ == "assistant":
+            if isinstance(content, str):
+                _extract_shas_from_text(content, shas, seen_shas, commit_branches)
+            elif isinstance(content, list):
+                for blk in content:
+                    if isinstance(blk, dict) and blk.get("type") == "text" and isinstance(blk.get("text"), str):
+                        _extract_shas_from_text(blk["text"], shas, seen_shas, commit_branches)
+
+    use_fast_chunks = st.st_size > _FAST_CHUNK_THRESHOLD
+    with open(path, "rb") as fh:
+        while True:
+            if use_fast_chunks and prompt and cwd and first_ts is not None:
+                break
+            raw = fh.readline(HUGE_LINE + 1)
+            if not raw:
+                break
+            if len(raw) > HUGE_LINE and not raw.endswith(b"\n"):
+                while True:
+                    rest = fh.readline(1 << 20)
+                    if not rest or rest.endswith(b"\n"):
+                        break
+            _process_claude_line(raw)
+
+        if use_fast_chunks and prompt and cwd and first_ts is not None:
+            while True:
+                need_shas = len(shas) < MAX_CANDIDATE_SHAS
+                if not need_shas and has_image:
+                    break
+                chunk = _read_aligned_chunk(fh)
+                if not chunk:
+                    break
+                extra = (b'"type":"image"', b'"type": "image"') if not has_image else ()
+                spans = set()
+                _collect_sha_line_spans(chunk, spans, need_shas, extra_tokens=extra)
+                for ls, le in sorted(spans):
+                    _process_claude_line(chunk[ls:le], prematched=True)
+                    if len(shas) >= MAX_CANDIDATE_SHAS and has_image:
+                        break
+
+        tail_ts, tail_br = _scan_tail_ts_branch(fh, st.st_size, _BYTES_CLAUDE_TS_RE, _BYTES_CLAUDE_BRANCH_RE)
+        if tail_ts is not None:
+            first_ts = tail_ts if first_ts is None or tail_ts < first_ts else first_ts
+            last_ts = tail_ts if last_ts is None or tail_ts > last_ts else last_ts
+        if tail_br and not branch:
+            branch = tail_br
 
     started_ts = first_ts if first_ts is not None else st.st_mtime
     updated_ts = last_ts if last_ts is not None else st.st_mtime
@@ -644,8 +937,122 @@ def parse_agy_session(path, source, cid, st, hist_rows=()):
     tool_paths = []
     has_image = False
 
+    def _process_agy_line(raw, prematched=False):
+        nonlocal prompt, first_ts, last_ts, has_image
+        if not raw.strip():
+            return
+        if len(raw) > HUGE_LINE:
+            head = raw[:32768]
+            mt = re.search(rb'"created_at"\s*:\s*"([^"]+)"', head[:8192])
+            if mt:
+                ts = _parse_ts(mt.group(1).decode("ascii", "replace"))
+                if ts is not None:
+                    first_ts = ts if first_ts is None or ts < first_ts else first_ts
+                    last_ts = ts if last_ts is None or ts > last_ts else last_ts
+            if (not has_image and b'"USER_INPUT"' in head[:4096]
+                    and any(tok in head for tok in (b'"image"', b'"image/', b'"inline_data"', b'"mime_type":"image'))):
+                has_image = True
+            return
+        head_s = raw[:256]
+        tail_s = raw[-256:] if len(raw) > 256 else b""
+        if (
+            b'"CONVERSATION_HISTORY"' in head_s
+            or b'"KNOWLEDGE_ARTIFACTS"' in head_s
+            or b'"EPHEMERAL_MESSAGE"' in head_s
+            or (tail_s and (
+                b'"CONVERSATION_HISTORY"' in tail_s
+                or b'"KNOWLEDGE_ARTIFACTS"' in tail_s
+                or b'"EPHEMERAL_MESSAGE"' in tail_s
+            ))
+        ):
+            if first_ts is None:
+                ts = _fast_ts_from_raw(raw, _BYTES_AGY_TS_RE)
+                if ts is not None:
+                    first_ts = ts
+                    last_ts = ts if last_ts is None or ts > last_ts else last_ts
+            return
+        if not prematched:
+            is_user_inp = b'"USER_INPUT"' in head_s or (tail_s and b'"USER_INPUT"' in tail_s)
+            if is_user_inp:
+                if prompt and (
+                    has_image
+                    or not (b'"image' in raw or b'"media"' in raw or b'"attachments"' in raw or b'"inline_data"' in raw)
+                ):
+                    if first_ts is None:
+                        ts = _fast_ts_from_raw(raw, _BYTES_AGY_TS_RE)
+                        if ts is not None:
+                            first_ts = ts
+                            last_ts = ts if last_ts is None or ts > last_ts else last_ts
+                    return
+            else:
+                is_planner = b'"PLANNER_RESPONSE"' in head_s or (tail_s and b'"PLANNER_RESPONSE"' in tail_s)
+                need_tool_paths = is_planner and len(tool_paths) < 40 and b'"tool_calls"' in raw
+                need_shas = len(shas) < MAX_CANDIDATE_SHAS and _has_sha_hint_bytes(raw)
+                if not need_tool_paths and not need_shas:
+                    if first_ts is None:
+                        ts = _fast_ts_from_raw(raw, _BYTES_AGY_TS_RE)
+                        if ts is not None:
+                            first_ts = ts
+                            last_ts = ts if last_ts is None or ts > last_ts else last_ts
+                    return
+        try:
+            o = json.loads(raw)
+        except ValueError:
+            return
+        if not isinstance(o, dict):
+            return
+        ts = _parse_ts(o.get("created_at", o.get("timestamp")))
+        if ts is not None:
+            first_ts = ts if first_ts is None or ts < first_ts else first_ts
+            last_ts = ts if last_ts is None or ts > last_ts else last_ts
+        typ = o.get("type")
+        if typ == "USER_INPUT":
+            c_val = o.get("content")
+            if not prompt and isinstance(c_val, str):
+                cleaned = agy_sessions.clean_user_text(c_val)
+                if cleaned and cleaned != "(no prompt text)":
+                    prompt = cleaned
+            if not has_image:
+                if o.get("images") or o.get("media") or o.get("attachments"):
+                    has_image = True
+                elif isinstance(c_val, list) and any(
+                    isinstance(blk, dict) and blk.get("type") in ("image", "inline_data") for blk in c_val
+                ):
+                    has_image = True
+            return
+        if typ in ("CONVERSATION_HISTORY", "KNOWLEDGE_ARTIFACTS", "EPHEMERAL_MESSAGE"):
+            return
+        if typ == "PLANNER_RESPONSE":
+            c = o.get("content")
+            if isinstance(c, str):
+                _extract_shas_from_text(c, shas, seen_shas, commit_branches)
+            tcs = o.get("tool_calls")
+            if isinstance(tcs, list):
+                for tc in tcs:
+                    if not isinstance(tc, dict):
+                        continue
+                    args = tc.get("args")
+                    if not isinstance(args, dict):
+                        continue
+                    for k in PATH_ARG_KEYS:
+                        val = agy_insights._plain(args.get(k))
+                        if val and ("/" in val or "\\" in val) and len(tool_paths) < 40:
+                            tool_paths.append(val)
+            return
+        # Tool result / GENERIC step: scan in memory strictly for commit SHAs, never retain raw content
+        c = o.get("content")
+        if isinstance(c, str):
+            _extract_shas_from_text(c, shas, seen_shas, commit_branches)
+        elif isinstance(c, dict):
+            for v in c.values():
+                if isinstance(v, str):
+                    _extract_shas_from_text(v, shas, seen_shas, commit_branches)
+
+    use_fast_chunks = st.st_size > _FAST_CHUNK_THRESHOLD
     with open(path, "rb") as fh:
         while True:
+            if use_fast_chunks and prompt and first_ts is not None:
+                break
             raw = fh.readline(HUGE_LINE + 1)
             if not raw:
                 break
@@ -654,72 +1061,33 @@ def parse_agy_session(path, source, cid, st, hist_rows=()):
                     rest = fh.readline(1 << 20)
                     if not rest or rest.endswith(b"\n"):
                         break
-            if not raw.strip():
-                continue
-            if len(raw) > HUGE_LINE:
-                head = raw[:32768]
-                mt = re.search(rb'"created_at"\s*:\s*"([^"]+)"', head[:8192])
-                if mt:
-                    ts = _parse_ts(mt.group(1).decode("ascii", "replace"))
-                    if ts is not None:
-                        first_ts = ts if first_ts is None or ts < first_ts else first_ts
-                        last_ts = ts if last_ts is None or ts > last_ts else last_ts
-                if (not has_image and b'"USER_INPUT"' in head[:4096]
-                        and any(tok in head for tok in (b'"image"', b'"image/', b'"inline_data"', b'"mime_type":"image'))):
-                    has_image = True
-                continue
-            try:
-                o = json.loads(raw)
-            except ValueError:
-                continue
-            if not isinstance(o, dict):
-                continue
-            ts = _parse_ts(o.get("created_at", o.get("timestamp")))
-            if ts is not None:
-                first_ts = ts if first_ts is None or ts < first_ts else first_ts
-                last_ts = ts if last_ts is None or ts > last_ts else last_ts
-            typ = o.get("type")
-            if typ == "USER_INPUT":
-                c_val = o.get("content")
-                if not prompt and isinstance(c_val, str):
-                    cleaned = agy_sessions.clean_user_text(c_val)
-                    if cleaned and cleaned != "(no prompt text)":
-                        prompt = cleaned
+            _process_agy_line(raw)
+
+        if use_fast_chunks and prompt and first_ts is not None:
+            while True:
+                need_shas = len(shas) < MAX_CANDIDATE_SHAS
+                need_tp = len(tool_paths) < 40
+                if not need_shas and not need_tp and has_image:
+                    break
+                chunk = _read_aligned_chunk(fh)
+                if not chunk:
+                    break
+                extra = []
+                if need_tp:
+                    extra.append(b'"tool_calls"')
                 if not has_image:
-                    if o.get("images") or o.get("media") or o.get("attachments"):
-                        has_image = True
-                    elif isinstance(c_val, list) and any(
-                        isinstance(blk, dict) and blk.get("type") in ("image", "inline_data") for blk in c_val
-                    ):
-                        has_image = True
-                continue
-            if typ in ("CONVERSATION_HISTORY", "KNOWLEDGE_ARTIFACTS", "EPHEMERAL_MESSAGE"):
-                continue
-            if typ == "PLANNER_RESPONSE":
-                c = o.get("content")
-                if isinstance(c, str):
-                    _extract_shas_from_text(c, shas, seen_shas, commit_branches)
-                tcs = o.get("tool_calls")
-                if isinstance(tcs, list):
-                    for tc in tcs:
-                        if not isinstance(tc, dict):
-                            continue
-                        args = tc.get("args")
-                        if not isinstance(args, dict):
-                            continue
-                        for k in PATH_ARG_KEYS:
-                            val = agy_insights._plain(args.get(k))
-                            if val and ("/" in val or "\\" in val) and len(tool_paths) < 40:
-                                tool_paths.append(val)
-                continue
-            # Tool result / GENERIC step: scan in memory strictly for commit SHAs, never retain raw content
-            c = o.get("content")
-            if isinstance(c, str):
-                _extract_shas_from_text(c, shas, seen_shas, commit_branches)
-            elif isinstance(c, dict):
-                for v in c.values():
-                    if isinstance(v, str):
-                        _extract_shas_from_text(v, shas, seen_shas, commit_branches)
+                    extra.extend((b'"USER_INPUT"',))
+                spans = set()
+                _collect_sha_line_spans(chunk, spans, need_shas, extra_tokens=extra)
+                for ls, le in sorted(spans):
+                    _process_agy_line(chunk[ls:le], prematched=True)
+                    if len(shas) >= MAX_CANDIDATE_SHAS and len(tool_paths) >= 40 and has_image:
+                        break
+
+        tail_ts, _ = _scan_tail_ts_branch(fh, st.st_size, _BYTES_AGY_TS_RE)
+        if tail_ts is not None:
+            first_ts = tail_ts if first_ts is None or tail_ts < first_ts else first_ts
+            last_ts = tail_ts if last_ts is None or tail_ts > last_ts else last_ts
 
     ws = next((r["workspace"] for r in hist_rows if r["workspace"]), "")
     hist_prompt = next((r["display"] for r in hist_rows if r["display"].strip()), "")
@@ -764,6 +1132,7 @@ class _RepoGitInspector:
         self._recent_loaded = False
         self._recent_commits = []    # [(full_sha, commit_ts, subject)] newest first
         self._recent_capped = False
+        self._recent_min_ts = None
         self._short_index = {}       # 7-char short sha -> full_sha (or None on collision)
         self._commit_ts = {}         # full_sha -> float commit_ts
         self._commit_decorations = {}  # full_sha -> [branch, ...] parsed from %D
@@ -775,6 +1144,7 @@ class _RepoGitInspector:
         self._branch_contains_calls = 0
         self.prod_refs = []
         self.dev_refs = []
+        self._ref_tips = {}          # short_ref -> full_sha
         self._commit_info = {}       # sha -> (full_sha, subject) or None
         self._commit_resolution = {} # full_sha -> (resolution, branches, matched_ref)
         self._status_cache = {}      # worktree_path -> int (dirty file count)
@@ -797,6 +1167,8 @@ class _RepoGitInspector:
         if self._is_git is None:
             if not self.repo_path or not os.path.isdir(self.repo_path):
                 self._is_git = False
+            elif os.path.exists(os.path.join(self.repo_path, ".git")):
+                self._is_git = True
             else:
                 rc, _ = _run_git(self.repo_path, ["rev-parse", "--git-dir"])
                 self._is_git = rc == 0
@@ -808,23 +1180,51 @@ class _RepoGitInspector:
         self._refs_loaded = True
         if not self.is_git_repo():
             return
-        known = set()
-        rc, out = _run_git(self.repo_path, ["for-each-ref", "--format=%(refname:short)", "refs/heads", "refs/remotes", "refs/tags"])
-        if rc == 0 and out:
-            for ln in out.splitlines():
-                s = ln.strip()
-                if s:
-                    known.add(s)
+        # Query ONLY exact candidate ref paths instead of enumerating thousands of remote branches/tags.
+        patterns = []
+        seen_pat = set()
+        for ref in self._prod_candidates + self._dev_candidates:
+            if not config.is_valid_branch(ref):
+                continue
+            cands = (ref,) if ref.startswith("refs/") else (
+                "refs/heads/" + ref,
+                "refs/remotes/" + ref,
+                "refs/tags/" + ref,
+            )
+            for pat in cands:
+                if pat not in seen_pat:
+                    seen_pat.add(pat)
+                    patterns.append(pat)
+        known = {}
+        rc = -1
+        if patterns:
+            rc, out = _run_git(
+                self.repo_path,
+                ["for-each-ref", "--format=%(refname:short)%09%(*objectname)%09%(objectname)"] + patterns,
+            )
+            if rc == 0 and out:
+                for ln in out.splitlines():
+                    parts = ln.split("\t")
+                    s = parts[0].strip() if parts else ""
+                    peeled = parts[1].strip().lower() if len(parts) > 1 else ""
+                    obj = parts[2].strip().lower() if len(parts) > 2 else ""
+                    tip = peeled if FULL_SHA_RE.match(peeled) else (obj if FULL_SHA_RE.match(obj) else "")
+                    if s and s not in known:
+                        known[s] = tip
         for cand_list, dest in ((self._prod_candidates, self.prod_refs), (self._dev_candidates, self.dev_refs)):
             for ref in cand_list:
                 if not config.is_valid_branch(ref) or ref in dest:
                     continue
                 if ref in known:
                     dest.append(ref)
+                    if known[ref]:
+                        self._ref_tips[ref] = known[ref]
                 elif rc != 0:
                     rc2, out2 = _run_git(self.repo_path, ["rev-parse", "--verify", "--quiet", ref + "^{commit}"])
-                    if rc2 == 0 and FULL_SHA_RE.match(out2.strip()):
+                    tip = out2.strip().lower()
+                    if rc2 == 0 and FULL_SHA_RE.match(tip):
                         dest.append(ref)
+                        self._ref_tips[ref] = tip
 
     @staticmethod
     def _parse_decorations(raw):
@@ -854,7 +1254,7 @@ class _RepoGitInspector:
         return branches
 
     def _ensure_ancestry_sets(self):
-        """Batch-load recent commit SHA sets for prod/dev refs in O(refs) git calls instead of O(commits)."""
+        """Batch-load recent commit SHA sets for prod/dev refs in O(unique tips) git calls instead of O(commits)."""
         if self._ancestry_loaded:
             return
         self._ancestry_loaded = True
@@ -865,8 +1265,13 @@ class _RepoGitInspector:
         # Buffer 30 days before scan_cutoff so commits slightly older than the window still hit O(1) sets.
         cutoff = (self.scan_cutoff - 30 * 86400) if self.scan_cutoff is not None else None
         self._ancestry_cutoff = cutoff
+        by_tip = {}  # tip_sha -> set(full_sha)
         for ref_list, dest in ((self.prod_refs, self._prod_sha_sets), (self.dev_refs, self._dev_sha_sets)):
             for ref in ref_list:
+                tip = self._ref_tips.get(ref)
+                if tip and tip in by_tip:
+                    dest[ref] = by_tip[tip]
+                    continue
                 args = ["rev-list", "-n", str(cap)]
                 if cutoff is not None:
                     args.append("--after=" + _git_iso(cutoff))
@@ -881,6 +1286,8 @@ class _RepoGitInspector:
                     if FULL_SHA_RE.match(h):
                         shas.add(h)
                 dest[ref] = shas
+                if tip:
+                    by_tip[tip] = shas
                 if len(shas) >= cap:
                     self._ancestry_capped = True
 
@@ -890,12 +1297,17 @@ class _RepoGitInspector:
         self._recent_loaded = True
         if not self.is_git_repo() or self.scan_cutoff is None:
             return
-        cap = 1000
+        cap = 3000
+        self._ensure_refs()
+        # Use HEAD + prod/dev refs + local branches instead of --all so repos with 1,000+ stale
+        # remote branches don't stall git log for 10+ seconds.
+        rev_args = ["HEAD"] + [r for r in (self.prod_refs + self.dev_refs) if r]
         rc, out = _run_git(
             self.repo_path,
             [
                 "log",
-                "--all",
+                "--branches",
+                *rev_args,
                 "--after=" + _git_iso(self.scan_cutoff - 86400),
                 "-n",
                 str(cap),
@@ -905,6 +1317,7 @@ class _RepoGitInspector:
         if rc != 0 or not out:
             return
         rows = []
+        min_ts = None
         for line in out.splitlines():
             if not line.strip():
                 continue
@@ -918,6 +1331,8 @@ class _RepoGitInspector:
                 cts = float(parts[1].strip())
             except ValueError:
                 continue
+            if min_ts is None or cts < min_ts:
+                min_ts = cts
             raw_dec = parts[2] if len(parts) >= 4 else ""
             raw_subj = parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else "")
             subject = _safe_text(re.sub(r"\s+", " ", raw_subj.strip()), SUBJECT_CLIP, self.safe_fn)
@@ -934,6 +1349,95 @@ class _RepoGitInspector:
             rows.append((full, cts, subject))
         self._recent_commits = rows
         self._recent_capped = len(rows) >= cap
+        self._recent_min_ts = min_ts
+
+    def verify_commits(self, shas):
+        """Batch-verify candidate SHAs in 1 cat-file --batch-check + 1 git show call (also populates _commit_ts)."""
+        if not shas or not self.is_git_repo():
+            return
+        self._ensure_recent_commits()
+        unknown = []
+        seen_unk = set()
+        for raw in shas:
+            if not isinstance(raw, str):
+                continue
+            low = raw.lower()
+            if not SHA_RE.match(low) or low in self._commit_info or low in seen_unk:
+                continue
+            if len(low) >= 7:
+                hit_full = self._short_index.get(low[:7])
+                if hit_full and hit_full.startswith(low) and hit_full in self._commit_info:
+                    self._commit_info[low] = self._commit_info[hit_full]
+                    continue
+            seen_unk.add(low)
+            unknown.append(low)
+        if not unknown:
+            return
+
+        # Batch resolve all unknown SHAs in ONE git cat-file --batch-check call
+        resolved_map = {}  # low -> full
+        need_meta = []
+        need_meta_seen = set()
+        stdin_text = "\n".join(s + "^{commit}" for s in unknown) + "\n"
+        rc, out = _run_git_stdin(
+            self.repo_path,
+            ["cat-file", "--batch-check=%(objecttype) %(objectname)"],
+            stdin_text,
+        )
+        lines = out.splitlines() if rc == 0 else []
+        if rc == 0 and len(lines) == len(unknown):
+            for low, ln in zip(unknown, lines):
+                parts = ln.strip().split()
+                if len(parts) >= 2 and parts[0] == "commit" and FULL_SHA_RE.match(parts[1].lower()):
+                    full = parts[1].lower()
+                    resolved_map[low] = full
+                    if full in self._commit_info and self._commit_info[full] is not None:
+                        self._commit_info[low] = self._commit_info[full]
+                    elif full not in need_meta_seen:
+                        need_meta_seen.add(full)
+                        need_meta.append(full)
+                else:
+                    self._commit_info[low] = None
+        else:
+            # Fallback to single-SHA verification if cat-file output shape mismatches
+            for low in unknown:
+                self.verify_commit(low)
+            return
+
+        # Fetch commit timestamp + subject for all newly discovered commits in batched git show calls
+        for idx in range(0, len(need_meta), 64):
+            chunk = need_meta[idx : idx + 64]
+            rc2, out2 = _run_git(
+                self.repo_path,
+                ["show", "-s", "--format=%H%x1f%ct%x1f%D%x1f%s", *chunk],
+            )
+            if rc2 != 0 or not out2:
+                continue
+            for line in out2.splitlines():
+                if not line.strip():
+                    continue
+                parts = line.split("\x1f", 3)
+                if len(parts) < 2:
+                    continue
+                full = parts[0].strip().lower()
+                if not FULL_SHA_RE.match(full):
+                    continue
+                try:
+                    cts = float(parts[1].strip())
+                    self._commit_ts[full] = cts
+                except ValueError:
+                    pass
+                raw_dec = parts[2] if len(parts) >= 4 else ""
+                raw_subj = parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else "")
+                subject = _safe_text(re.sub(r"\s+", " ", raw_subj.strip()), SUBJECT_CLIP, self.safe_fn)
+                decs = self._parse_decorations(raw_dec)
+                if decs and full not in self._commit_decorations:
+                    self._commit_decorations[full] = decs
+                self._commit_info[full] = (full, subject)
+
+        for low, full in resolved_map.items():
+            if low not in self._commit_info:
+                self._commit_info[low] = self._commit_info.get(full) or (full, "")
 
     def verify_commit(self, sha):
         """Verify candidate SHA exists as a commit in this repo; returns (full_sha, subject) or None."""
@@ -959,8 +1463,15 @@ class _RepoGitInspector:
         if full in self._commit_info and self._commit_info[full] is not None:
             self._commit_info[low] = self._commit_info[full]
             return self._commit_info[low]
-        rc2, subj = _run_git(self.repo_path, ["show", "-s", "--format=%s", full])
-        subject = _safe_text(re.sub(r"\s+", " ", subj.strip()), SUBJECT_CLIP, self.safe_fn) if rc2 == 0 else ""
+        rc2, meta = _run_git(self.repo_path, ["show", "-s", "--format=%ct%x1f%s", full])
+        subject = ""
+        if rc2 == 0 and meta:
+            ct_s, _, raw_subj = meta.strip().partition("\x1f")
+            try:
+                self._commit_ts[full] = float(ct_s.strip())
+            except ValueError:
+                pass
+            subject = _safe_text(re.sub(r"\s+", " ", raw_subj.strip()), SUBJECT_CLIP, self.safe_fn)
         info = (full, subject)
         self._commit_info[low] = info
         self._commit_info[full] = info
@@ -973,7 +1484,12 @@ class _RepoGitInspector:
         lo = min(started_ts, updated_ts) - WINDOW_BEFORE_SECS
         hi = max(started_ts, updated_ts) + WINDOW_AFTER_SECS
         self._ensure_recent_commits()
-        if self.scan_cutoff is not None and not self._recent_capped and lo >= self.scan_cutoff - 86400:
+        in_recent_window = (
+            self.scan_cutoff is not None
+            and lo >= self.scan_cutoff - 86400
+            and (not self._recent_capped or (self._recent_min_ts is not None and lo >= self._recent_min_ts))
+        )
+        if in_recent_window:
             out = []
             for full, cts, subj in self._recent_commits:
                 if lo <= cts <= hi:
@@ -981,16 +1497,19 @@ class _RepoGitInspector:
                     if len(out) >= MAX_COMMITS_PER_SESSION:
                         break
             return out
+        self._ensure_refs()
+        rev_args = ["HEAD"] + [r for r in (self.prod_refs + self.dev_refs) if r]
         rc, out = _run_git(
             self.repo_path,
             [
                 "log",
-                "--all",
+                "--branches",
+                *rev_args,
                 "--after=" + _git_iso(lo),
                 "--before=" + _git_iso(hi),
                 "-n",
                 str(MAX_COMMITS_PER_SESSION),
-                "--format=%H%x1f%s",
+                "--format=%H%x1f%ct%x1f%s",
             ],
         )
         if rc != 0 or not out:
@@ -999,15 +1518,68 @@ class _RepoGitInspector:
         for line in out.splitlines():
             if not line.strip():
                 continue
-            full, _, raw_subj = line.partition("\x1f")
-            full = full.strip().lower()
+            parts = line.split("\x1f", 2)
+            full = parts[0].strip().lower()
             if not FULL_SHA_RE.match(full):
                 continue
+            if len(parts) >= 2:
+                try:
+                    self._commit_ts[full] = float(parts[1].strip())
+                except ValueError:
+                    pass
+            raw_subj = parts[2] if len(parts) >= 3 else (parts[1] if len(parts) == 2 else "")
             subject = _safe_text(re.sub(r"\s+", " ", raw_subj.strip()), SUBJECT_CLIP, self.safe_fn)
             info = (full, subject)
             self._commit_info[full] = info
             rows.append(info)
         return rows
+
+    @staticmethod
+    def _parse_name_rev_branch(raw_line):
+        s = (raw_line or "").strip()
+        if not s or s == "undefined" or s.startswith("("):
+            return ""
+        s = _NAME_REV_SUFFIX_RE.sub("", s)
+        if s.startswith("heads/"):
+            s = s[len("heads/"):]
+        elif s.startswith("remotes/"):
+            s = s[len("remotes/"):]
+        return _sanitize_branch(s)
+
+    def batch_fill_unmerged_branches(self, full_shas):
+        """Resolve local branch names for multiple unmerged SHAs in ONE `git name-rev` call (ignores remote bloat)."""
+        todo = []
+        seen = set()
+        for sha in full_shas:
+            if not FULL_SHA_RE.match(sha) or sha in seen:
+                continue
+            seen.add(sha)
+            res = self._commit_resolution.get(sha)
+            if res is not None and (res[0] != "unmerged" or res[1]):
+                continue
+            if self._commit_decorations.get(sha):
+                continue
+            todo.append(sha)
+        if not todo or not self.is_git_repo():
+            return
+        for idx in range(0, len(todo), 64):
+            chunk = todo[idx : idx + 64]
+            rc, out = _run_git(
+                self.repo_path,
+                ["name-rev", "--refs=refs/heads/*", "--name-only", *chunk],
+            )
+            if rc != 0 or not out:
+                continue
+            lines = out.splitlines()
+            if len(lines) != len(chunk):
+                continue
+            for sha, ln in zip(chunk, lines):
+                br = self._parse_name_rev_branch(ln)
+                if br:
+                    self._commit_decorations[sha] = [br]
+                    cur = self._commit_resolution.get(sha)
+                    if cur is not None and cur[0] == "unmerged" and not cur[1]:
+                        self._commit_resolution[sha] = ("unmerged", [br], br)
 
     def resolve_commit(self, full_sha, skip_branch_lookup=False):
         """Return (resolution, branches, matched_ref) for a verified 40-char commit SHA."""
@@ -1037,13 +1609,24 @@ class _RepoGitInspector:
             and cts >= (self._ancestry_cutoff + 86400)
         )
         if not covered_by_batch:
+            checked_tips = set()
             for ref in self.prod_refs:
+                tip = self._ref_tips.get(ref)
+                if tip and tip in checked_tips:
+                    continue
+                if tip:
+                    checked_tips.add(tip)
                 rc, _ = _run_git(self.repo_path, ["merge-base", "--is-ancestor", full_sha, ref])
                 if rc == 0:
                     res = ("in_prod", [ref], ref)
                     self._commit_resolution[full_sha] = res
                     return res
             for ref in self.dev_refs:
+                tip = self._ref_tips.get(ref)
+                if tip and tip in checked_tips:
+                    continue
+                if tip:
+                    checked_tips.add(tip)
                 rc, _ = _run_git(self.repo_path, ["merge-base", "--is-ancestor", full_sha, ref])
                 if rc == 0:
                     res = ("in_dev", [ref], ref)
@@ -1053,23 +1636,11 @@ class _RepoGitInspector:
         branches = list(self._commit_decorations.get(full_sha) or [])
         if not branches and not skip_branch_lookup and self._branch_contains_calls < 12:
             self._branch_contains_calls += 1
-            rc, out = _run_git(self.repo_path, ["branch", "-a", "--contains", full_sha])
+            rc, out = _run_git(self.repo_path, ["name-rev", "--refs=refs/heads/*", "--name-only", full_sha])
             if rc == 0 and out:
-                for line in out.splitlines():
-                    s = line.strip()
-                    if not s:
-                        continue
-                    if s.startswith(("* ", "+ ")):
-                        s = s[2:].strip()
-                    if "->" in s or s.startswith("("):
-                        continue
-                    if s.startswith("remotes/"):
-                        s = s[len("remotes/"):]
-                    s = _sanitize_branch(s)
-                    if s and s not in branches:
-                        branches.append(s)
-                    if len(branches) >= MAX_BRANCHES_PER_COMMIT:
-                        break
+                br = self._parse_name_rev_branch(out.splitlines()[0])
+                if br:
+                    branches.append(br)
         res = ("unmerged", branches, branches[0] if branches else "")
         self._commit_resolution[full_sha] = res
         return res
@@ -1166,6 +1737,23 @@ class SessionOutcomes:
         self._lock = threading.Lock()
         self._resp_cache = {}   # cache_key -> (ts, payload)
         self._parse_cache = {}  # path -> (size, mtime_ns, extra_key, parsed_dict)
+        self._last_inspectors = None  # (ts, cutoff, cfg_key, {repo_id: _RepoGitInspector})
+
+    def _get_cached_inspectors(self, cutoff, outcomes_cfg):
+        """Return reusable {repo_id: _RepoGitInspector} from the most recent scan if still fresh and covers cutoff."""
+        snap = self._last_inspectors
+        if not snap:
+            return {}
+        ts, snap_cutoff, snap_cfg, by_rid = snap
+        cfg_key = json.dumps(outcomes_cfg, sort_keys=True)
+        if cfg_key != snap_cfg:
+            return {}
+        # A wider/older scan_cutoff (e.g. 30d) is a strict superset of a narrower window (e.g. 14d/7d).
+        if float(snap_cutoff) > float(cutoff) + 300:
+            return {}
+        if (time.time() - ts) > max(float(self.ttl), 30.0):
+            return {}
+        return dict(by_rid)
 
     def _discover_claude(self, claude_root, cutoff):
         rows = []
@@ -1287,11 +1875,10 @@ class SessionOutcomes:
                 inspectors[entry.repo_path] = insp
             return insp
 
-        items = []
-        counts = {"total": 0, "in_prod": 0, "in_dev": 0, "unmerged": 0, "uncommitted": 0, "no_commits": 0, "unknown": 0}
-        owner_counts = {"open": 0, "pending": 0, "closed": 0}
-
-        for sess in all_rows:
+        # Phase 1: match all sessions to repos in memory first so we can batch & parallelize git I/O per repo.
+        matched_list = []
+        repo_sessions = {}  # repo_path -> (entry, [(idx, sess, matched_entry), ...])
+        for idx, sess in enumerate(all_rows):
             if sess["source"] == "claude":
                 matched = repo_index.match_claude(sess["pdir"], sess["cwd"])
             else:
@@ -1304,7 +1891,84 @@ class SessionOutcomes:
                             votes[m.repo_path] = (votes.get(m.repo_path, (0, m))[0] + 1, m)
                     if votes:
                         matched = max(votes.values(), key=lambda x: x[0])[1]
+            matched_list.append(matched)
+            if matched is not None:
+                bucket = repo_sessions.get(matched.repo_path)
+                if bucket is None:
+                    bucket = (matched, [])
+                    repo_sessions[matched.repo_path] = bucket
+                bucket[1].append((idx, sess, matched))
 
+        # Phase 2: pre-warm and batch-verify all matched repos in parallel (each repo owns its own inspector).
+        for entry, _ in repo_sessions.values():
+            get_inspector(entry)
+
+        def _prepare_repo(repo_path):
+            insp = inspectors[repo_path]
+            if not insp.is_git_repo():
+                return
+            _, sess_group = repo_sessions[repo_path]
+            all_cands = []
+            for _idx, sess, _m in sess_group:
+                all_cands.extend(sess["candidateShas"])
+            insp._ensure_recent_commits()
+            insp._ensure_ancestry_sets()
+            if all_cands:
+                insp.verify_commits(all_cands)
+
+            # Resolve commits for all sessions in this repo and batch-fill unmerged branch names in 1 call.
+            unmerged_missing_br = []
+            dirty_worktrees = set()
+            for _idx, sess, m_entry in sess_group:
+                seen_full = set()
+                commit_pairs = []
+                for cand_sha in sess["candidateShas"]:
+                    info = insp.verify_commit(cand_sha)
+                    if info and info[0] not in seen_full:
+                        seen_full.add(info[0])
+                        commit_pairs.append(info[0])
+                        if len(commit_pairs) >= MAX_COMMITS_PER_SESSION:
+                            break
+                if len(commit_pairs) < MAX_COMMITS_PER_SESSION:
+                    for full_sha, _subj in insp.log_window(sess["startedTs"], sess["updatedTs"]):
+                        if full_sha not in seen_full:
+                            seen_full.add(full_sha)
+                            commit_pairs.append(full_sha)
+                            if len(commit_pairs) >= MAX_COMMITS_PER_SESSION:
+                                break
+                if commit_pairs:
+                    for full_sha in commit_pairs:
+                        cres, cbranches, _ = insp.resolve_commit(full_sha, skip_branch_lookup=True)
+                        if cres == "unmerged" and not cbranches:
+                            unmerged_missing_br.append(full_sha)
+                else:
+                    dirty_worktrees.add(m_entry.worktree_path)
+
+            if unmerged_missing_br:
+                insp.batch_fill_unmerged_branches(unmerged_missing_br)
+            for wt_path in dirty_worktrees:
+                insp.dirty_count(wt_path)
+
+        if len(repo_sessions) >= 2:
+            with ThreadPoolExecutor(max_workers=min(6, len(repo_sessions))) as ex:
+                list(ex.map(_prepare_repo, list(repo_sessions.keys())))
+        else:
+            for rp in repo_sessions:
+                _prepare_repo(rp)
+
+        # Save snapshot for optional reuse by ImpactSummary._scan_direct_commits within the same scan window.
+        self._last_inspectors = (
+            time.time(),
+            cutoff,
+            json.dumps(ocfg, sort_keys=True),
+            {repo_id_for(rp): insp for rp, insp in inspectors.items()},
+        )
+
+        items = []
+        counts = {"total": 0, "in_prod": 0, "in_dev": 0, "unmerged": 0, "uncommitted": 0, "no_commits": 0, "unknown": 0}
+        owner_counts = {"open": 0, "pending": 0, "closed": 0}
+
+        for sess, matched in zip(all_rows, matched_list):
             problem = _safe_text(sess["rawProblem"], PROBLEM_CLIP, self.safe_text) or "(no prompt text)"
             branch = sess["branch"]
             commits_out = []
@@ -1318,7 +1982,7 @@ class SessionOutcomes:
             else:
                 repo_name = matched.name
                 repo_id = matched.repo_id
-                insp = get_inspector(matched)
+                insp = inspectors[matched.repo_path]
                 if not insp.is_git_repo():
                     resolution = "unknown"
                     resolution_detail = "Repo not a git directory"
@@ -1342,7 +2006,7 @@ class SessionOutcomes:
 
                     matched_refs = {}
                     for full_sha, subj, csrc in commit_pairs:
-                        cres, cbranches, cref = insp.resolve_commit(full_sha)
+                        cres, cbranches, cref = insp.resolve_commit(full_sha, skip_branch_lookup=True)
                         if cref and cres not in matched_refs:
                             matched_refs[cres] = cref
                         commits_out.append({
@@ -1420,6 +2084,40 @@ class SessionOutcomes:
             "items": items,
         }
 
+    def _slice_cached_superset(self, days, base_key, now_ts):
+        """Reuse a fresh wider-window cached scan (e.g. 30d -> 14d/7d) in O(items) when it wasn't truncated."""
+        cutoff_iso = _iso(now_ts - days * 86400)
+        for k, (ts, payload) in self._resp_cache.items():
+            if (now_ts - ts) >= self.ttl:
+                continue
+            c_days = k[0]
+            if c_days <= days or k[1:] != base_key:
+                continue
+            c_items = payload.get("items") or []
+            # Safe to slice iff the wider scan didn't hit item_cap OR its oldest item is already older than cutoff_iso
+            if len(c_items) >= self.item_cap and c_items and (c_items[-1].get("updatedAt") or "") >= cutoff_iso:
+                continue
+            sub_items = [it for it in c_items if (it.get("updatedAt") or "") >= cutoff_iso]
+            counts = {"total": 0, "in_prod": 0, "in_dev": 0, "unmerged": 0, "uncommitted": 0, "no_commits": 0, "unknown": 0}
+            owner_counts = {"open": 0, "pending": 0, "closed": 0}
+            for it in sub_items:
+                counts["total"] += 1
+                res = it.get("resolution") or "unknown"
+                if res in counts:
+                    counts[res] += 1
+                ost = it.get("ownerStatus") or "open"
+                if ost in owner_counts:
+                    owner_counts[ost] += 1
+            return {
+                "generatedAt": payload.get("generatedAt") or _iso(now_ts),
+                "days": days,
+                "config": dict(payload.get("config") or {}),
+                "counts": counts,
+                "ownerCounts": owner_counts,
+                "items": sub_items,
+            }
+        return None
+
     def get(self, days=DEFAULT_DAYS, refresh=False, claude_root=None, agy_root=None, repos=None, outcomes_cfg=None, jira_issues=None):
         """Cached outcomes lookup (TTL seconds); refresh=True bypasses cache."""
         days = max(1, min(MAX_DAYS, int(days)))
@@ -1433,12 +2131,21 @@ class SessionOutcomes:
             for it in jira_list
         )
         cfg_key = json.dumps(ocfg, sort_keys=True)
-        key = (days, c_root, a_root, tuple(repo_list), cfg_key, jira_fp)
+        base_key = (c_root, a_root, tuple(repo_list), cfg_key, jira_fp)
+        key = (days,) + base_key
 
         with self._lock:
+            now_ts = time.time()
             hit = self._resp_cache.get(key)
-            if not refresh and hit and (time.time() - hit[0]) < self.ttl:
+            if not refresh and hit and (now_ts - hit[0]) < self.ttl:
                 return hit[1]
+            if not refresh:
+                sliced = self._slice_cached_superset(days, base_key, now_ts)
+                if sliced is not None:
+                    if len(self._resp_cache) > 16:
+                        self._resp_cache.clear()
+                    self._resp_cache[key] = (now_ts, sliced)
+                    return sliced
             data = self.scan(
                 days=days,
                 claude_root=c_root,

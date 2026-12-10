@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Paneboard — Interactive Static Demo</title>
-<meta name="description" content="Zero-backend interactive static demo of Paneboard with canned sample data: managed terminals, risky confirm gates, broadcast, opt-in pane relay, leadership wins, owner review queue for Jira and ad-hoc asks, session outcomes tracker, token budgets, read-only MCP scanner, and favourites.">
+<meta name="description" content="Zero-backend interactive static demo of Paneboard with canned sample data: managed terminals, risky confirm gates, broadcast, opt-in pane relay, Team &amp; TPM Insights for Engineering Managers &amp; TPMs, Insights Top 10 Business Impacts with Approx. AI Build Cost and Local Claude / AGY AI Summary, owner review queue for Jira and ad-hoc asks, automatic startup repo discovery, session outcomes tracker, token budgets, read-only MCP scanner, and favourites.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -391,6 +391,45 @@ select.field{font-family:inherit;flex:none;padding:5px 9px}
 }
 .check-row.done-task .task-txt{text-decoration:line-through;color:var(--muted)}
 
+/* Top 10 Business Impacts & Local AI Summary */
+.top-impacts-list{display:flex;flex-direction:column;gap:8px;margin-bottom:14px}
+.top-impact-row{
+  display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;
+}
+.rank-badge{
+  width:24px;height:24px;border-radius:8px;display:grid;place-items:center;flex:none;
+  font-size:12px;font-weight:800;background:color-mix(in srgb,var(--accent) 16%,var(--panel));color:var(--accent);
+}
+.ai-summary-box{
+  background:var(--card);border:1px solid color-mix(in srgb,var(--violet) 45%,var(--line));
+  border-radius:13px;padding:12px 14px;margin-bottom:14px;display:flex;flex-direction:column;gap:8px;
+}
+.ai-summary-out{
+  font-size:13.5px;line-height:1.55;white-space:pre-line;
+  background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+}
+
+/* Team & TPM Insights */
+.team-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.team-card{
+  background:var(--card);border:1px solid var(--line);border-radius:15px;padding:14px 16px;
+  display:flex;flex-direction:column;gap:11px;min-width:0;
+}
+.team-card-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.team-av{
+  width:34px;height:34px;border-radius:10px;display:grid;place-items:center;flex:none;
+  font-weight:800;font-size:13px;background:color-mix(in srgb,var(--accent) 20%,var(--panel));color:var(--accent);
+}
+.team-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(82px,1fr));gap:6px}
+.team-m{
+  background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:6px 8px;
+}
+.team-m small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--faint)}
+.team-m b{font-size:15px}
+.team-sec-lbl{font-size:11.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--faint);margin-bottom:4px}
+.team-cat-strip{display:flex;gap:6px;flex-wrap:wrap}
+
 /* Switch */
 .switch-row{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
 .toggle-btn{
@@ -479,6 +518,8 @@ pre.snip{
   <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 10h8M8 14h5"/></symbol>
   <symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 19a6.5 6.5 0 0 1 13 0"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5a5 5 0 0 1 5.5 4.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
 </svg>
 
 <div class="demo-banner" role="status">
@@ -530,6 +571,9 @@ pre.snip{
     <details class="rail-grp" id="demoWorkspaceGrp" open>
       <summary>Workspace &amp; Tools</summary>
       <div class="rail-grp-items">
+        <button class="nav-btn" type="button" data-view="team">
+          <svg class="i"><use href="#i-users"/></svg><span>Team</span><span class="badge" id="navTeamBadge">4</span>
+        </button>
         <button class="nav-btn" type="button" data-view="mcp">
           <svg class="i"><use href="#i-plug"/></svg><span>MCP</span>
         </button>
@@ -540,8 +584,8 @@ pre.snip{
     </details>
 
     <div class="rail-foot">
-      <div><strong>Zero backend</strong></div>
-      <div>Calmer grouped sidebar · all interactions run in browser memory with canned sample data.</div>
+      <div><strong>Zero backend · Auto repos</strong></div>
+      <div>Calmer grouped sidebar · 3 local git repos auto-discovered on startup · all interactions run in browser memory.</div>
     </div>
   </nav>
 
@@ -552,6 +596,7 @@ pre.snip{
       <div class="view-head">
         <h1 id="h-term">Terminals &amp; Agent Grid</h1>
         <span class="pill" id="sessCountPill">5 sessions</span>
+        <span class="pill ok">3 local repos auto-discovered on startup</span>
         <span class="sp"></span>
         <div role="group" aria-label="Split pane layout" style="display:inline-flex;gap:4px">
           <button class="btn sm" id="layout1Btn" type="button" data-layout="1">1 pane</button>
@@ -748,8 +793,8 @@ pre.snip{
     <section id="view-insights" class="view" aria-labelledby="h-ins">
       <div class="view-head">
         <h1 id="h-ins">Insights &rarr; Leadership Wins &amp; Token Budgets</h1>
-        <span class="pill ok">Delivered value + tokens ROI</span>
-        <span class="pill">Tokens only · no fragile dollar price table</span>
+        <span class="pill ok">Top 10 Business Impacts · Approx. AI Build Cost</span>
+        <span class="pill vio">Local Claude / AGY AI Summary</span>
       </div>
 
       <!-- Leadership Wins & Delivered Value (above token budgets!) -->
@@ -767,16 +812,41 @@ pre.snip{
         </div>
 
         <div class="banner mint" style="margin-bottom:12px">
-          <span id="winsHeadline">10 deliverables tracked (5 shipped to prod, 3 in dev, 1 ready to merge, 1 open ask) across 3 repos.</span>
+          <span id="winsHeadline">10 deliverables tracked (5 shipped to prod, 3 in dev, 1 ready to merge, 1 open ask) across 3 auto-discovered repos.</span>
         </div>
 
         <div class="kpis" style="margin-bottom:14px">
           <div class="kpi"><small>Deliverables (14d)</small><b>10</b></div>
           <div class="kpi"><small>Shipped to prod</small><b style="color:var(--mint)">5</b></div>
           <div class="kpi"><small>In dev / Pending</small><b style="color:var(--accent)">4</b></div>
+          <div class="kpi"><small>Approx. AI Build Cost</small><b style="color:var(--violet)">~$38.40</b></div>
           <div class="kpi"><small>Tokens used (14d)</small><b>8.2M</b></div>
           <div class="kpi"><small>Cache hit rate</small><b style="color:var(--mint)">72.4%</b></div>
         </div>
+
+        <!-- Local Claude / AGY AI Summary (canned demo) -->
+        <div class="ai-summary-box" aria-labelledby="h-aisum">
+          <div class="view-head">
+            <svg class="i" style="color:var(--violet)"><use href="#i-spark"/></svg>
+            <strong id="h-aisum">Local AI Executive Summary</strong>
+            <span class="pill">Read-only, tool-free CLI print mode</span>
+            <span class="sp"></span>
+            <div style="display:inline-flex;gap:4px;flex-wrap:wrap" role="group" aria-label="Local AI summary provider">
+              <button class="btn sm on" id="aiProvClaudeBtn" type="button" data-ai-prov="claude">Claude Code</button>
+              <button class="btn sm" id="aiProvAgyBtn" type="button" data-ai-prov="agy">Antigravity (agy)</button>
+            </div>
+            <button class="btn sm pri" id="genAiSummaryBtn" type="button">Generate AI Summary</button>
+          </div>
+          <div class="small muted">Runs your own local <code>claude</code> or <code>agy</code> CLI via <code>POST /api/insights/impact/ai-summary</code> with redacted impact headlines (simulated here in browser memory).</div>
+          <div id="aiSummaryOutput" class="ai-summary-out hidden"></div>
+        </div>
+
+        <!-- Top 10 Business Impacts (Plain English) -->
+        <div class="view-head" style="margin-bottom:8px">
+          <strong>Top 10 Business Impacts (Plain English)</strong>
+          <span class="small muted">Ranked by delivery stage &amp; customer value · API-equivalent cost estimate (~$3/1M in, $15/1M out, $0.30/1M cache read)</span>
+        </div>
+        <div id="topImpactsList" class="top-impacts-list"></div>
 
         <div id="winsCategoriesGrid" class="wins-grid" style="margin-bottom:12px"></div>
 
@@ -844,6 +914,37 @@ pre.snip{
             <strong class="muted">n/a</strong>
           </div>
         </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: TEAM & TPM INSIGHTS -->
+    <section id="view-team" class="view" aria-labelledby="h-team">
+      <div class="view-head">
+        <h1 id="h-team">Team &amp; TPM Insights</h1>
+        <span class="pill acc">Engineering Managers &amp; TPMs</span>
+        <span class="pill ok">Read-only git + cached Jira · zero raw emails</span>
+        <span class="sp"></span>
+        <div style="display:inline-flex;gap:4px" role="group" aria-label="Team insights timeframe">
+          <button class="btn sm" type="button" data-team-days="7">7d</button>
+          <button class="btn sm on" type="button" data-team-days="14">14d</button>
+          <button class="btn sm" type="button" data-team-days="30">30d</button>
+        </div>
+      </div>
+
+      <div class="kpis" id="teamKpis"></div>
+
+      <div class="glass pad">
+        <div class="filter-bar">
+          <div style="display:flex;gap:6px;flex-wrap:wrap" id="teamStageFilters" role="group" aria-label="Filter team members">
+            <button class="btn sm on" type="button" data-team-filter="all">All members</button>
+            <button class="btn sm" type="button" data-team-filter="prod">Shipped to prod</button>
+            <button class="btn sm" type="button" data-team-filter="open-tasks">Has open tasks</button>
+          </div>
+          <span class="sp"></span>
+          <label for="teamSearchInput" class="sr">Filter team members by name, repo, or Jira key</label>
+          <input id="teamSearchInput" class="field" type="search" placeholder="Search member, repo, or Jira key..." style="max-width:280px;font-family:inherit">
+        </div>
+        <div id="teamMembersGrid" class="team-grid"></div>
       </div>
     </section>
 
@@ -1151,8 +1252,36 @@ pre.snip{
       {id:'t2', sourceId:'', title:'Verify MacBook POSIX PTY hand-test checklist', meta:'Manual task · Release', done:false}
     ],
     winsFormat: 'executive',
+    aiSummaryProvider: 'claude',
+    aiSummaryGenerated: false,
+    aiSummaries: {
+      claude: [
+        'Executive Digest (generated via local Claude Code CLI · read-only print mode)',
+        '- Shipped 5 production wins across checkout mobile UX, audit log integrity, VT screen stability, release bundles, and onboarding metadata.',
+        '- Estimated API-equivalent AI build cost: ~$38.40 across 8.2M tokens (72.4% prompt cache hit rate).',
+        '- Next focus: promote Tasks Owner Review Queue and 50-repo fast startup discovery from dev to prod.'
+      ].join('\n'),
+      agy: [
+        'Executive Digest (generated via local Antigravity agy CLI · read-only print mode)',
+        '- Delivery velocity: 10 tracked deliverables across 3 auto-discovered repos (5 in prod, 3 in dev, 1 ready to merge).',
+        '- Top customer impact: resolved mobile PriceTag overlap (PROJ-142), stabilized 5 MB audit log rotation, and shipped single-file release bundles.',
+        '- AI efficiency: ~$38.40 approx. build cost with 72.4% cache reuse; zero cloud data relay.'
+      ].join('\n')
+    },
     impactData: {
       days: 14,
+      topImpacts: [
+        {rank:1, title:'Fixed mobile checkout PriceTag overlap below 480px so shoppers see full pricing clearly', cat:'Security & Quality', repo:'app-frontend', stageLabel:'Shipped to prod', stageCls:'run', jira:'PROJ-142'},
+        {rank:2, title:'Shipped single-file zipapp and Windows bundle workflow for zero-Python installs', cat:'CI/CD, DevOps & Release', repo:'pane-oss-prep', stageLabel:'Shipped to prod', stageCls:'run', jira:'PROJ-137'},
+        {rank:3, title:'Hardened HMAC audit chain across 5 MB log rotations so compliance history never breaks', cat:'Security & Quality', repo:'app-backend', stageLabel:'Shipped to prod', stageCls:'run', jira:''},
+        {rank:4, title:'Bounded VT screen emulator work budget to prevent full-screen terminal hangs', cat:'Performance & Reliability', repo:'pane-oss-prep', stageLabel:'Shipped to prod', stageCls:'run', jira:''},
+        {rank:5, title:'Published structured landing metadata and zero-config onboarding guidance', cat:'SEO, Content & Marketing', repo:'app-frontend', stageLabel:'Shipped to prod', stageCls:'run', jira:'PROJ-149'},
+        {rank:6, title:'Launched Tasks Owner Review Queue unifying Jira stories and ad-hoc asks', cat:'New Features', repo:'pane-oss-prep', stageLabel:'In dev', stageCls:'view', jira:'PROJ-158'},
+        {rank:7, title:'Optimized 50-repo startup discovery and scan path so Insights loads in seconds', cat:'Performance & Reliability', repo:'app-backend', stageLabel:'In dev', stageCls:'view', jira:''},
+        {rank:8, title:'Added external terminal auto-discovery and shell-hook CLI for live terminal mirroring', cat:'New Features', repo:'pane-oss-prep', stageLabel:'Ready to merge', stageCls:'wait', jira:''},
+        {rank:9, title:'Automated personal-string hygiene guard and standalone static demo verification', cat:'CI/CD, DevOps & Release', repo:'pane-oss-prep', stageLabel:'In dev', stageCls:'view', jira:''},
+        {rank:10, title:'Refreshed interactive static demo and product storyboard for launch walkthroughs', cat:'SEO, Content & Marketing', repo:'pane-oss-prep', stageLabel:'Shipped to prod', stageCls:'run', jira:''}
+      ],
       categories: [
         {
           id:'features', label:'New Features', pillCls:'acc',
@@ -1194,7 +1323,7 @@ pre.snip{
         '# Weekly Leadership Wins (Last 14 days)',
         '',
         '10 deliverables tracked (5 shipped to prod, 3 in dev, 1 ready to merge, 1 open ask) across 3 repos.',
-        'AI Usage: 8.2M tokens used · 72.4% cache hit rate.',
+        'AI Usage: 8.2M tokens used · 72.4% cache hit rate · Approx. AI Build Cost: ~$38.40.',
         '',
         '## New Features (2)',
         '- Shipped Tasks Owner Review Queue for Jira and ad-hoc asks (In dev)',
@@ -1242,6 +1371,96 @@ pre.snip{
         '- [Shipped to prod] Fixed HMAC audit chain verification across 5 MB log rotation boundary · Ad-hoc · Error fix · repo: app-backend · sha: 7670026'
       ].join('\n')
     },
+    teamDays: 14,
+    teamFilter: 'all',
+    teamSearch: '',
+    teamMembers: [
+      {
+        id:'m1', initials:'AR', name:'Alex Rivera', role:'Staff Frontend Engineer', handle:'alex',
+        sources:['Git','Jira','Manual'], repos:['app-frontend','pane-oss-prep'],
+        metricsByDays:{
+          7:{commits:9, prod:6, inDev:2, pending:1},
+          14:{commits:18, prod:11, inDev:5, pending:2},
+          30:{commits:34, prod:23, inDev:8, pending:3}
+        },
+        tasks:[
+          {id:'mt1', title:'Review Team & TPM Insights card layout on narrow viewports', done:false},
+          {id:'mt2', title:'Verify Dusk and Midnight contrast ratios for Jira badges', done:true}
+        ],
+        jiraIssues:[
+          {key:'PROJ-142', summary:'Mobile checkout price tag wraps below 480px', status:'Done', stCls:'run'},
+          {key:'PROJ-149', summary:'Structured landing metadata and onboarding copy', status:'Done', stCls:'run'},
+          {key:'PROJ-161', summary:'Team & TPM Insights filter bar and member cards', status:'In Progress', stCls:'view'}
+        ],
+        recentWins:[
+          {title:'Fixed mobile checkout PriceTag breakpoint overlap below 480px', repo:'app-frontend', sha:'a1b2c3d', stageLabel:'Shipped to prod', stageCls:'run', jiraKey:'PROJ-142'},
+          {title:'Added structured landing metadata and zero-config onboarding copy', repo:'app-frontend', sha:'4d21e9b', stageLabel:'Shipped to prod', stageCls:'run', jiraKey:'PROJ-149'}
+        ],
+        categories:{features:6, marketing_seo:4, performance:2, cicd:2, security_quality:4}
+      },
+      {
+        id:'m2', initials:'PN', name:'Priya Nair', role:'Backend & Platform Lead', handle:'priya',
+        sources:['Git','Jira','Manual'], repos:['app-backend','pane-oss-prep'],
+        metricsByDays:{
+          7:{commits:7, prod:4, inDev:2, pending:1},
+          14:{commits:14, prod:8, inDev:4, pending:2},
+          30:{commits:28, prod:19, inDev:6, pending:3}
+        },
+        tasks:[
+          {id:'mt3', title:'Benchmark 50-repo cold scan under 5 seconds on Windows & macOS', done:false},
+          {id:'mt4', title:'Sign off on read-only git log privacy masking for Team Insights', done:false}
+        ],
+        jiraIssues:[
+          {key:'PROJ-158', summary:'Track branch delivery across develop and main', status:'In Review', stCls:'view'},
+          {key:'PROJ-163', summary:'Optimize 50-repo startup discovery and TTL caching', status:'In Progress', stCls:'view'}
+        ],
+        recentWins:[
+          {title:'Fixed HMAC audit chain verification across 5 MB log rotation boundary', repo:'app-backend', sha:'7670026', stageLabel:'Shipped to prod', stageCls:'run', jiraKey:''},
+          {title:'Added read-only branch resolution check for dev and prod delivery tracking', repo:'app-backend', sha:'f8e9d0c', stageLabel:'In dev', stageCls:'view', jiraKey:'PROJ-158'}
+        ],
+        categories:{features:4, marketing_seo:0, performance:5, cicd:2, security_quality:3}
+      },
+      {
+        id:'m3', initials:'SC', name:'Sam Chen', role:'Developer Experience Engineer', handle:'sam',
+        sources:['Git','Jira'], repos:['pane-oss-prep'],
+        metricsByDays:{
+          7:{commits:4, prod:2, inDev:1, pending:1},
+          14:{commits:7, prod:4, inDev:2, pending:1},
+          30:{commits:16, prod:11, inDev:3, pending:2}
+        },
+        tasks:[
+          {id:'mt5', title:'Run MacBook POSIX PTY & wrap bridge smoke checklist', done:false}
+        ],
+        jiraIssues:[
+          {key:'PROJ-137', summary:'Single-file zipapp and Windows release bundle workflow', status:'Done', stCls:'run'}
+        ],
+        recentWins:[
+          {title:'Built single-file zipapp and Windows PyInstaller release bundle workflow', repo:'pane-oss-prep', sha:'e74a031', stageLabel:'Shipped to prod', stageCls:'run', jiraKey:'PROJ-137'},
+          {title:'Added external terminal auto-discovery and shell-hook CLI', repo:'pane-oss-prep', sha:'83a4a60', stageLabel:'Ready to merge', stageCls:'wait', jiraKey:''}
+        ],
+        categories:{features:3, marketing_seo:0, performance:1, cicd:3, security_quality:0}
+      },
+      {
+        id:'m4', initials:'JL', name:'Jordan Lee', role:'Technical Program Manager', handle:'jordan',
+        sources:['Jira','Manual'], repos:['pane-oss-prep','app-frontend'],
+        metricsByDays:{
+          7:{commits:1, prod:1, inDev:0, pending:0},
+          14:{commits:3, prod:2, inDev:1, pending:0},
+          30:{commits:6, prod:5, inDev:1, pending:0}
+        },
+        tasks:[
+          {id:'mt6', title:'Share bi-weekly Top 10 Business Impacts digest with leadership', done:false},
+          {id:'mt7', title:'Audit cross-repo Jira-to-commit linkage before v0.1 release gate', done:false}
+        ],
+        jiraIssues:[
+          {key:'PROJ-165', summary:'v0.1 public release readiness and documentation sign-off', status:'In Progress', stCls:'wait'}
+        ],
+        recentWins:[
+          {title:'Updated interactive static demo and product storyboard for launch walkthrough', repo:'pane-oss-prep', sha:'a68d093', stageLabel:'Shipped to prod', stageCls:'run', jiraKey:'PROJ-165'}
+        ],
+        categories:{features:0, marketing_seo:2, performance:0, cicd:1, security_quality:0}
+      }
+    ],
     mcpSelected: 'helper-tools',
     mcpFormat: 'claude',
     mcpItems: [
@@ -1734,7 +1953,42 @@ pre.snip{
   }
 
   /* ---------- Render Insights -> Leadership Wins ---------- */
+  function renderTopImpacts(){
+    var list = document.getElementById('topImpactsList');
+    if(!list) return;
+    list.innerHTML = state.impactData.topImpacts.map(function(it){
+      return '<div class="top-impact-row">' +
+        '<span class="rank-badge">#' + esc(it.rank) + '</span>' +
+        '<div class="grow">' +
+          '<div class="win-title">' + esc(it.title) + '</div>' +
+          '<div class="win-meta">' +
+            '<span class="pill">' + esc(it.cat) + '</span>' +
+            '<span>' + esc(it.repo) + '</span>' +
+            (it.jira ? '<span class="pill acc">' + esc(it.jira) + '</span>' : '') +
+          '</div>' +
+        '</div>' +
+        '<span class="st ' + esc(it.stageCls) + '">' + esc(it.stageLabel) + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function renderAiSummary(){
+    document.querySelectorAll('[data-ai-prov]').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-ai-prov') === state.aiSummaryProvider);
+    });
+    var out = document.getElementById('aiSummaryOutput');
+    if(!out) return;
+    if(state.aiSummaryGenerated){
+      out.textContent = state.aiSummaries[state.aiSummaryProvider] || '';
+      out.classList.remove('hidden');
+    } else {
+      out.classList.add('hidden');
+    }
+  }
+
   function renderLeadershipWins(){
+    renderTopImpacts();
+    renderAiSummary();
     var grid = document.getElementById('winsCategoriesGrid');
     if(!grid) return;
     grid.innerHTML = state.impactData.categories.map(function(cat){
@@ -1768,6 +2022,122 @@ pre.snip{
     document.getElementById('winsMarkdownPreview').textContent = isExec
       ? state.impactData.markdownExecutive
       : state.impactData.markdownEngineering;
+  }
+
+  /* ---------- Render Team & TPM Insights ---------- */
+  function renderTeam(){
+    var kpisEl = document.getElementById('teamKpis');
+    var gridEl = document.getElementById('teamMembersGrid');
+    if(!kpisEl || !gridEl) return;
+
+    document.querySelectorAll('[data-team-days]').forEach(function(b){
+      b.classList.toggle('on', Number(b.getAttribute('data-team-days')) === state.teamDays);
+    });
+    document.querySelectorAll('[data-team-filter]').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-team-filter') === state.teamFilter);
+    });
+
+    var totalCommits = 0;
+    var jiraSet = {};
+    var openTasksTotal = 0;
+    state.teamMembers.forEach(function(m){
+      var dm = m.metricsByDays[state.teamDays] || m.metricsByDays[14];
+      totalCommits += dm.commits;
+      m.jiraIssues.forEach(function(j){ jiraSet[j.key] = true; });
+      m.tasks.forEach(function(t){ if(!t.done) openTasksTotal += 1; });
+    });
+    var jiraTotal = Object.keys(jiraSet).length;
+    var navTeamBadge = document.getElementById('navTeamBadge');
+    if(navTeamBadge) navTeamBadge.textContent = String(state.teamMembers.length);
+
+    kpisEl.innerHTML =
+      '<div class="kpi"><small>Team Members</small><b>' + state.teamMembers.length + '</b></div>' +
+      '<div class="kpi"><small>Total Commits (' + state.teamDays + 'd)</small><b>' + totalCommits + '</b></div>' +
+      '<div class="kpi"><small>Jira Issues Linked</small><b style="color:var(--accent)">' + jiraTotal + '</b></div>' +
+      '<div class="kpi"><small>Open Manual Tasks</small><b style="color:var(--amber)">' + openTasksTotal + '</b></div>';
+
+    var q = state.teamSearch.trim().toLowerCase();
+    var filtered = state.teamMembers.filter(function(m){
+      var dm = m.metricsByDays[state.teamDays] || m.metricsByDays[14];
+      var openCnt = m.tasks.filter(function(t){ return !t.done; }).length;
+      if(state.teamFilter === 'prod' && dm.prod === 0) return false;
+      if(state.teamFilter === 'open-tasks' && openCnt === 0) return false;
+      if(q){
+        var hay = [
+          m.name, m.role, m.handle,
+          m.repos.join(' '),
+          m.jiraIssues.map(function(j){ return j.key + ' ' + j.summary; }).join(' '),
+          m.recentWins.map(function(w){ return w.title + ' ' + w.sha; }).join(' ')
+        ].join(' ').toLowerCase();
+        if(hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+
+    gridEl.innerHTML = filtered.length ? filtered.map(function(m){
+      var dm = m.metricsByDays[state.teamDays] || m.metricsByDays[14];
+      var openCnt = m.tasks.filter(function(t){ return !t.done; }).length;
+      var srcBadges = m.sources.map(function(s){
+        var cls = s === 'Git' ? 'ok' : (s === 'Jira' ? 'acc' : 'vio');
+        return '<span class="pill ' + cls + '">' + esc(s) + '</span>';
+      }).join('');
+      var repoChips = m.repos.map(function(r){ return '<span class="pill">' + esc(r) + '</span>'; }).join('');
+      var tasksHtml = m.tasks.map(function(t){
+        return '<div class="check-row' + (t.done ? ' done-task' : '') + '">' +
+          '<input type="checkbox" data-team-task="' + esc(m.id) + ':' + esc(t.id) + '"' + (t.done ? ' checked' : '') + ' aria-label="Toggle task ' + esc(t.title) + '">' +
+          '<span class="task-txt small">' + esc(t.title) + '</span>' +
+        '</div>';
+      }).join('');
+      var jiraHtml = m.jiraIssues.map(function(j){
+        return '<div class="row-item" style="padding:6px 9px">' +
+          '<span class="pill acc">' + esc(j.key) + '</span>' +
+          '<span class="grow small">' + esc(j.summary) + '</span>' +
+          '<span class="st ' + esc(j.stCls) + '">' + esc(j.status) + '</span>' +
+        '</div>';
+      }).join('');
+      var winsHtml = m.recentWins.map(function(w){
+        return '<div class="win-item">' +
+          '<div class="win-title" style="font-size:13px">' + esc(w.title) + '</div>' +
+          '<div class="win-meta">' +
+            '<span>' + esc(w.repo) + '</span>' +
+            '<code>' + esc(w.sha) + '</code>' +
+            (w.jiraKey ? '<span class="pill acc">' + esc(w.jiraKey) + '</span>' : '') +
+            '<span class="sp"></span>' +
+            '<span class="st ' + esc(w.stageCls) + '">' + esc(w.stageLabel) + '</span>' +
+          '</div>' +
+        '</div>';
+      }).join('');
+      var catDefs = [
+        {k:'features', lbl:'Features'},
+        {k:'marketing_seo', lbl:'SEO/Mktg'},
+        {k:'performance', lbl:'Perf'},
+        {k:'cicd', lbl:'CI/CD'},
+        {k:'security_quality', lbl:'Sec/QA'}
+      ];
+      var catHtml = catDefs.filter(function(c){ return m.categories[c.k] > 0; }).map(function(c){
+        return '<span class="pill">' + esc(c.lbl) + ': ' + m.categories[c.k] + '</span>';
+      }).join('');
+
+      return '<article class="team-card">' +
+        '<div class="team-card-h">' +
+          '<span class="team-av">' + esc(m.initials) + '</span>' +
+          '<div class="grow"><div><strong>' + esc(m.name) + '</strong> <span class="small muted">@' + esc(m.handle) + '</span></div><div class="small muted">' + esc(m.role) + '</div></div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap">' + srcBadges + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:5px;flex-wrap:wrap">' + repoChips + '</div>' +
+        '<div class="team-metrics">' +
+          '<div class="team-m"><small>Commits</small><b>' + dm.commits + '</b></div>' +
+          '<div class="team-m"><small>Prod</small><b style="color:var(--mint)">' + dm.prod + '</b></div>' +
+          '<div class="team-m"><small>Dev / Pend</small><b style="color:var(--accent)">' + (dm.inDev + dm.pending) + '</b></div>' +
+          '<div class="team-m"><small>Jira</small><b>' + m.jiraIssues.length + '</b></div>' +
+          '<div class="team-m"><small>Open Tasks</small><b style="color:var(--amber)">' + openCnt + '</b></div>' +
+        '</div>' +
+        '<div><div class="team-sec-lbl">Assigned Tasks</div><div class="list">' + tasksHtml + '</div></div>' +
+        '<div><div class="team-sec-lbl">Linked Jira Issues</div><div class="list">' + jiraHtml + '</div></div>' +
+        '<div><div class="team-sec-lbl">Recent Commit Insights</div>' + winsHtml + '</div>' +
+        '<div class="team-cat-strip">' + catHtml + '</div>' +
+      '</article>';
+    }).join('') : '<div class="small muted">No team members match the current filter.</div>';
   }
 
   /* ---------- Render MCP ---------- */
@@ -1819,6 +2189,7 @@ pre.snip{
     renderOutcomes();
     renderOwnerQueue();
     renderLeadershipWins();
+    renderTeam();
     renderMcp();
     renderFavourites();
   }
@@ -2212,7 +2583,18 @@ pre.snip{
     }
   });
 
-  /* Insights Leadership Wins delegation */
+  /* Insights Leadership Wins & Local AI Summary delegation */
+  document.querySelectorAll('[data-ai-prov]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      state.aiSummaryProvider = btn.getAttribute('data-ai-prov');
+      renderAiSummary();
+    });
+  });
+  document.getElementById('genAiSummaryBtn').addEventListener('click', function(){
+    state.aiSummaryGenerated = true;
+    renderAiSummary();
+    showToast('Generated sample executive summary (' + (state.aiSummaryProvider === 'claude' ? 'Claude Code' : 'Antigravity agy') + ' print mode).');
+  });
   document.querySelectorAll('[data-wins-fmt]').forEach(function(btn){
     btn.addEventListener('click', function(){
       state.winsFormat = btn.getAttribute('data-wins-fmt');
@@ -2256,6 +2638,36 @@ pre.snip{
   document.getElementById('unpauseFromTermBtn').addEventListener('click', function(){
     setBudgetPaused(false);
     showToast('New launches resumed.');
+  });
+
+  /* Team & TPM Insights delegation */
+  document.querySelectorAll('[data-team-days]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      state.teamDays = Number(btn.getAttribute('data-team-days')) || 14;
+      renderTeam();
+    });
+  });
+  document.querySelectorAll('[data-team-filter]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      state.teamFilter = btn.getAttribute('data-team-filter');
+      renderTeam();
+    });
+  });
+  document.getElementById('teamSearchInput').addEventListener('input', function(){
+    state.teamSearch = this.value;
+    renderTeam();
+  });
+  document.getElementById('teamMembersGrid').addEventListener('change', function(ev){
+    var chk = ev.target.closest('[data-team-task]');
+    if(!chk) return;
+    var parts = chk.getAttribute('data-team-task').split(':');
+    var m = state.teamMembers.find(function(x){ return x.id === parts[0]; });
+    if(!m) return;
+    var t = m.tasks.find(function(x){ return x.id === parts[1]; });
+    if(t){
+      t.done = chk.checked;
+      renderTeam();
+    }
   });
 
   /* MCP delegation */

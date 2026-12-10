@@ -49,7 +49,7 @@ Catalog entries record the date they were last checked against the upstream READ
 - `GET /api/mcp` (cached 10 s, `?refresh=1` rescans)
 - `GET /api/mcp/catalog`
 - `GET /api/mcp/snippet`
-- `POST /api/mcp/check` (needs `X-Dock-Token`)
+- `POST /api/mcp/check` (needs `X-Paneboard-Token`)
 
 GET routes refuse requests whose Origin is not this server, or whose `Sec-Fetch-Site` is cross-site.
 

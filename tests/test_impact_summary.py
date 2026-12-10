@@ -490,10 +490,10 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
         self.assertIn("default-src 'none'", hdrs.get("content-security-policy", ""))
 
         payload = json.loads(body.decode("utf-8"))
-        self.assertEqual(payload["days"], 14)
+        self.assertEqual(payload["days"], 7)
         self.assertGreaterEqual(payload["summary"]["deliverables"], 2)
-        self.assertIn("# Weekly Leadership Wins (Last 14 days)", payload["markdownExecutive"])
-        self.assertIn("# Engineering Delivery Summary (Last 14 days)", payload["markdownEngineering"])
+        self.assertIn("# Weekly Leadership Wins (Last 7 days)", payload["markdownExecutive"])
+        self.assertIn("# Engineering Delivery Summary (Last 7 days)", payload["markdownEngineering"])
 
         # Zero path leakage
         text = body.decode("utf-8")
@@ -506,7 +506,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
         _, _, b_hi = self._req("/api/insights/impact?days=999")
         self.assertEqual(json.loads(b_hi)["days"], 120)
         _, _, b_bad = self._req("/api/insights/impact?days=abc")
-        self.assertEqual(json.loads(b_bad)["days"], 14)
+        self.assertEqual(json.loads(b_bad)["days"], 7)
 
         # Bad host & cross-site -> 403
         self.assertEqual(self._req("/api/insights/impact", headers={"Host": "evil.example"})[0], 403)
@@ -685,21 +685,34 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
         self.assertEqual(cost, 6.6)
         self.assertIsNone(imp._estimate_cost_usd(0, 0, 0, 0))
 
-        # Verify auto_discover_local_repos finds depth-1 and depth-2 git repos and skips _wt/non-git
+        # Verify auto_discover_local_repos finds depth-1 and depth-2 git repos and skips _wt/non-git/linked-wt/temp
         ws_tmp = tempfile.mkdtemp(prefix="pb-auto-repos-")
         try:
             os.makedirs(os.path.join(ws_tmp, "Projects", "alpha-app", ".git"), exist_ok=True)
             os.makedirs(os.path.join(ws_tmp, "Projects", "org-group", "beta-api", ".git"), exist_ok=True)
             os.makedirs(os.path.join(ws_tmp, "Projects", "_wt", "ignored-wt", ".git"), exist_ok=True)
             os.makedirs(os.path.join(ws_tmp, "Projects", "not-a-repo"), exist_ok=True)
+            # Linked worktree has .git as a file, not a directory -> must be skipped to prevent duplicate scans
+            linked_dir = os.path.join(ws_tmp, "Projects", "linked-wt-copy")
+            os.makedirs(linked_dir, exist_ok=True)
+            with open(os.path.join(linked_dir, ".git"), "w", encoding="utf-8") as fh:
+                fh.write("gitdir: ../alpha-app/.git/worktrees/linked\n")
             found = serve.auto_discover_local_repos([], home_dir=ws_tmp, cap=20)
             names = [os.path.basename(p) for p in found]
             self.assertIn("alpha-app", names)
             self.assertIn("beta-api", names)
             self.assertNotIn("ignored-wt", names)
             self.assertNotIn("not-a-repo", names)
+            self.assertNotIn("linked-wt-copy", names)
         finally:
             shutil.rmtree(ws_tmp, ignore_errors=True)
+
+        # Verify scan_worktrees tolerates a failing repo without crashing healthy repos
+        with mock.patch.object(serve, "REPOS", [self.repo, os.path.join(self.tmp, "missing-broken-repo")]):
+            wt_res = serve.scan_worktrees()
+        self.assertIn("mains", wt_res)
+        self.assertEqual(len(wt_res["mains"]), 1)
+        self.assertEqual(wt_res["mains"][0]["repo"], "tracked-app")
 
 
 if __name__ == "__main__":

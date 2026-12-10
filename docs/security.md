@@ -11,9 +11,9 @@ Paneboard is a local tool for one person on one machine. This page lists what it
 
 - Binds to `127.0.0.1` (or `localhost`). `host` and `--host` accept only these two loopback names (IPv6 `::1` is not supported). There is no option to listen on a network address.
 - Every request must carry a `Host` of `127.0.0.1` or `localhost`, else 403. This blocks DNS rebinding.
-- Write routes (`POST`, `PUT`, `PATCH`, `DELETE`) are limited to state, calendars, Jira, Toolbox refresh, MCP check and terminals. Everything else is 405.
-- `GET /api/budget` is read-only (local token counts against optional budgets from the config file). It adds no write route and returns no paths.
-- Writes need the header `X-Dock-Token`, a random value created at each server start and served only by `GET /api/csrf`. A stale token gives 403 "Missing or stale token". An `Origin` header, when sent, must be this server's own address (`http://127.0.0.1:<port>` or `http://localhost:<port>`).
+- Write routes (`POST`, `PUT`, `PATCH`, `DELETE`) are limited to state, calendars, Jira, Toolbox refresh, MCP check, local AI summary (`POST /api/insights/impact/ai-summary`), and terminals. Everything else is 405.
+- `GET /api/budget` and `GET /api/team/insights` are read-only (local token counts and read-only git + cached Jira insights). They add no write routes and never emit raw email addresses or full filesystem paths.
+- Writes need the header `X-Paneboard-Token`, a random value created at each server start and served only by `GET /api/csrf`. A stale token gives 403 "Missing or stale token". An `Origin` header, when sent, must be this server's own address (`http://127.0.0.1:<port>` or `http://localhost:<port>`).
 - Terminals and MCP routes also refuse a `Sec-Fetch-Site` that is not `same-origin` or `none`.
 - Body size caps: 4 KB for most writes, larger for the data file and Jira settings, 16 KB for terminals. JSON only.
 - Static files: only `/` and `/index.html` are served (allowlist `STATIC_ALLOW`). Source files, `*.local.json`, the log, 8.3 short names, trailing dots, backslashes, NTFS streams and encoded traversal all return 404.
@@ -39,7 +39,7 @@ Nothing else. There is no telemetry, no crash reporting, no update check, and no
 
 ## What is stored and where
 
-See [config.md](config.md) for the data folder order. Files: tasks and settings (`dock-data.local.json`, plain JSON, with three rotating backups), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, `dock.log` (about 1 MB, rotated; no URLs or data), and in browser `localStorage` a copy of tasks and settings plus Favourites. The terminals audit log is covered in [terminals.md](terminals.md).
+See [config.md](config.md) for the data folder order. Files: your local Paneboard state file for tasks and settings (plain JSON, with three rotating backups), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, the local server log (about 1 MB, rotated; no URLs or data), and in browser `localStorage` a copy of tasks and settings plus Favourites. The terminals audit log is covered in [terminals.md](terminals.md).
 
 ## Secrets handling
 

@@ -67,6 +67,7 @@ class OutcomesUiStatic(unittest.TestCase):
         self.assertIn(">Transcripts</button>", HTML)
         self.assertIn(">Outcomes tracker</button>", HTML)
         self.assertIn("'/api/sessions/outcomes?days='+encodeURIComponent(days)+(refresh?'&refresh=1':'')", self.OC)
+        self.assertIn("days:7,", self.OC)
         self.assertIn("cache:'no-store'", self.OC)
         self.assertIn("AbortController", self.OC)
         # Lazy load only when Outcomes tab is opened, never during boot()

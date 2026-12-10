@@ -236,6 +236,21 @@ class AuditVerifyConcurrencyTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_hwm_survives_over_1000_rows(self):
+        tmp = tempfile.mkdtemp(prefix="paneboard-hwm1k-")
+        try:
+            log = safety.AuditLog(os.path.join(tmp, "a.jsonl"))
+            batch = [("send", {"session_id": "s", "text": "y"})] * 500
+            log.write_many(batch)
+            log.write_many(batch)
+            for _ in range(5):
+                log.write("send", session_id="s", text="z")
+            r = safety.AuditLog(log.path).verify()
+            self.assertTrue(r["ok"], r)
+            self.assertEqual(r["rows"], 1005)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 class _Crash(BaseException):
     pass

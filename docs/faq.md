@@ -2,7 +2,7 @@
 
 ## What is Paneboard?
 
-A local-first dashboard for developers: tasks, calendar, open work from your notes and repos, and a read-only view of your Claude Code and Antigravity activity. It runs as a small Python server on your machine. It was called Dock before; some file names (`dock-data.local.json`, `X-Dock-Token`, `DOCK_*` variables) keep the old name for compatibility.
+A local-first dashboard and CLI command center for developers, engineering managers, and TPMs: tasks, Team & TPM Insights, calendar, open work from your notes and repos, Leadership Wins, and a read-only view of your Claude Code and Antigravity activity. It runs as a small Python server on your machine.
 
 ## Is it safe to run?
 
@@ -18,11 +18,11 @@ That source has no path yet. Copy `paneboard.config.example.json` to `paneboard.
 
 ## The page says "Run python serve.py". Why?
 
-Open items, Sessions, Insights, MCP, Terminals, calendar feeds and Jira need the local server. Tasks, projects, team and favourites work without it, but save only in that browser. When the server is running, your data is also saved to a file and survives a cleared browser.
+Open items, Sessions, Insights, live Team & TPM Insights, MCP, Terminals, calendar feeds and Jira need the local server. Manual tasks, projects, team cards and favourites work without it, but save only in that browser. When the server is running, your data is also saved to a file and survives a cleared browser.
 
 ## Where is my data?
 
-In the data folder: see the data folder section in [config.md](config.md). `paneboard doctor` prints it. Back up `dock-data.local.json` to keep your tasks.
+In the data folder: see the data folder section in [config.md](config.md). `paneboard doctor` prints it. Back up your local Paneboard state file in that folder to keep your tasks and settings.
 
 ## Do I need Python?
 

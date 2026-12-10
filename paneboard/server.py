@@ -32,6 +32,7 @@ from . import impact_summary
 from . import jira_feed
 from . import session_insights
 from . import session_outcomes
+from . import team_insights
 from . import agy_insights
 from . import token_efficiency
 from . import agy_sessions
@@ -294,6 +295,27 @@ def git(path, *args):
 
 
 def list_worktrees(repo):
+    git_dir = os.path.join(repo, ".git")
+    if os.path.isdir(git_dir):
+        wt_dir = os.path.join(git_dir, "worktrees")
+        try:
+            has_linked = os.path.isdir(wt_dir) and bool(os.listdir(wt_dir))
+        except OSError:
+            has_linked = True
+        if not has_linked:
+            head_file = os.path.join(git_dir, "HEAD")
+            try:
+                with open(head_file, "r", encoding="utf-8", errors="replace") as fh:
+                    head_line = fh.readline().strip()
+                entry = {"worktree": repo}
+                if head_line.startswith("ref: "):
+                    entry["branch"] = head_line[5:].strip()
+                elif head_line:
+                    entry["HEAD"] = head_line
+                    entry["detached"] = ""
+                return [entry]
+            except OSError:
+                pass
     rc, out = git(repo, "worktree", "list", "--porcelain")
     if rc != 0:
         raise RuntimeError("git worktree list failed for " + repo)
@@ -358,16 +380,55 @@ def inspect(repo_name, wt, is_main):
     return item
 
 
+MAX_LINKED_WORKTREES_SCAN = 60
+
+
+def _wt_mtime(path):
+    try:
+        return os.stat(path).st_mtime if path else 0.0
+    except OSError:
+        return 0.0
+
+
 def scan_worktrees():
     if not REPOS:
         return not_configured("The git worktrees source", "sources.git.repos")
-    jobs, mains = [], []
-    for repo in REPOS:
+    main_jobs, linked_jobs = [], []
+    seen_wt = set()
+
+    def _list_one(repo):
         name = os.path.basename(repo.rstrip("/\\")) or repo
-        wts = list_worktrees(repo)
-        for i, wt in enumerate(wts):
-            jobs.append((name, wt, i == 0))
+        try:
+            wts = list_worktrees(repo)
+        except Exception:  # noqa: BLE001  one inaccessible/corrupt repo must not break all others
+            return []
+        return [(name, wt, i == 0) for i, wt in enumerate(wts)]
+
     with ThreadPoolExecutor(max_workers=8) as ex:
+        for repo_jobs in ex.map(_list_one, REPOS):
+            for name, wt, is_main in repo_jobs:
+                wpath = wt.get("worktree", "")
+                key = os.path.normcase(os.path.abspath(wpath)) if wpath else ""
+                if key and key in seen_wt:
+                    continue
+                if key:
+                    seen_wt.add(key)
+                if is_main:
+                    main_jobs.append((name, wt, True))
+                else:
+                    linked_jobs.append((name, wt, False))
+        if len(linked_jobs) > MAX_LINKED_WORKTREES_SCAN:
+            # Prefer existing, most recently modified linked worktrees so hundreds of stale/prunable
+            # worktrees don't spawn 1,000+ git processes and starve API routes at startup.
+            linked_jobs.sort(
+                key=lambda j: (
+                    "prunable" not in j[1] and os.path.isdir(j[1].get("worktree", "")),
+                    _wt_mtime(j[1].get("worktree", "")),
+                ),
+                reverse=True,
+            )
+            linked_jobs = linked_jobs[:MAX_LINKED_WORKTREES_SCAN]
+        jobs = main_jobs + linked_jobs
         results = list(ex.map(lambda j: inspect(*j), jobs))
     mains = [r for r in results if r["main"]]
     items = [r for r in results if not r["main"]]
@@ -823,7 +884,7 @@ agy_sess = agy_sessions.AgySessions(GEMINI_ROOT, safe_text, insights=agy)
 usage = usage_summary.UsageSummary(insights, agy)
 token_eff = token_efficiency.TokenEfficiency(insights, agy, memory_dir=MEMORY_DIR)
 outcomes = session_outcomes.SessionOutcomes(
-    PROJECTS_ROOT, GEMINI_ROOT, repos=REPOS, outcomes_cfg=CFG.outcomes, safe_text=safe_text, ttl=CACHE_TTL
+    PROJECTS_ROOT, GEMINI_ROOT, repos=REPOS, outcomes_cfg=CFG.outcomes, safe_text=safe_text, ttl=impact_summary.DEFAULT_TTL
 )
 impact = impact_summary.ImpactSummary(
     outcomes,
@@ -832,7 +893,13 @@ impact = impact_summary.ImpactSummary(
     token_eff=token_eff,
     usage_summary=usage,
     safe_text=safe_text,
-    ttl=CACHE_TTL,
+    ttl=impact_summary.DEFAULT_TTL,
+)
+team = team_insights.TeamInsights(
+    repos=REPOS,
+    outcomes_cfg=CFG.outcomes,
+    safe_text=safe_text,
+    ttl=team_insights.DEFAULT_TTL,
 )
 sessions_cache = SWR(scan_sessions)
 
@@ -1096,12 +1163,13 @@ _AUTO_REPO_SKIP = frozenset((
 
 
 def _is_accessible_git_repo(path):
-    """True when path is an existing, readable/searchable directory with a .git entry."""
+    """True when path is an existing, readable/searchable main git repository (has a .git directory)."""
     if not path or not os.path.isdir(path):
         return False
     if not os.access(path, os.R_OK | os.X_OK):
         return False
-    return os.path.exists(os.path.join(path, ".git"))
+    # Linked worktrees have a `.git` file pointing to their main repo and are already discovered via their parent.
+    return os.path.isdir(os.path.join(path, ".git"))
 
 
 def auto_discover_local_repos(configured_repos=(), claude_root=None, agy_root=None, home_dir=None, cap=50):
@@ -1211,7 +1279,7 @@ def auto_discover_local_repos(configured_repos=(), claude_root=None, agy_root=No
                     except OSError:
                         continue
 
-    # 3) Accessible git repos referenced in recent Antigravity history workspaces
+    # 3) Accessible git repos referenced in recent Antigravity history workspaces (skip temp/scratchpad paths)
     if agy_root:
         hp = os.path.join(agy_root, "antigravity-cli", "history.jsonl")
         try:
@@ -1223,6 +1291,9 @@ def auto_discover_local_repos(configured_repos=(), claude_root=None, agy_root=No
                         continue
                     ws = obj.get("workspace") if isinstance(obj, dict) else None
                     if isinstance(ws, str) and ws.strip():
+                        low_ws = ws.strip().replace("\\", "/").lower()
+                        if any(tok in low_ws for tok in ("/appdata/local/temp/", "/tmp/", "/var/folders/", "/scratchpad/")):
+                            continue
                         _collect(ws.strip())
         except OSError:
             pass
@@ -1742,9 +1813,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             q = parse_qs(u.query)
             try:
-                days = int((q.get("days") or ["30"])[0])
+                days = int((q.get("days") or [str(session_outcomes.DEFAULT_DAYS)])[0])
             except ValueError:
-                days = 30
+                days = session_outcomes.DEFAULT_DAYS
             days = max(1, min(120, days))
             refresh = (q.get("refresh") or ["0"])[0] in ("1", "true")
             try:
@@ -1785,6 +1856,28 @@ class Handler(SimpleHTTPRequestHandler):
                 ))
             except Exception:  # noqa: BLE001  (no exception text: it could carry a path)
                 self._json(500, {"error": "server", "message": "Impact summary hit an error."})
+            return
+        if u.path == "/api/team/insights":
+            if not self._origin_ok() or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                self._json(403, {"error": "forbidden", "message": "Cross-site request refused."})
+                return
+            q = parse_qs(u.query)
+            try:
+                days = int((q.get("days") or [str(team_insights.DEFAULT_DAYS)])[0])
+            except ValueError:
+                days = team_insights.DEFAULT_DAYS
+            days = max(1, min(120, days))
+            refresh = (q.get("refresh") or ["0"])[0] in ("1", "true")
+            try:
+                self._json(200, team.get(
+                    days=days,
+                    refresh=refresh,
+                    repos=REPOS,
+                    outcomes_cfg=getattr(CFG, "outcomes", None),
+                    jira_issues=_cached_jira_issues(),
+                ))
+            except Exception:  # noqa: BLE001  (no exception text: it could carry a path)
+                self._json(500, {"error": "server", "message": "Team insights hit an error."})
             return
         if u.path == "/api/session-insights":
             try:
@@ -2678,6 +2771,7 @@ def main():
                 REPOS[:] = discovered_repos
                 outcomes.repos = list(REPOS)
                 impact.repos = list(REPOS)
+                team.repos = list(REPOS)
                 agy_insights.configure(REPOS)
         except Exception:  # noqa: BLE001
             pass
@@ -2686,11 +2780,37 @@ def main():
     except OSError:
         log("port %d is already in use; Paneboard is probably already running. Exiting." % PORT)
         sys.exit(0)
+    def _warm_outcomes_and_impact():
+        try:
+            # Warm default 7d outcomes + impact first so initial #/sessions, #/tasks, and #/insights loads are instant
+            outcomes.get(
+                days=session_outcomes.DEFAULT_DAYS,
+                claude_root=PROJECTS_ROOT,
+                agy_root=GEMINI_ROOT,
+                repos=REPOS,
+                outcomes_cfg=getattr(CFG, "outcomes", None),
+                jira_issues=_cached_jira_issues(),
+            )
+            impact.get(
+                days=impact_summary.DEFAULT_DAYS,
+                claude_root=PROJECTS_ROOT,
+                agy_root=GEMINI_ROOT,
+                repos=REPOS,
+                outcomes_cfg=getattr(CFG, "outcomes", None),
+                jira_issues=_cached_jira_issues(),
+                token_eff=token_eff,
+                usage_summary=usage,
+            )
+        except Exception:  # noqa: BLE001
+            pass
+
     threading.Thread(target=get_items, args=(True,), daemon=True).start()  # warm the cache at startup
     threading.Thread(target=sessions_cache.get, args=(True,), daemon=True).start()
+    threading.Thread(target=_warm_outcomes_and_impact, daemon=True).start()
     insights.kick()  # warm session insights in the background
     agy.kick()
-    token_eff.kick(14)  # warm Leadership Wins 14d default window tokens + cost
+    token_eff.kick(7)   # warm Leadership Wins 7d default window tokens + cost
+    token_eff.kick(14)  # warm 14d window tokens + cost
     token_eff.kick(30)  # default window only; never a 400-day scan
     log("Paneboard serving http://%s:%d/index.html (localhost only)" % (HOST, PORT))
     if sys.stdout is not None:

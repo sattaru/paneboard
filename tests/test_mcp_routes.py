@@ -66,7 +66,8 @@ class McpRoutes(unittest.TestCase):
     @classmethod
     def _setup(cls):
         cls.home = tempfile.mkdtemp(prefix="dock-mcp-home-")
-        cls.repo = tempfile.mkdtemp(prefix="dock-mcp-repo-")
+        cls.repo = os.path.join(cls.home, "repo")
+        os.makedirs(cls.repo)
         cls.write_home(_claude_json())
         os.makedirs(os.path.join(cls.home, ".cursor"))
         with open(os.path.join(cls.home, ".cursor", "mcp.json"), "w", encoding="utf-8") as f:

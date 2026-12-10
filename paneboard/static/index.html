@@ -823,6 +823,66 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
   .orq-filters .oi-filter{margin-left:0;flex:1 1 100%;max-width:none}
   .orq-foot-right{margin-left:0}
 }
+/* team & tpm insights (tokens only, no raw hex, no blur/animation) */
+.tmi-top{border-color:color-mix(in srgb,var(--accent) 34%,transparent)}
+.tmi-head{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;margin:0 0 12px}
+.tmi-head-t{flex:1 1 260px;min-width:0}
+.tmi-head-t h2{margin:0;font-size:20px;letter-spacing:-.02em}
+.tmi-sub{margin:4px 0 0;font-size:12.5px;color:var(--muted);line-height:1.45}
+.tmi-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:auto}
+.tmi-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px;margin:0 0 12px}
+.tmi-kpi{padding:11px 13px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);min-width:0}
+.tmi-kpi b{display:block;font-size:21px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--c,var(--text))}
+.tmi-kpi span{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.tmi-kpi small{display:block;margin-top:2px;font-size:11px;color:var(--faint)}
+.tmi-kpi.commits{--c:var(--mint)}.tmi-kpi.jira{--c:var(--accent)}.tmi-kpi.tasks{--c:var(--amber)}
+.tmi-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tmi-q{flex:1 1 260px;min-width:0;max-width:460px}
+.tmi-meta{font-size:12px;color:var(--muted);font-weight:600;margin-left:auto}
+.tmi-banner{margin:10px 0 0;padding:10px 12px;border-radius:12px;border:1px solid var(--line-2);background:var(--bg2);font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.tmi-banner.err{border-color:var(--rose);color:var(--text)}
+.tmi-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:16px;margin-top:16px;content-visibility:auto;contain-intrinsic-size:auto 700px}
+.tmi-card{grid-column:auto;display:grid;gap:12px;align-content:start;min-width:0}
+.tmi-card-top{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap;min-width:0}
+.tmi-id{flex:1 1 180px;min-width:0;display:grid;gap:3px}
+.tmi-name-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.tmi-name-row h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.tmi-handle{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.tmi-badges{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.tmi-src{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:2px 8px;border-radius:99px;border:1px solid color-mix(in srgb,var(--c,var(--muted)) 45%,transparent);background:color-mix(in srgb,var(--c,var(--muted)) 14%,transparent);color:var(--c,var(--muted))}
+.tmi-src-manual{--c:var(--mint)}.tmi-src-git{--c:var(--accent)}.tmi-src-jira{--c:var(--violet)}
+.tmi-crud{display:flex;align-items:center;gap:6px;margin-left:auto;flex-wrap:wrap}
+.tmi-repos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tmi-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}
+.tmi-m{padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);min-width:0}
+.tmi-m b{display:block;font-size:16px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--c,var(--text))}
+.tmi-m span{display:block;margin-top:2px;font-size:11px;font-weight:600;color:var(--muted)}
+.tmi-m.prod{--c:var(--mint)}.tmi-m.dev{--c:var(--accent)}.tmi-m.jira{--c:var(--violet)}.tmi-m.open{--c:var(--amber)}
+.tmi-cats{display:flex;flex-wrap:wrap;gap:5px}
+.tmi-sec{padding-top:10px;border-top:1px solid var(--line);display:grid;gap:8px;min-width:0}
+.tmi-sec-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tmi-sec-h h4{margin:0;font-size:12.5px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.tmi-sec-h .tmi-cnt{font-size:11.5px;font-weight:800;color:var(--faint);font-variant-numeric:tabular-nums}
+.tmi-sec-h .tmi-assign{margin-left:auto}
+.tmi-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.tmi-task{display:flex;align-items:center;gap:8px;padding:7px 9px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);min-width:0;flex-wrap:wrap}
+.tmi-task.done b{text-decoration:line-through;color:var(--faint)}
+.tmi-task-t{flex:1 1 140px;min-width:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.tmi-jira-li{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);min-width:0;flex-wrap:wrap}
+.tmi-jira-k{font-family:var(--mono);font-size:12px;font-weight:800;color:var(--accent);flex:none}
+a.tmi-jira-k{text-decoration:underline}
+.tmi-jira-s{flex:1 1 160px;min-width:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.tmi-win{padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line);display:grid;gap:5px;min-width:0}
+.tmi-win-top{display:flex;align-items:flex-start;gap:8px;justify-content:space-between;flex-wrap:wrap}
+.tmi-win-title{flex:1 1 170px;min-width:0;font-size:13px;font-weight:700;line-height:1.35;overflow-wrap:anywhere}
+.tmi-win-meta{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+@media (max-width:640px){
+  .tmi-acts{margin-left:0;width:100%}
+  .tmi-q{max-width:none;flex:1 1 100%}
+  .tmi-meta{margin-left:0}
+  .tmi-cards{grid-template-columns:minmax(0,1fr)}
+  .tmi-crud{margin-left:0}
+}
 </style>
 </head>
 <body>
@@ -1902,7 +1962,7 @@ function ssCopy(v,m){
 }
 
 /* ---------- Sessions: Outcomes tracker (read-only GET /api/sessions/outcomes; manual overrides in S.outcomeTags) ---------- */
-const OC={d:null,loading:false,error:'',days:30,status:'',src:'',q:'',at:0,seq:0};
+const OC={d:null,loading:false,error:'',days:7,status:'',src:'',q:'',at:0,seq:0};
 /*OCPURE*/
 const OC_RES={
   in_prod:{label:'Done in prod',icon:'\u2713',cls:'in_prod'},
@@ -2118,7 +2178,7 @@ function ocView(){
 }
 
 /* ---------- Insights: Claude sessions (counts and timestamps only, from GET /api/session-insights) ---------- */
-const INS={days:30,d:null,err:'',loading:false,at:0,seq:0,timer:0};
+const INS={days:7,d:null,err:'',loading:false,at:0,seq:0,timer:0};
 function insExplain(e,timedOut){
   const m=String(e&&e.message||e);
   if(timedOut)return 'Reading your sessions took longer than 45 seconds. Press Retry.';
@@ -2307,7 +2367,7 @@ function repoSection(){
 }
 
 /* ---------- Insights: Leadership Wins & Delivered Value (read-only GET /api/insights/impact) ---------- */
-const IMP={d:null,err:'',loading:false,days:14,fmt:'exec',at:0,seq:0,aiProv:'auto',aiBusy:false,aiErr:'',aiRes:null,aiSeq:0};
+const IMP={d:null,err:'',loading:false,days:7,fmt:'exec',at:0,seq:0,aiProv:'auto',aiBusy:false,aiErr:'',aiRes:null,aiSeq:0};
 /*IMP-PURE-START*/
 const IMP_CATS=[
   {id:'features',label:'New Features',tone:'accent'},
@@ -2343,7 +2403,7 @@ function impMarkdown(d,fmt){
   if(!d||typeof d!=='object')return '';
   const want=fmt==='eng'?'markdownEngineering':'markdownExecutive';
   if(typeof d[want]==='string'&&d[want].trim())return d[want];
-  const s=d.summary||{},lines=['# '+(fmt==='eng'?'Engineering Delivery Summary':'Weekly Leadership Wins')+' (Last '+(d.days||14)+' days)',''];
+  const s=d.summary||{},lines=['# '+(fmt==='eng'?'Engineering Delivery Summary':'Weekly Leadership Wins')+' (Last '+(d.days||7)+' days)',''];
   if(s.headlineText)lines.push(String(s.headlineText),'');
   (d.categories||[]).forEach(c=>{
     const items=Array.isArray(c&&c.items)?c.items:[];
@@ -2487,7 +2547,7 @@ function impBodyHtml(d,fmt,ai){
     ?'<div class="imp-cats">'+nonEmpty.map(c=>'<div class="imp-cat imp-tone-'+esc(c.tone)+'">'+
       '<div class="imp-cat-h"><h3>'+esc(c.label)+'</h3><span class="imp-cnt">'+esc(c.count)+'</span></div>'+
       '<ul class="imp-list">'+c.items.map(impWinHtml).join('')+'</ul></div>').join('')+'</div>'
-    :'<div class="empty">No deliverables recorded in the last '+esc(d.days||14)+' days yet. Try a wider window (30d) or complete a tracked commit/session.</div>';
+    :'<div class="empty">No deliverables recorded in the last '+esc(d.days||7)+' days yet. Try a wider window (14d or 30d) or complete a tracked commit/session.</div>';
   return roi+copyBar+aiHtml+top10Html+strip+catsHtml;
 }
 /*IMP-PURE-END*/
@@ -2993,7 +3053,7 @@ function render(keepFocus){
   $('#view').innerHTML=ROUTES[route()][1]();
   timerUI();
   if(fk){const el=$('[data-fk="'+fk+'"]');el&&el.focus()}
-  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'){const el=$('#'+selId);el&&el.focus()}
+  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='tmiQ'){const el=$('#'+selId);el&&el.focus()}
 }
 window.addEventListener('hashchange',()=>{{const r=route();if((r==='calendar'&&Date.now()-CAL.at>6e4)||(r==='home'&&Date.now()-CAL.at>3e5))calLoad()}render();$('#view').focus({preventScroll:true});window.scrollTo(0,0)});
 
@@ -4052,7 +4112,7 @@ function favClean(f){
 function favParse(text){
   if(typeof text!=='string'||text.length>1048576)return {err:'That file is larger than 1 MB.'};
   let j;try{j=JSON.parse(text)}catch(e){return {err:'That file is not valid JSON.'}}
-  if(!j||typeof j!=='object'||j.app!=='dock-favourites'||j.version!==1||!Array.isArray(j.items))return {err:'That file is not a Paneboard favourites export.'};
+  if(!j||typeof j!=='object'||(j.app!=='paneboard-favourites'&&j.app!=='dock-favourites')||j.version!==1||!Array.isArray(j.items))return {err:'That file is not a Paneboard favourites export.'};
   if(j.items.length>200)return {err:'That file has more than 200 items.'};
   const d=favClean(j);return {data:d,dropped:j.items.length-d.items.length};
 }
@@ -4156,8 +4216,8 @@ function favRefresh(id){
     .finally(()=>{clearTimeout(to);delete FV.busy[id];if(route()==='favorites')render()});
 }
 function favExport(){
-  const j=JSON.stringify({app:'dock-favourites',version:1,exportedAt:new Date().toISOString(),profile:S.favorites.profile,items:S.favorites.items},null,2),a=document.createElement('a'),u=URL.createObjectURL(new Blob([j],{type:'application/json'}));
-  a.href=u;a.download='dock-favourites.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
+  const j=JSON.stringify({app:'paneboard-favourites',version:1,exportedAt:new Date().toISOString(),profile:S.favorites.profile,items:S.favorites.items},null,2),a=document.createElement('a'),u=URL.createObjectURL(new Blob([j],{type:'application/json'}));
+  a.href=u;a.download='paneboard-favourites.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 function favImport(file){
   const say=m=>{const el=$('#fvMsg');if(el)el.textContent=m};
@@ -4201,13 +4261,13 @@ document.addEventListener('input',e=>{if(e.target.id==='fvQ'){FV.q=e.target.valu
 
 /* ---------- dialog ---------- */
 let editId=null;
-function openDlg(id){
+function openDlg(id,preAsg){
   editId=id||null;const t=id&&S.tasks.find(x=>x.id===id);
   $('#dlgTitle').textContent=t?'Edit task':'New task';
   $('#fProj').innerHTML=liveProjects().map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'<option value="">No project</option>';
   $('#fTitle').value=t?t.title:'';$('#fProj').value=t?(liveProjects().some(p=>p.id===t.project)?t.project:''):defProj();
   $('#fPri').value=t?t.priority:'normal';$('#fDue').value=t?t.due||'':todayStr();
-  fillAsg(t);$('#taskDlg').showModal();$('#fTitle').focus();
+  fillAsg(t,preAsg);$('#taskDlg').showModal();$('#fTitle').focus();
 }
 $('#taskForm').addEventListener('submit',e=>{
   e.preventDefault();const title=$('#fTitle').value.trim();if(!title)return;
@@ -4349,26 +4409,390 @@ function asgFilterHtml(){
   const f=S.ui.assignee||'';
   return '<label class="asg-f" for="fAsgF">Assignee<select id="fAsgF" data-fk="fasgf"><option value=""'+(f===''?' selected':'')+'>All</option><option value="_none"'+(f==='_none'?' selected':'')+'>Unassigned</option>'+S.team.map(m=>'<option value="'+esc(m.id)+'"'+(f===m.id?' selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label>';
 }
-function fillAsg(t){
+function fillAsg(t,preAsg){
   $('#fAsg').innerHTML='<option value="">Unassigned</option>'+S.team.map(m=>'<option value="'+esc(m.id)+'">'+esc(m.name)+'</option>').join('');
-  $('#fAsg').value=t?asgValid(t.assignee):'';
+  $('#fAsg').value=t?asgValid(t.assignee):asgValid(preAsg||'');
 }
 function teamHomeHtml(){
   if(!S.team.length)return '<li class="empty">No team members yet. Add one with New member.</li>';
   return S.team.slice(0,8).map(m=>'<li class="row"><span class="av" style="--c:'+esc(m.color)+'" aria-hidden="true">'+esc(initials(m.name))+'</span><div class="t"><b>'+esc(m.name)+'</b><span>'+esc(m.note||m.role||'')+'</span></div><span class="small muted p-'+esc(m.status)+'" style="display:flex;align-items:center;gap:6px"><i class="pres"></i>'+esc(mLabel(m.status))+'</span></li>').join('')+(S.team.length>8?'<li class="empty"><a href="#/team">and '+(S.team.length-8)+' more</a></li>':'');
 }
+/* ---------- Team & TPM Insights (lazy GET /api/team/insights + manual S.team & S.tasks merge) ---------- */
+const TMI={d:null,err:'',loading:false,days:14,q:'',at:0,seq:0};
+/*TEAM-PURE-START*/
+const TMI_CATS=[
+  {id:'features',label:'New Features',tone:'accent'},
+  {id:'marketing_seo',label:'SEO & Marketing',tone:'violet'},
+  {id:'performance',label:'Performance',tone:'mint'},
+  {id:'cicd',label:'CI/CD',tone:'amber'},
+  {id:'security_quality',label:'Security & Quality',tone:'rose'}
+];
+const TMI_COLS=['var(--accent)','var(--mint)','var(--amber)','var(--rose)','var(--violet)'];
+const TMI_STAT_LABELS={online:'Online',focus:'In focus',meeting:'In a meeting',away:'Away',offline:'Offline'};
+function teamValid(d){
+  return !!(d&&typeof d==='object'&&Array.isArray(d.members)&&(d.summary==null||typeof d.summary==='object'));
+}
+function teamSafeUrl(u){
+  if(typeof u!=='string')return '';
+  const s=u.trim();
+  if(!s||s.length>1000||/[\s\u0000-\u001f"'<>\\]/.test(s)||!/^https?:\/\/[^\/?#@]+/i.test(s))return '';
+  try{
+    const x=new URL(s);
+    if((x.protocol!=='https:'&&x.protocol!=='http:')||!x.hostname||x.username||x.password)return '';
+    return x.href;
+  }catch(e){return ''}
+}
+function teamNormName(s){
+  return String(s==null?'':s).trim().toLowerCase().replace(/^@+/,'').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function teamNormHandle(s){
+  return String(s==null?'':s).trim().toLowerCase().replace(/^@+/,'').replace(/[^a-z0-9]+/g,'');
+}
+function teamInitials(n){
+  const p=String(n||'').trim().split(/\s+/).filter(Boolean).map(w=>Array.from(w)[0]).slice(0,2).join('').toUpperCase();
+  return p||'?';
+}
+function teamColor(n,manualColor){
+  if(typeof manualColor==='string'&&/^#[0-9a-f]{6}$/i.test(manualColor.trim()))return manualColor.trim();
+  let h=0;for(const c of String(n||'').toLowerCase())h=(h*31+c.codePointAt(0))>>>0;
+  return TMI_COLS[h%TMI_COLS.length];
+}
+function teamStatusLabel(s){
+  const k=String(s||'').toLowerCase();
+  if(Object.prototype.hasOwnProperty.call(TMI_STAT_LABELS,k))return TMI_STAT_LABELS[k];
+  return k?k[0].toUpperCase()+k.slice(1):'Online';
+}
+function teamStageTone(w){
+  const r=String((w&&w.resolution)||''),lbl=String((w&&w.stageLabel)||'').toLowerCase();
+  if(r==='in_prod'||lbl.includes('prod'))return 'prod';
+  if(r==='in_dev'||lbl.includes('dev'))return 'dev';
+  if(r==='unmerged'||lbl.includes('merge')||lbl.includes('pend'))return 'pending';
+  return 'open';
+}
+function teamJiraCatCls(cat){
+  const c=String(cat||'').toLowerCase();
+  return c==='done'?'done':c==='indeterminate'?'indeterminate':'new';
+}
+function teamMatchKeys(name,handle,email){
+  const keys=[];
+  const add=k=>{if(k&&keys.indexOf(k)<0)keys.push(k)};
+  const nn=teamNormName(name),nh=teamNormHandle(name);
+  if(nn.length>=2)add('n:'+nn);
+  if(nh.length>=2)add('h:'+nh);
+  const hh=teamNormHandle(handle),hn=teamNormName(handle);
+  if(hh.length>=2)add('h:'+hh);
+  if(hn.length>=2)add('n:'+hn);
+  const em=String(email||'').trim().toLowerCase();
+  if(em.indexOf('@')>0){
+    const loc=em.split('@')[0],lh=teamNormHandle(loc),ln=teamNormName(loc);
+    if(lh.length>=2)add('h:'+lh);
+    if(ln.length>=2)add('n:'+ln);
+  }
+  return keys;
+}
+function teamCleanCats(raw){
+  const r=raw&&typeof raw==='object'?raw:{};
+  return {
+    features:Math.max(0,Number(r.features)||0),
+    marketing_seo:Math.max(0,Number(r.marketing_seo)||0),
+    performance:Math.max(0,Number(r.performance)||0),
+    cicd:Math.max(0,Number(r.cicd)||0),
+    security_quality:Math.max(0,Number(r.security_quality)||0)
+  };
+}
+function teamCleanSources(hasManual,raw){
+  const out=[];
+  if(hasManual)out.push('manual');
+  (Array.isArray(raw)?raw:[]).forEach(s=>{
+    const k=String(s||'').trim().toLowerCase();
+    if((k==='git'||k==='jira'||k==='manual')&&out.indexOf(k)<0)out.push(k);
+  });
+  return out;
+}
+function teamMergeMembers(manualTeam,insightsData,tasks){
+  const manList=Array.isArray(manualTeam)?manualTeam.filter(m=>m&&typeof m==='object'&&typeof m.name==='string'&&m.name.trim()):[];
+  const insList=(insightsData&&Array.isArray(insightsData.members))?insightsData.members.filter(c=>c&&typeof c==='object'&&(c.name||c.handle)):[];
+  const allTasks=Array.isArray(tasks)?tasks.filter(t=>t&&typeof t==='object'):[];
+  const tasksByMem={};
+  allTasks.forEach(t=>{if(t.assignee)(tasksByMem[t.assignee]=tasksByMem[t.assignee]||[]).push(t)});
+  const firstTokCount={};
+  manList.forEach(m=>{
+    const tok=teamNormName(m.name).split(' ')[0]||'';
+    if(tok.length>=3)firstTokCount[tok]=(firstTokCount[tok]||0)+1;
+  });
+  const manMeta=manList.map(m=>({
+    m,
+    keys:teamMatchKeys(m.name,'',m.email||''),
+    firstTok:teamNormName(m.name).split(' ')[0]||''
+  }));
+  const matchedIns=new Set();
+  const matchedPair=new Map();
+  insList.forEach((c,ci)=>{
+    const cKeys=teamMatchKeys(c.name||'',c.handle||'','');
+    let hit=-1;
+    for(let mi=0;mi<manMeta.length;mi++){
+      if(matchedPair.has(mi))continue;
+      if(cKeys.some(k=>manMeta[mi].keys.indexOf(k)>-1)){hit=mi;break}
+    }
+    if(hit<0){
+      const cTok=teamNormHandle(c.handle||c.name||'');
+      if(cTok.length>=3&&firstTokCount[cTok]===1){
+        for(let mi=0;mi<manMeta.length;mi++){
+          if(!matchedPair.has(mi)&&manMeta[mi].firstTok===cTok){hit=mi;break}
+        }
+      }
+    }
+    if(hit>=0){matchedPair.set(hit,c);matchedIns.add(ci)}
+  });
+  const build=(m,c)=>{
+    const mId=m&&m.id?String(m.id):'';
+    const name=m?String(m.name).trim():String(c.name||c.handle||'Contributor').trim();
+    const handle=c&&c.handle?String(c.handle).replace(/@.*$/,'').trim():'';
+    const mTasks=mId?(tasksByMem[mId]||[]).slice():[];
+    mTasks.sort((a,b)=>(!!a.done-!!b.done)||String(a.due||'9').localeCompare(String(b.due||'9')));
+    const openTasks=mTasks.filter(t=>!t.done);
+    const repos=Array.isArray(c&&c.repos)?c.repos.map(r=>String(r||'').trim()).filter(Boolean):[];
+    const jiraIssues=Array.isArray(c&&c.jiraIssues)?c.jiraIssues.filter(j=>j&&typeof j==='object'&&(j.key||j.summary)).map(j=>({
+      key:String(j.key||'').trim(),
+      summary:String(j.summary||'').trim(),
+      status:String(j.status||'').trim(),
+      statusCategory:String(j.statusCategory||'new').trim(),
+      url:teamSafeUrl(j.url)
+    })):[];
+    const jiraKeys=[];
+    (Array.isArray(c&&c.jiraKeys)?c.jiraKeys:[]).forEach(k=>{const s=String(k||'').trim();if(s&&jiraKeys.indexOf(s)<0)jiraKeys.push(s)});
+    jiraIssues.forEach(j=>{if(j.key&&jiraKeys.indexOf(j.key)<0)jiraKeys.push(j.key)});
+    const recentWins=Array.isArray(c&&c.recentWins)?c.recentWins.filter(w=>w&&typeof w==='object'&&(w.title||w.sha)).map(w=>({
+      title:String(w.title||'Commit').trim(),
+      repo:String(w.repo||'').trim(),
+      sha:String(w.sha||'').trim(),
+      stageLabel:String(w.stageLabel||'In progress').trim(),
+      resolution:String(w.resolution||'').trim(),
+      jiraKey:String(w.jiraKey||'').trim(),
+      category:String(w.category||'').trim(),
+      updatedAt:String(w.updatedAt||'').trim()
+    })):[];
+    return {
+      key:mId?'m:'+mId:'i:'+String((c&&c.id)||teamNormHandle(name)||Math.random()),
+      manualId:mId,
+      insightId:c&&c.id?String(c.id):'',
+      name,
+      handle,
+      role:m&&m.role?String(m.role).trim():'',
+      email:m&&m.email?String(m.email).trim():'',
+      status:m&&m.status?String(m.status).trim():'',
+      note:m&&m.note?String(m.note).trim():'',
+      color:teamColor(name,m&&m.color),
+      sources:teamCleanSources(!!m,c&&c.sources),
+      commitsCount:Math.max(0,Number(c&&c.commitsCount)||0),
+      shippedProd:Math.max(0,Number(c&&c.shippedProd)||0),
+      inDev:Math.max(0,Number(c&&c.inDev)||0),
+      pendingMerge:Math.max(0,Number(c&&c.pendingMerge)||0),
+      repos,
+      jiraKeys,
+      jiraIssues,
+      recentWins,
+      categories:teamCleanCats(c&&c.categories),
+      lastActiveAt:c&&c.lastActiveAt?String(c.lastActiveAt):'',
+      tasks:mTasks,
+      openTasks
+    };
+  };
+  const out=[];
+  manList.forEach((m,mi)=>out.push(build(m,matchedPair.get(mi)||null)));
+  insList.forEach((c,ci)=>{if(!matchedIns.has(ci))out.push(build(null,c))});
+  out.sort((a,b)=>{
+    const sa=a.commitsCount+a.jiraKeys.length*2+a.openTasks.length*2;
+    const sb=b.commitsCount+b.jiraKeys.length*2+b.openTasks.length*2;
+    if(sb!==sa)return sb-sa;
+    if(b.lastActiveAt!==a.lastActiveAt)return String(b.lastActiveAt||'').localeCompare(String(a.lastActiveAt||''));
+    return a.name.localeCompare(b.name);
+  });
+  return out;
+}
+function teamSummary(merged,insightsData){
+  const list=Array.isArray(merged)?merged:[];
+  const s=(insightsData&&insightsData.summary&&typeof insightsData.summary==='object')?insightsData.summary:{};
+  let commits=0,prod=0,devPend=0,openTasks=0;
+  const repoSet=new Set(),jiraSet=new Set();
+  list.forEach(m=>{
+    commits+=m.commitsCount||0;
+    prod+=m.shippedProd||0;
+    devPend+=(m.inDev||0)+(m.pendingMerge||0);
+    openTasks+=(m.openTasks||[]).length;
+    (m.repos||[]).forEach(r=>repoSet.add(r));
+    (m.jiraKeys||[]).forEach(k=>jiraSet.add(k));
+  });
+  return {
+    membersCount:list.length,
+    totalCommits:Math.max(commits,Number(s.totalCommits)||0),
+    jiraLinkedCount:Math.max(jiraSet.size,Number(s.jiraLinkedCount)||0),
+    openTasksCount:openTasks,
+    activeReposCount:Math.max(repoSet.size,Number(s.activeReposCount)||0),
+    shippedProd:prod,
+    inDevPending:devPend
+  };
+}
+function teamFilterMembers(merged,q){
+  const list=Array.isArray(merged)?merged:[];
+  q=String(q||'').trim().toLowerCase();
+  if(!q)return list;
+  return list.filter(m=>{
+    const parts=[m.name,m.handle,m.role,m.note,(m.sources||[]).join(' '),(m.repos||[]).join(' '),(m.jiraKeys||[]).join(' ')];
+    (m.jiraIssues||[]).forEach(j=>parts.push(j.key,j.summary,j.status));
+    (m.recentWins||[]).forEach(w=>parts.push(w.title,w.repo,w.sha,w.jiraKey,w.category,w.stageLabel));
+    (m.tasks||[]).forEach(t=>parts.push(t.title,t.jiraKey));
+    return parts.some(x=>String(x||'').toLowerCase().includes(q));
+  });
+}
+function teamKpisHtml(sum){
+  const s=sum||{membersCount:0,totalCommits:0,jiraLinkedCount:0,openTasksCount:0,activeReposCount:0,shippedProd:0,inDevPending:0};
+  const repoSub=s.activeReposCount?s.activeReposCount+' active repo'+(s.activeReposCount===1?'':'s'):'Manual + auto-discovered';
+  const stageSub=s.totalCommits?s.shippedProd+' shipped \u00b7 '+s.inDevPending+' in dev/pending':'No git commits in window';
+  return '<div class="tmi-kpis" role="region" aria-label="Team and TPM summary metrics">'+
+    '<div class="tmi-kpi"><b>'+esc(s.membersCount)+'</b><span>Team Members</span><small>'+esc(repoSub)+'</small></div>'+
+    '<div class="tmi-kpi commits"><b>'+esc(s.totalCommits)+'</b><span>Total Commits</span><small>'+esc(stageSub)+'</small></div>'+
+    '<div class="tmi-kpi jira"><b>'+esc(s.jiraLinkedCount)+'</b><span>Jira Issues Linked</span><small>Assignee + commit keys</small></div>'+
+    '<div class="tmi-kpi tasks"><b>'+esc(s.openTasksCount)+'</b><span>Open Manual Tasks</span><small>Assigned in Paneboard</small></div>'+
+    '</div>';
+}
+function teamCardHtml(m,delArmId,relFn){
+  const srcLabels={manual:'Manual',git:'Git',jira:'Jira'};
+  const srcHtml=(m.sources||[]).map(s=>'<span class="tmi-src tmi-src-'+esc(s)+'">'+esc(srcLabels[s]||s)+'</span>').join('');
+  const showHandle=m.handle&&teamNormHandle(m.handle)!==teamNormHandle(m.name);
+  const rel=m.lastActiveAt&&typeof relFn==='function'?relFn(m.lastActiveAt):'';
+  const statusHtml=m.status?'<div class="small p-'+esc(m.status)+'" style="display:flex;align-items:center;gap:6px"><i class="pres"></i><b>'+esc(teamStatusLabel(m.status))+'</b>'+(m.note?'<span class="muted"> &middot; '+esc(m.note)+'</span>':'')+'</div>':'';
+  let crudHtml='';
+  if(m.manualId){
+    const del=delArmId===m.manualId
+      ?'<span class="delc" role="group" aria-label="Confirm delete '+esc(m.name)+'">Delete?<button type="button" class="btn sm danger" data-act="mdYes" data-id="'+esc(m.manualId)+'" data-fk="mdy'+esc(m.manualId)+'">Yes</button><button type="button" class="btn sm" data-act="mdNo" data-id="'+esc(m.manualId)+'" data-fk="mdn'+esc(m.manualId)+'">Cancel</button></span>'
+      :'<button type="button" class="btn sm ib danger" data-act="mdAsk" data-id="'+esc(m.manualId)+'" data-fk="mda'+esc(m.manualId)+'" aria-label="Delete member '+esc(m.name)+'">Delete</button>';
+    crudHtml='<div class="tmi-crud"><button type="button" class="btn sm ib" data-act="editMem" data-id="'+esc(m.manualId)+'" data-fk="me'+esc(m.manualId)+'" aria-label="Edit member '+esc(m.name)+'">Edit</button>'+del+'</div>';
+  }
+  const reposHtml=m.repos.length?'<div class="tmi-repos" aria-label="Active repositories">'+m.repos.map(r=>'<span class="oc-meta-chip" title="Repository">'+esc(r)+'</span>').join('')+'</div>':'';
+  const inDevPend=(m.inDev||0)+(m.pendingMerge||0);
+  const jiraCnt=Math.max(m.jiraIssues.length,m.jiraKeys.length);
+  const metricsHtml='<div class="tmi-metrics" aria-label="Delivery metrics">'+
+    '<div class="tmi-m"><b>'+esc(m.commitsCount)+'</b><span>Commits</span></div>'+
+    '<div class="tmi-m prod"><b>'+esc(m.shippedProd)+'</b><span>Shipped to prod</span></div>'+
+    '<div class="tmi-m dev"><b>'+esc(inDevPend)+'</b><span>In dev / Pending</span></div>'+
+    '<div class="tmi-m jira"><b>'+esc(jiraCnt)+'</b><span>Jira linked</span></div>'+
+    '<div class="tmi-m open"><b>'+esc(m.openTasks.length)+'</b><span>Open tasks</span></div>'+
+    '</div>';
+  const hasCats=TMI_CATS.some(c=>(m.categories&&m.categories[c.id]||0)>0);
+  const catsHtml=(hasCats||m.commitsCount>0)?'<div class="tmi-cats" aria-label="Category breakdown">'+
+    TMI_CATS.map(c=>{
+      const cnt=Math.max(0,Number(m.categories&&m.categories[c.id])||0);
+      return '<span class="imp-cat-chip imp-tone-'+esc(c.tone)+(cnt?'':' empty')+'"><i aria-hidden="true"></i>'+esc(c.label)+' <span class="imp-n">'+esc(cnt)+'</span></span>';
+    }).join('')+'</div>':'';
+  const shownTasks=m.openTasks.slice(0,6).concat(m.tasks.filter(t=>t.done).slice(0,2));
+  const tasksHtml='<div class="tmi-sec"><div class="tmi-sec-h"><h4>Assigned Tasks</h4><span class="tmi-cnt">'+esc(m.openTasks.length)+' open</span>'+
+    '<button type="button" class="btn sm primary tmi-assign" data-act="tmiAssign" data-id="'+esc(m.manualId)+'" data-name="'+esc(m.name)+'" aria-label="Assign task to '+esc(m.name)+'">+ Assign task</button></div>'+
+    (shownTasks.length?'<ul class="tmi-list">'+shownTasks.map(t=>{
+      const pri=String(t.priority||'normal');
+      return '<li class="tmi-task'+(t.done?' done':'')+'">'+
+        '<input class="cb" type="checkbox" data-act="toggle" data-id="'+esc(t.id||'')+'" aria-label="Mark '+esc(t.title||'task')+' as done"'+(t.done?' checked':'')+'>'+
+        '<b class="tmi-task-t">'+esc(t.title||'')+'</b>'+
+        '<span class="pill '+esc(pri)+'">'+esc(pri?pri[0].toUpperCase()+pri.slice(1):'Normal')+'</span>'+
+        (t.due?'<span class="due">'+esc(t.due)+'</span>':'')+
+        '<button type="button" class="btn sm" data-act="edit" data-id="'+esc(t.id||'')+'" aria-label="Edit '+esc(t.title||'task')+'">Edit</button></li>';
+    }).join('')+'</ul>':'<p class="muted small" style="margin:0">No manual tasks assigned yet.</p>')+'</div>';
+  const seenJ=new Set(m.jiraIssues.map(j=>j.key).filter(Boolean));
+  const extraJKeys=m.jiraKeys.filter(k=>!seenJ.has(k));
+  const jiraHtml=(m.jiraIssues.length||extraJKeys.length)?'<div class="tmi-sec"><div class="tmi-sec-h"><h4>Linked Jira Issues</h4><span class="tmi-cnt">'+esc(jiraCnt)+'</span></div>'+
+    (m.jiraIssues.length?'<ul class="tmi-list">'+m.jiraIssues.slice(0,8).map(j=>{
+      const href=teamSafeUrl(j.url);
+      const keyEl=href?'<a class="tmi-jira-k" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" aria-label="Open '+esc(j.key||'Jira issue')+' in Jira (new tab)">'+esc(j.key||'Jira')+'</a>':'<span class="tmi-jira-k">'+esc(j.key||'Jira')+'</span>';
+      return '<li class="tmi-jira-li">'+keyEl+'<span class="tmi-jira-s">'+esc(j.summary||j.key||'Jira issue')+'</span>'+
+        (j.status?'<span class="pill jst '+esc(teamJiraCatCls(j.statusCategory))+'">'+esc(j.status)+'</span>':'')+'</li>';
+    }).join('')+'</ul>':'')+
+    (extraJKeys.length?'<div class="tmi-repos">'+extraJKeys.slice(0,10).map(k=>'<span class="imp-cause-pill jira">'+esc(k)+'</span>').join('')+'</div>':'')+
+    '</div>':'';
+  const winsHtml=m.recentWins.length?'<div class="tmi-sec"><div class="tmi-sec-h"><h4>Recent Commit Insights &amp; Wins</h4><span class="tmi-cnt">'+esc(m.recentWins.length)+'</span></div>'+
+    '<ul class="tmi-list">'+m.recentWins.slice(0,6).map(w=>{
+      const tone=teamStageTone(w);
+      return '<li class="tmi-win"><div class="tmi-win-top"><span class="tmi-win-title">'+esc(w.title)+'</span><span class="imp-stage '+esc(tone)+'">'+esc(w.stageLabel)+'</span></div>'+
+        '<div class="tmi-win-meta">'+
+        (w.repo?'<span class="oc-meta-chip" title="Repository">'+esc(w.repo)+'</span>':'')+
+        (w.sha?'<button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(w.sha)+'" data-m="Commit SHA copied" aria-label="Copy commit SHA '+esc(w.sha)+'">'+esc(w.sha.slice(0,10))+'</button>':'')+
+        (w.jiraKey?'<span class="imp-cause-pill jira">'+esc(w.jiraKey)+'</span>':'')+
+        (w.category?'<span class="oc-meta-chip">'+esc(w.category)+'</span>':'')+
+        '</div></li>';
+    }).join('')+'</ul></div>':'';
+  return '<article class="card tmi-card" aria-label="'+esc(m.name)+'">'+
+    '<div class="tmi-card-top"><span class="av lg" style="--c:'+esc(m.color)+'" aria-hidden="true">'+esc(teamInitials(m.name))+'</span>'+
+    '<div class="tmi-id"><div class="tmi-name-row"><h3>'+esc(m.name)+'</h3>'+(showHandle?'<span class="tmi-handle">@'+esc(m.handle)+'</span>':'')+'</div>'+
+    (m.role?'<div class="muted small">'+esc(m.role)+'</div>':'')+
+    '<div class="tmi-badges">'+srcHtml+(rel?'<span class="oc-ts" title="'+esc(m.lastActiveAt)+'">active '+esc(rel)+'</span>':'')+'</div>'+
+    statusHtml+'</div>'+crudHtml+'</div>'+
+    reposHtml+metricsHtml+catsHtml+tasksHtml+jiraHtml+winsHtml+'</article>';
+}
+function teamListHtml(merged,q,delArmId,relFn){
+  const list=teamFilterMembers(merged,q);
+  if(!merged.length)return '<div class="empty">No team members or git/Jira contributors found yet. Use + New member to add someone, or configure git repos / Jira.</div>';
+  if(!list.length)return '<div class="state" role="status"><b>No matching team members</b>No members, repos, Jira keys, or tasks match "'+esc(q)+'".<div style="margin-top:10px"><button type="button" class="btn sm" data-act="tmiClear">Clear filter</button></div></div>';
+  return '<div class="tmi-cards" aria-live="polite">'+list.map(m=>teamCardHtml(m,delArmId,relFn)).join('')+'</div>';
+}
+function teamPageInnerHtml(manualTeam,insightsData,tasks,q,delArmId,relFn){
+  const merged=teamMergeMembers(manualTeam,insightsData,tasks);
+  return teamKpisHtml(teamSummary(merged,insightsData))+teamListHtml(merged,q,delArmId,relFn);
+}
+/*TEAM-PURE-END*/
+function tmiExplain(err,timedOut){
+  if(timedOut)return 'Loading Team & TPM Insights took longer than 45 seconds. Press Retry.';
+  const m=String(err&&err.message||err);
+  if(/^HTTP 404/.test(m))return 'This server has no /api/team/insights. Restart serve.py (or update Paneboard) to see live contributor & Jira insights.';
+  if(/^HTTP 403/.test(m))return 'The server refused the request. Open Paneboard from http://127.0.0.1:8765/ so the Host matches.';
+  if(/^HTTP 5\d\d/.test(m))return 'serve.py hit an error while reading team insights ('+m+'). Check its console, then press Retry.';
+  if(m==='bad payload')return 'The server answered with unexpected team insights data. Make sure serve.py is running on port 8765.';
+  return 'Cannot reach serve.py. Run python serve.py in the Paneboard folder, then press Retry.';
+}
+function tmiFetch(refresh){
+  const seq=++TMI.seq,days=TMI.days;
+  TMI.loading=true;TMI.err='';
+  if(route()==='team')renderSoon();
+  const ctl=typeof AbortController==='function'?new AbortController():null;
+  let timedOut=false;const to=setTimeout(()=>{timedOut=true;ctl&&ctl.abort()},45000);
+  const url='/api/team/insights?days='+encodeURIComponent(days)+(refresh?'&refresh=1':'');
+  return fetch(url,{cache:'no-store',signal:ctl?ctl.signal:undefined})
+    .then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})
+    .then(d=>{if(!teamValid(d))throw new Error('bad payload');return d})
+    .then(d=>{if(seq!==TMI.seq)return;TMI.d=d;TMI.at=Date.now()},
+          e=>{if(seq!==TMI.seq)return;TMI.err=tmiExplain(e,timedOut);TMI.at=Date.now()})
+    .finally(()=>{clearTimeout(to);if(seq===TMI.seq){TMI.loading=false;if(route()==='team')renderSoon();if(refresh&&!TMI.err)toast('Team insights refreshed')}});
+}
+function tmiEnsure(){
+  if(TMI.loading||TMI.err)return;
+  if(!TMI.d||TMI.d.days!==TMI.days||Date.now()-TMI.at>60000){
+    setTimeout(()=>{if(route()==='team'&&!TMI.loading&&!TMI.err)tmiFetch(false)},0);
+  }
+}
+function tmiListHtml(){
+  const merged=teamMergeMembers(S.team,TMI.d,liveTasks());
+  return teamListHtml(merged,TMI.q,delArm,ssRel);
+}
 function teamHtml(){
-  return '<h2 class="sr">Team</h2><div class="page-h"><h2 id="hTm" aria-hidden="true">Team</h2><button class="btn primary" style="margin-left:auto" data-act="newMem">'+ic('plus')+'New member</button></div>'+
-   (S.team.length?'':'<div class="empty">No team members yet. Add one with New member.</div>')+
-   '<div class="cards">'+S.team.map(m=>{
-    const n=S.tasks.filter(t=>t.assignee===m.id&&!t.done).length;
-    const del=delArm===m.id
-     ?'<span class="delc" role="group" aria-label="Confirm delete '+esc(m.name)+'">Delete?<button class="btn sm danger" data-act="mdYes" data-id="'+esc(m.id)+'" data-fk="mdy'+esc(m.id)+'">Yes</button><button class="btn sm" data-act="mdNo" data-id="'+esc(m.id)+'" data-fk="mdn'+esc(m.id)+'">Cancel</button></span>'
-     :'<button class="btn sm ib danger" data-act="mdAsk" data-id="'+esc(m.id)+'" data-fk="mda'+esc(m.id)+'" aria-label="Delete member '+esc(m.name)+'">'+ic('trash')+'</button>';
-    return '<section class="card mcard" aria-label="'+esc(m.name)+'"><span class="av lg" style="--c:'+esc(m.color)+'" aria-hidden="true">'+esc(initials(m.name))+'</span><div class="mb"><b>'+esc(m.name)+'</b>'+(m.role?'<div class="muted small">'+esc(m.role)+'</div>':'')+(m.email?'<div class="muted small">'+esc(m.email)+'</div>':'')+
-     '<div class="small p-'+esc(m.status)+'" style="display:flex;align-items:center;gap:6px;margin-top:6px"><i class="pres"></i><b>'+esc(mLabel(m.status))+'</b></div>'+(m.note?'<div class="muted small" style="margin-top:2px">'+esc(m.note)+'</div>':'')+
-     '<div class="muted small" style="margin-top:2px">'+n+' open task'+(n===1?'':'s')+'</div>'+
-     '<div class="frow"><button class="btn sm ib" data-act="editMem" data-id="'+esc(m.id)+'" data-fk="me'+esc(m.id)+'" aria-label="Edit member '+esc(m.name)+'">'+ic('edit')+'</button>'+del+'</div></div></section>'}).join('')+'</div>';
+  tmiEnsure();
+  const merged=teamMergeMembers(S.team,TMI.d,liveTasks());
+  const sum=teamSummary(merged,TMI.d);
+  const rng='<div class="tabs" role="group" aria-label="Team insights time range">'+[7,14,30].map(n=>'<button type="button" data-act="tmiDays" data-n="'+n+'" data-fk="tmid'+n+'" aria-pressed="'+(TMI.days===n)+'" aria-label="Last '+n+' days">'+n+'d</button>').join('')+'</div>';
+  let banner='';
+  if(TMI.err)banner='<div class="tmi-banner err" role="alert"><span><b>Live git &amp; Jira insights unavailable:</b> '+esc(TMI.err)+'</span><button type="button" class="btn sm" data-act="tmiRetry">Retry</button></div>';
+  else if(TMI.loading&&!TMI.d)banner='<div class="tmi-banner" role="status"><span class="spin" aria-hidden="true"></span><span>Scanning local git commits and cached Jira issues (last '+esc(TMI.days)+'d)\u2026</span></div>';
+  const updated=TMI.d&&TMI.d.generatedAt?'Updated '+esc(ssRel(TMI.d.generatedAt))+' \u00b7 last '+esc(TMI.d.days||TMI.days)+'d':'Last '+esc(TMI.days)+'d';
+  return '<h2 class="sr">Team &amp; TPM Insights</h2>'+
+    '<section class="card s12 tmi-top" aria-labelledby="hTm">'+
+    '<div class="tmi-head"><div class="tmi-head-t"><h2 id="hTm">Team &amp; TPM Insights</h2>'+
+    '<p class="tmi-sub">For Engineering Managers &amp; TPMs: track team tasks, Jira-to-commit linkage, cross-repo delivery stage (Shipped to prod / In dev / Pending), and contributor insights.</p></div>'+
+    '<div class="tmi-acts">'+rng+
+    '<button type="button" class="btn sm" data-act="tmiRefresh"'+(TMI.loading?' disabled':'')+'>'+ic('reset')+(TMI.loading?'Refreshing\u2026':'Refresh')+'</button>'+
+    '<button type="button" class="btn primary" data-act="newMem">'+ic('plus')+'New member</button></div></div>'+
+    teamKpisHtml(sum)+
+    '<div class="tmi-bar"><label class="sr" for="tmiQ">Filter team members</label>'+
+    '<input type="search" id="tmiQ" class="oi-filter tmi-q" placeholder="Filter by member name, repo, Jira key, or task..." value="'+esc(TMI.q)+'" autocomplete="off" maxlength="100">'+
+    '<span class="tmi-meta" aria-live="polite">'+updated+'</span></div>'+
+    banner+'</section>'+
+    '<div id="tmiBody">'+teamListHtml(merged,TMI.q,delArm,ssRel)+'</div>';
 }
 let memEditId=null;
 function merr(which,m){const e=$(which==='n'?'#mErr':'#mEmErr'),i=$(which==='n'?'#mName':'#mEmail');e.textContent=m;e.hidden=!m;if(m)i.setAttribute('aria-invalid','true');else i.removeAttribute('aria-invalid')}
@@ -4724,6 +5148,27 @@ document.addEventListener('click',e=>{
     case 'mdAsk':disarm();delArm=id;delT=setTimeout(()=>{delArm=null;if(route()==='team')render()},5000);render();{const el=$('[data-fk="mdy'+id+'"]');el&&el.focus()}break;
     case 'mdNo':disarm();render();{const el=$('[data-fk="mda'+id+'"]');el&&el.focus()}break;
     case 'mdYes':disarm();delMember(id);break;
+    case 'tmiDays':{const n=+b.dataset.n;if((n===7||n===14||n===30)&&n!==TMI.days){TMI.days=n;TMI.err='';tmiFetch(false);render()}break}
+    case 'tmiRefresh':tmiFetch(true);break;
+    case 'tmiRetry':TMI.err='';tmiFetch(false);render();break;
+    case 'tmiClear':TMI.q='';render();break;
+    case 'tmiAssign':{
+      let mid=id||'';
+      if(!mid||!memById(mid)){
+        const nm=String(b.dataset.name||'').trim().slice(0,60);
+        if(nm){
+          const existing=S.team.find(m=>teamNormName(m.name)===teamNormName(nm));
+          if(existing){mid=existing.id}
+          else{
+            mid='m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+            S.team.push({id:mid,name:nm,role:'',status:'online',note:'',color:nameColor(nm)});
+            save();
+          }
+        }
+      }
+      openDlg(null,mid);
+      break;
+    }
     case 'delAsk':disarm();delArm=id;delT=setTimeout(()=>{delArm=null;if(route()==='projects')render()},5000);render();{const el=$('[data-fk="dy'+id+'"]');el&&el.focus()}break;
     case 'delNo':disarm();render();{const el=$('[data-fk="da'+id+'"]');el&&el.focus()}break;
     case 'delYes':disarm();delProject(id);break;
@@ -4848,6 +5293,7 @@ document.addEventListener('input',e=>{
   if(e.target.id==='orqQ'){ORQ.q=e.target.value;const bd=$('#orqBody');if(bd)bd.innerHTML=orqBody();return}
   if(e.target.id==='oiQ'){OI.q=e.target.value;const bd=$('#oiBody');if(bd){const f=OI.tab==='obsidian'?oiObsidianBody:OI.tab==='memory'?oiMemoryBody:oiWorktreeBody;bd.innerHTML=f()}return}
   if(e.target.id==='mwQ'){JW.q=e.target.value;const bd=$('#mwBody');if(bd)bd.innerHTML=mwBody();return}
+  if(e.target.id==='tmiQ'){TMI.q=e.target.value;const bd=$('#tmiBody');if(bd)bd.innerHTML=tmiListHtml();return}
   {const m={jiSite:'site',jiEmail:'email',jiToken:'token',jiJql:'jql'}[e.target.id];if(m){JI.draft[m]=e.target.value;return}}
   if(e.target.id==='sName'){S.user.name=e.target.value||'Friend';save();chrome()}
   if(/^ulv-/.test(e.target.id||'')){const t=e.target.dataset.tool;USG.draft[t]=Object.assign({},USG.draft[t],{value:e.target.value});USG.limOpen=t}
@@ -4880,15 +5326,15 @@ function boot(){
   ssFetch(false);
   calLoad();
 }
-/* ---------- local data file (dock-data.local.json via serve.py) is the source of truth ---------- */
+/* ---------- local data file (via serve.py) is the source of truth ---------- */
 const REVKEY='dock.rev';
 const SY={ready:false,booted:false,offline:false,rev:0,lastJ:'',savedAt:'',t:0,busy:false,again:false,pend:null,seedJ:SEEDED?JSON.stringify(S):'',pollT:0};
 try{SY.rev=+localStorage.getItem(REVKEY)||0}catch(e){}
 function setRev(n){SY.rev=n;try{localStorage.setItem(REVKEY,String(n))}catch(e){}}
 function dlText(){
-  if(SY.offline)return 'Offline: saved in this browser only. Paneboard will save to dock-data.local.json on this computer when the server is running again.';
+  if(SY.offline)return 'Offline: saved in this browser only. Paneboard will save to your local Paneboard data file on this computer when the server is running again.';
   if(!SY.ready)return 'Checking the local data file…';
-  return 'Saved on this computer in dock-data.local.json (excluded from Git).'+(SY.savedAt?' Last saved '+esc(new Date(SY.savedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}))+'.':' Nothing saved to the file yet.');
+  return 'Saved on this computer in your local Paneboard data file (excluded from Git).'+(SY.savedAt?' Last saved '+esc(new Date(SY.savedAt).toLocaleString([],{dateStyle:'medium',timeStyle:'short'}))+'.':' Nothing saved to the file yet.');
 }
 function dlUpdate(){const el=$('#dlLine');if(el)el.innerHTML=dlText();const c=$('#offChip');if(c)c.hidden=!SY.offline}
 function setOffline(v){if(SY.offline!==v){SY.offline=v;dlUpdate()}}
@@ -4973,7 +5419,7 @@ document.addEventListener('visibilitychange',()=>{if(document.visibilityState===
 window.addEventListener('pagehide',()=>{
   if(!SY.ready||!CAL.tok)return;
   const j=JSON.stringify(S);if(j===SY.lastJ||(SEEDED&&j===SY.seedJ))return;
-  try{fetch('/api/state',{method:'PUT',keepalive:true,headers:{'Content-Type':'application/json','X-Dock-Token':CAL.tok},body:JSON.stringify({baseRev:SY.rev,state:JSON.parse(j)})})}catch(e){}
+  try{fetch('/api/state',{method:'PUT',keepalive:true,headers:{'Content-Type':'application/json','X-Paneboard-Token':CAL.tok,'X-Dock-Token':CAL.tok},body:JSON.stringify({baseRev:SY.rev,state:JSON.parse(j)})})}catch(e){}
 });
 /* ---------- Wave 4: Launch groups, pinned commands, onboarding, budget pause, safety panel, mobile glance ---------- */
 /*W4-PURE-START*/
@@ -5468,7 +5914,7 @@ window.addEventListener('storage',e=>{
 document.addEventListener('close',e=>{
   if((syncPending||SY.pend)&&e.target&&e.target.tagName==='DIALOG'&&!$$('dialog[open]').length)setTimeout(syncApply,0);
 },true);
-window.Dock={state:()=>S,timer:T,tick:timerTick,sync:()=>SY};
+window.Paneboard=window.Dock={state:()=>S,timer:T,tick:timerTick,sync:()=>SY};
 syncInit().then(boot);
 })();
 </script>

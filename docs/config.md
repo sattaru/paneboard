@@ -6,12 +6,12 @@ Paneboard needs no configuration to start. Everything personal is off until you 
 
 The first file that exists wins:
 
-1. `PANEBOARD_CONFIG` (legacy `DOCK_CONFIG`), or `--config PATH`. When set, no other location is tried.
-2. `./paneboard.config.json`, then `./dock.config.json`, in the folder you start Paneboard from.
-3. The platform config folder, `paneboard.config.json` then (legacy `dock` folder) `dock.config.json`:
+1. `PANEBOARD_CONFIG`, or `--config PATH`. When set, no other location is tried.
+2. `./paneboard.config.json` in the folder you start Paneboard from.
+3. The platform config folder (`paneboard.config.json`):
    Windows `%APPDATA%\paneboard`, macOS `~/Library/Application Support/paneboard`, Linux `$XDG_CONFIG_HOME/paneboard` or `~/.config/paneboard`.
 
-The file is plain JSON (a UTF-8 BOM is accepted). Do not put secrets in it. If it cannot be read or parsed, Paneboard starts with defaults and `paneboard doctor` prints `config problem: ...`. `paneboard.config.json` and `dock.config.json` are git-ignored in a checkout.
+The file is plain JSON (a UTF-8 BOM is accepted). Do not put secrets in it. If it cannot be read or parsed, Paneboard starts with defaults and `paneboard doctor` prints `config problem: ...`. `paneboard.config.json` is git-ignored in a checkout.
 
 ## Keys
 
@@ -24,7 +24,7 @@ All optional. `~` is expanded. Wrong types are ignored.
 | `dataDir` | Folder for data files, log, caches and the terminals audit log. Created if missing. | see below |
 | `sources.obsidian.vault` | Vault folder scanned for open checkboxes (`*TODO*.md`, `*Status Board*.md`, `PROJECT.md`). Also used for the Toolbox's installed vault plugins. | not configured |
 | `sources.claudeMemory.dir` | Claude Code memory folder (contains `MEMORY.md`). | not configured |
-| `sources.git.repos` | List of git repo folders. Used for worktrees, MCP project files, repo names in Insights, Session Outcomes git correlation, and as the only places a terminal may start. | `[]` |
+| `sources.git.repos` | List of git repo folders. Used for worktrees, MCP project files, repo names in Insights, Team & TPM Insights, Session Outcomes git correlation, and as the only places a terminal may start. On startup, Paneboard also auto-discovers accessible local git repositories in common workspace folders and transcripts unless `PANEBOARD_AUTO_REPOS=0`. | `[]` (plus auto-discovered local repos) |
 | `sources.claudeSessions.root` | Folder with Claude Code transcripts (`<root>/*/*.jsonl`). | `~/.claude/projects` |
 | `sources.agy.root` | Antigravity data folder. | `~/.gemini` |
 | `budgets` | Optional local token budgets (below). | not configured |
@@ -63,7 +63,7 @@ Optional branch rules for the read-only **Session Outcomes Tracker** (`GET /api/
 
 - Branch/ref names are validated strictly (safe git ref characters only, no leading `-`, length-capped). Malformed entries fall back safely and `paneboard doctor` reports a `config problem`.
 - Read-only: `GET /api/sessions/outcomes` runs only read-only `git --no-optional-locks` commands (never fetches, pushes, or modifies repositories).
-- Optional manual override tags set in the UI (`Auto (git)`, `Done in prod`, `Done in dev`, `In review`, `Parked`, `Dropped`) are stored locally in Paneboard's state file (`dock-data.local.json` via `/api/state`), not in `paneboard.config.json`.
+- Optional manual override tags set in the UI (`Auto (git)`, `Done in prod`, `Done in dev`, `In review`, `Parked`, `Dropped`) are stored locally in Paneboard's local state file via `/api/state`, not in `paneboard.config.json`.
 
 ### `terminals`
 
@@ -82,27 +82,28 @@ Optional branch rules for the read-only **Session Outcomes Tracker** (`GET /api/
 
 First match wins; the folder must be creatable:
 
-1. `PANEBOARD_DATA_DIR` or `--data-dir` (legacy `DOCK_DATA_DIR`)
+1. `PANEBOARD_DATA_DIR` or `--data-dir`
 2. `dataDir` in the config file
-3. The checkout folder, when started with `python serve.py` or when it already contains `dock-data.local.json`, `calendars.local.json` or `jira.local.json`. Never for an installed copy or a zipapp.
+3. The checkout folder, when started with `python serve.py` or when it already contains local Paneboard state files (`calendars.local.json`, `jira.local.json`, or the tasks/settings state file). Never for an installed copy or a zipapp.
 4. Platform data folder: Windows `%LOCALAPPDATA%\paneboard`, macOS `~/Library/Application Support/paneboard`, Linux `$XDG_DATA_HOME/paneboard` or `~/.local/share/paneboard`.
 
-`paneboard doctor` shows the choice and where it came from. Files: `dock-data.local.json` (+ `.bak1`-`.bak3`, rotated at most every 5 minutes), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, `dock.log` (rotated near 1 MB, written only when there is no console). The terminals audit log is `paneboard-audit.jsonl` (plus `.key`, `.head`, `.ctr`, `.lock`) and follows the same order, with one exception: a source checkout started with `python serve.py` with no `PANEBOARD_DATA_DIR`/`--data-dir` and no `dataDir` keeps it in `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never in the checkout folder. See [terminals.md](terminals.md#audit-log).
+`paneboard doctor` shows the choice and where it came from. Files: the local Paneboard state file for tasks and settings (+ `.bak1`-`.bak3`, rotated at most every 5 minutes), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, and the local server log (rotated near 1 MB, written only when there is no console). The terminals audit log is `paneboard-audit.jsonl` (plus `.key`, `.head`, `.ctr`, `.lock`) and follows the same order, with one exception: a source checkout started with `python serve.py` with no `PANEBOARD_DATA_DIR`/`--data-dir` and no `dataDir` keeps it in `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never in the checkout folder. See [terminals.md](terminals.md#audit-log).
 
 ## Environment variables
 
-Every variable is read as `PANEBOARD_<NAME>`, then legacy `DOCK_<NAME>`. When both are set, `PANEBOARD_` wins. Empty values count as unset. Environment wins over the file.
+Environment variables override the config file. Empty values count as unset.
 
 | Name | Meaning |
 | --- | --- |
 | `PANEBOARD_CONFIG` | Config file path |
 | `PANEBOARD_DATA_DIR` | Data folder |
 | `PANEBOARD_PORT` | Port |
+| `PANEBOARD_AUTO_REPOS` | Set to `0` or `false` to disable automatic startup discovery of local git repositories |
 | `PANEBOARD_DATA_FILE` | Path of the tasks and settings file |
 | `PANEBOARD_CAL_FILE` | Path of the calendar feeds file |
 | `PANEBOARD_JIRA_FILE` | Path of the Jira settings file |
 | `PANEBOARD_TOOLBOX_*` | Test overrides for Toolbox paths (vault plugins, skills, catalog, cache) |
-| `PANEBOARD_TERMINALS` | `1`, `true`, `on` or `yes` enables terminals. No `DOCK_` alias. |
+| `PANEBOARD_TERMINALS` | `1`, `true`, `on` or `yes` enables terminals |
 | `PANEBOARD_FORCE_NO_DPAPI`, `PANEBOARD_JIRA_BASE`, `PANEBOARD_GITHUB_BASE` | Tests only: pretend DPAPI is missing; point Jira or GitHub calls at a localhost mock |
 
 ## Command line

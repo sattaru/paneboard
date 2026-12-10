@@ -237,6 +237,22 @@ def shell_hook(shell=None, out=None):
     return 0
 
 
+def _patch_loopback_bind(server_mod):
+    """Avoid slow reverse-DNS (socket.getfqdn) stalls on macOS when binding loopback."""
+    cls = getattr(server_mod, "DockServer", None)
+    if cls is None or "server_bind" in cls.__dict__:
+        return
+    import socketserver  # noqa: PLC0415
+
+    def _server_bind(self):
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = host
+        self.server_port = port
+
+    cls.server_bind = _server_bind
+
+
 def main(argv=None):
     args = parse_args(argv)
     _apply_env(args)
@@ -251,6 +267,7 @@ def main(argv=None):
 
     if args.host:
         server.HOST = args.host
+    _patch_loopback_bind(server)
     server.main()
     return 0
 
