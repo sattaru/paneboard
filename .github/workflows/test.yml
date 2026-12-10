@@ -21,8 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        python: ['3.10', '3.11', '3.12', '3.13']
         include:
+          # Python 3.9 is unavailable on Ubuntu 26.04 (ubuntu-latest); pin py3.9 to ubuntu-24.04.
+          - { os: ubuntu-24.04, python: '3.9' }
           # Windows and macOS: oldest supported, the tested version, newest.
           - { os: windows-latest, python: '3.9' }
           - { os: windows-latest, python: '3.12' }
@@ -57,6 +59,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python: ['3.9', '3.13']
+        exclude:
+          - { os: ubuntu-latest, python: '3.9' }
+        include:
+          - { os: ubuntu-24.04, python: '3.9' }
     steps:
       # pin to SHA before release
       - uses: actions/checkout@v4

@@ -24,6 +24,7 @@ class InsightsUiStatic(unittest.TestCase):
         self.assertIn("'/api/token-efficiency'", HTML)
         self.assertIn("qs:'?period='+p", HTML)
         self.assertIn("qs:'?days='+INS.days", HTML)
+        self.assertIn("const INS={days:7,", HTML)
 
     def test_sections_wired_in_order(self):
         self.assertIn("+usageSection()+insSection()+agySection()+repoSection()+tokSection()+", HTML)
@@ -121,6 +122,7 @@ class LeadershipWinsUiStatic(unittest.TestCase):
         self.assertLess(v_ins.index("impSection()"), v_ins.index("budSection()"))
         self.assertLess(v_ins.index("impSection()"), v_ins.index("usageSection()"))
         self.assertIn("'/api/insights/impact?days='+encodeURIComponent(days)+(refresh?'&refresh=1':'')", self.IMP)
+        self.assertIn("days:7,", self.IMP)
         self.assertIn("cache:'no-store'", self.IMP)
         self.assertIn("AbortController", self.IMP)
         imp_fetch = self.IMP[self.IMP.index("function impFetch("):self.IMP.index("function impAiRun(")]

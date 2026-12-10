@@ -18,7 +18,7 @@ Output redaction tradeoff: output is redacted (same secret shapes as the audit l
 for the UI. A secret printed by a tool is therefore never served, but the user also cannot copy it from
 the pane. Redaction is a carry-over buffer whose result does not depend on timing: complete lines are
 redacted together with the already-shown start of their line (CTX_KEEP raw chars), and a partial line is
-shown after PARTIAL_HOLD seconds of quiet EXCEPT a last word that starts a known secret (ghp_, sk-, AKIA,
+shown after PARTIAL_HOLD seconds of quiet EXCEPT a last word that starts a known secret (GitHub/AWS/Anthropic key prefixes, sk-,
 eyJ, password=, ...) or follows a secret lead (Bearer, --token, password:): that stays held until it ends,
 and is masked if it grows past MAX_HOLD. A secret whose start was already shown (it did not look like one
 yet) masks everything after the shown part. Private key blocks are masked from BEGIN to END across lines.
@@ -193,8 +193,8 @@ def match_spans(s, normalise=True):
     """Secret spans of s (redact_patterns.secret_spans), also matched on normalised copies so control sequences and
     invisible chars cannot hide a secret: (1) every control sequence blanked to spaces (a sequence separates words,
     so "password=ESC[8;1Hhunter2" masks "hunter2", not the escape bytes), (2) control sequences and zero-width /
-    format / combining chars removed ("ghp_AB<ZWSP>CD..."). A span that ends right before a cursor jump also takes
-    the token-like word after the jump ("sk-ant-api03-ab" ESC[1;40H "cdef..."): over-masking is accepted. Spans are
+    format / combining chars removed ("tok_AB<ZWSP>CD..."). A span that ends right before a cursor jump also takes
+    the token-like word after the jump ("sk-api03-ab" ESC[1;40H "cdef..."): over-masking is accepted. Spans are
     in s's coordinates, sorted and merged. normalise=False: only the raw spans plus the cursor-jump extension."""
     spans = list(redact_patterns.secret_spans(s))
     has_esc = "\x1b" in s
@@ -1309,7 +1309,7 @@ class _Session:
                     hold < len(rest) and mode == "idle" and not self._pem_held
                     and time.monotonic() - self.pending_ts >= SECRET_HOLD):
                 # A "secret" that never ends, or one held SECRET_HOLD seconds: show what was shown plus its
-                # recognisable prefix (ghp_, password=), mask the rest and drop its continuation up to whitespace.
+                # recognisable prefix (e.g. token prefix, password=), mask the rest and drop its continuation up to whitespace.
                 self._emit(rest[:reveal])
                 if reveal < len(rest):
                     self._emit_label()
@@ -1324,7 +1324,7 @@ class _Session:
 
     def _hold_point(self, rest):
         """(hold, reveal) indexes in rest. Text from hold on must stay held; when it is finally shown masked, only
-        rest[hold:reveal] (the secret's own prefix, e.g. "ghp_" or "password=") is shown raw.
+        rest[hold:reveal] (the secret's own prefix, e.g. a token prefix or "password=") is shown raw.
 
         Decided on the already-shown start of the line (self.ctx) + rest, so a secret whose first characters were
         shown before it was recognisable ("np" then "m_...") still holds everything that follows. Held: a word with
@@ -1356,7 +1356,7 @@ class _Session:
                 if km and self._benign(t[km.end():], km.group(1)):
                     m = None
             if m:
-                end = m.start() + 4 if t[m.start():m.start() + 4] in ("AKIA", "ASIA") else m.end()
+                end = m.start() + 4 if t[m.start():m.start() + 4] in redact_patterns.AWS_KEY_PREFIXES else m.end()
                 take(m.start(), end)
             mu = _URL_AUTH_OPEN.search(t, word_start)
             if mu and not re.fullmatch(r"\d{0,5}", mu.group(1)):  # host:port is not a password

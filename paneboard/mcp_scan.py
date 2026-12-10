@@ -134,7 +134,7 @@ def mask_value(s):
 
 def mask_name(s):
     """A server name: shown, but a secret-shaped token, email, home folder or UNC part inside it is masked."""
-    out = _scrub(str(s))  # srv-AKIA... becomes srv-(MASK), so names stay tell-apart-able
+    out = _scrub(str(s))  # srv-<key-prefix>... becomes srv-(MASK), so names stay tell-apart-able
     return MASK if _looks_secret(out) else out
 
 

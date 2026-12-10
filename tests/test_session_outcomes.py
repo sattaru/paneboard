@@ -692,6 +692,63 @@ class GitResolutionTests(unittest.TestCase):
         self.assertEqual(a2["resolution"], "unmerged")
         self.assertEqual(a2["problem"], "Implement OAuth in IDE")
 
+    def test_superset_cache_slicing_and_large_chunked_transcript_parser(self):
+        pdir_main = so.encode_claude_project(self.repo_main)
+        # Session 1: 20 days ago (inside 30d window, outside 14d window)
+        t_old = self.now - timedelta(days=20)
+        _write_claude_jsonl(self.claude_root, pdir_main, UUID1, [
+            {"type": "user", "timestamp": _iso(t_old), "cwd": self.repo_main,
+             "message": {"role": "user", "content": "Older 20d session"}},
+            {"type": "assistant", "timestamp": _iso(t_old + timedelta(seconds=10)),
+             "message": {"role": "assistant", "content": [{"type": "text", "text": "commit " + self.sha_prod[:7]}]}},
+        ])
+        # Session 2: 2 days ago, > 260 KB file to exercise chunked fast-path parser with padding + SHA + image
+        t_new = self.now - timedelta(days=2)
+        pad_lines = [
+            {"type": "progress", "timestamp": _iso(t_new), "payload": "x" * 4000}
+            for _ in range(70)
+        ]
+        _write_claude_jsonl(self.claude_root, pdir_main, UUID2, [
+            {"type": "user", "timestamp": _iso(t_new - timedelta(minutes=2)), "cwd": self.repo_main,
+             "gitBranch": "feat/auth",
+             "message": {"role": "user", "content": "Large transcript session"}},
+            *pad_lines,
+            {"type": "user", "timestamp": _iso(t_new - timedelta(minutes=1)), "cwd": self.repo_main,
+             "message": {"role": "user", "content": [
+                 {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": "AA=="}},
+                 {"type": "tool_result", "tool_use_id": "t1",
+                  "content": "[feat/auth %s] implement oauth login flow" % self.sha_feat[:7]},
+             ]}},
+            {"type": "assistant", "timestamp": _iso(t_new),
+             "message": {"role": "assistant", "content": [{"type": "text", "text": "All done."}]}},
+        ])
+
+        tracker = self._tracker(repos=[self.repo_main])
+        d30 = tracker.get(days=30)
+        self.assertEqual(d30["counts"]["total"], 2)
+        by_sid = {it["sid"]: it for it in d30["items"]}
+        self.assertEqual(by_sid[UUID2]["resolution"], "unmerged")
+        self.assertEqual(by_sid[UUID2]["commits"][0]["fullSha"], self.sha_feat)
+        self.assertIn("feat/auth", by_sid[UUID2]["commits"][0]["branches"])
+        self.assertEqual(by_sid[UUID2]["causeType"], "screenshot")
+
+        # Calling get(days=14) MUST slice the fresh 30d cache in memory without calling scan() again!
+        scan_calls = []
+        orig_scan = tracker.scan
+
+        def spy_scan(*a, **kw):
+            scan_calls.append(1)
+            return orig_scan(*a, **kw)
+
+        tracker.scan = spy_scan
+        d14 = tracker.get(days=14)
+        self.assertEqual(scan_calls, [])
+        self.assertEqual(d14["days"], 14)
+        self.assertEqual(d14["counts"]["total"], 1)
+        self.assertEqual(d14["items"][0]["sid"], UUID2)
+        self.assertEqual(d14["counts"]["unmerged"], 1)
+        self.assertEqual(d14["ownerCounts"], {"open": 0, "pending": 1, "closed": 0})
+
 
 class _TestServer(ThreadingHTTPServer):
     allow_reuse_address = False
@@ -767,7 +824,7 @@ class OutcomesHttpEndpointTests(unittest.TestCase):
         payload = json.loads(body.decode("utf-8"))
         for key in ("generatedAt", "days", "config", "counts", "ownerCounts", "items"):
             self.assertIn(key, payload)
-        self.assertEqual(payload["days"], 30)
+        self.assertEqual(payload["days"], 7)
         self.assertEqual(payload["counts"]["unmerged"], 1)
         self.assertEqual(payload["ownerCounts"], {"open": 0, "pending": 1, "closed": 0})
         self.assertEqual(len(payload["items"]), 1)
@@ -784,7 +841,7 @@ class OutcomesHttpEndpointTests(unittest.TestCase):
         _, _, b_hi = self._req("/api/sessions/outcomes?days=999")
         self.assertEqual(json.loads(b_hi)["days"], 120)
         _, _, b_bad = self._req("/api/sessions/outcomes?days=notanint")
-        self.assertEqual(json.loads(b_bad)["days"], 30)
+        self.assertEqual(json.loads(b_bad)["days"], 7)
 
         # Bad host and cross-site requests blocked
         s_host, _, _ = self._req("/api/sessions/outcomes", headers={"Host": "evil.example"})

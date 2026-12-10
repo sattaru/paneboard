@@ -6,7 +6,7 @@ Managed terminals let the Terminals page start, watch, and steer local CLI sessi
 
 Either of these, then restart Paneboard:
 
-- environment: `PANEBOARD_TERMINALS=1` (also `true`, `on`, `yes`; there is no legacy `DOCK_TERMINALS` alias)
+- environment: `PANEBOARD_TERMINALS=1` (also `true`, `on`, `yes`)
 - config: `"terminals": { "enabled": true }` in `paneboard.config.json`
 
 `paneboard doctor` prints `managed terminals: enabled` or `disabled (default)`, plus `pty support:` and `wrap command: available`. While off, the Terminals nav entry is removed and every `/api/terminals...` route except `GET /api/terminals/status` answers 404 `terminals_disabled`. The flag is also checked on every launch and send.
@@ -130,7 +130,7 @@ paneboard wrap [--label NAME] [--no-bridge] [--] <cmd> [args...]
 ### How it works
 
 - When Paneboard runs with managed terminals enabled, it writes `<data_dir>/paneboard-bridge.json` (mode `0600`) with `{"port": <int>, "token": "<csrf-token>", "pid": <int>}` and removes it on clean shutdown.
-- `paneboard wrap` discovers that file using the same data-folder resolution as `paneboard`, validates the port (`1..65535`), and connects strictly to `http://127.0.0.1:<port>` with `X-Dock-Token` (no redirects, short ~1.5 s HTTP timeout).
+- `paneboard wrap` discovers that file using the same data-folder resolution as `paneboard`, validates the port (`1..65535`), and connects strictly to `http://127.0.0.1:<port>` with `X-Paneboard-Token` (no redirects, short ~1.5 s HTTP timeout).
 - **Privacy**: if your current working directory is inside one of `sources.git.repos`, `paneboard wrap` sends only the matching opaque `repoId`; otherwise it omits the repo and never sends raw filesystem paths.
 - **Non-blocking & graceful offline**: if `paneboard-bridge.json` is missing, Paneboard isn't running, or `--no-bridge` is set, `paneboard wrap` runs `<cmd...>` transparently with zero crash or delay. Output pushed to the bridge uses a bounded background queue so a slow or stopped server never stalls your terminal.
 - **Platform backends**:
@@ -195,7 +195,7 @@ Inside `paneboard wrap`, the child runs directly via `PATH` with `PANEBOARD_WRAP
 
 ## API summary
 
-All writes are `POST` and need `X-Dock-Token` (from `GET /api/csrf`), a matching Origin (or no Origin for authenticated loopback CLI bridge requests), JSON, and a body of at most 16 KB. Unknown JSON fields are rejected with 400.
+All writes are `POST` and need `X-Paneboard-Token` (from `GET /api/csrf`), a matching Origin (or no Origin for authenticated loopback CLI bridge requests), JSON, and a body of at most 16 KB. Unknown JSON fields are rejected with 400.
 
 - `GET /api/terminals/status`, `GET /api/terminals`, `GET /api/terminals/external`, `GET /api/terminals/audit`, `GET /api/terminals/<id>/read?since=<seq>`
 - `POST /api/terminals` (`adapter`, `repo`, `opts` including optional `resume_sid` on `claude`)
@@ -203,7 +203,7 @@ All writes are `POST` and need `X-Dock-Token` (from `GET /api/csrf`), a matching
 - `POST /api/terminals/broadcast` (`sids`, `text`, `include_agents`, `preview_only`, `confirm_token`)
 - `POST /api/terminals/relay` (`from_sid`, `to_sid`, `mode`, `preview_only`, `text`, `confirm_token`)
 - `POST /api/terminals/killswitch` (`action`, `reason`)
-- Loopback CLI bridge (`paneboard wrap`, requires `X-Dock-Token` + loopback `Host`):
+- Loopback CLI bridge (`paneboard wrap`, requires `X-Paneboard-Token` + loopback `Host`):
   - `POST /api/terminals/attach` (`adapter`, `label`, `repo`, `cols`, `rows`, optional `pid`)
   - `POST /api/terminals/<id>/push` (`data`)
   - `GET /api/terminals/<id>/poll_in`

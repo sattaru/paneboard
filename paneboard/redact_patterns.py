@@ -53,6 +53,7 @@ SECRET_RES = [
 ]
 
 # Text that starts a secret but may not be complete yet (used to hold a streamed partial word back).
+AWS_KEY_PREFIXES = ("AKIA", "ASIA")
 SECRET_PREFIX = re.compile(
     _NB + r"(?:(?:ghp|gho|ghu|ghs|ghr)_|github_pat_|sk-|(?:sk|rk|pk)_|xox[abprse]-|glpat-|npm_|pypi-|whsec_|eyJ)"
     r"|(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{0,16}\Z|" + _NB + r"AIza|-----BEGIN"

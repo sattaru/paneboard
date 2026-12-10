@@ -664,13 +664,21 @@ class RealPipeTests(Base):
 @unittest.skipUnless(os.name == "posix", "POSIX pty only")
 class RealPosixPtyTests(Base):
     def test_pty_roundtrip(self):
-        m = self.mgr(backend=sessions.PtyBackend(), generic=[{"id": "py", "argv": [sys.executable, "-u", "-c",
-                     "import sys\nprint('tty=%s' % sys.stdin.isatty(), flush=True)\nprint('echo:' + input(), flush=True)"]}])
+        code = ("import sys\nprint('tty=%s' % sys.stdin.isatty(), flush=True)\n"
+                "for line in sys.stdin:\n"
+                "    s = line.strip()\n"
+                "    if s == 'quit': break\n"
+                "    print('echo:' + s, flush=True)\n")
+        m = self.mgr(backend=sessions.PtyBackend(), generic=[{"id": "py", "classifyMode": "heuristic",
+                                                              "argv": [sys.executable, "-u", "-c", code]}])
         sid = m.launch("generic:py", self.repo)["id"]
         out = lambda: "".join(c["data"] for c in m.read(sid, 0)["chunks"])  # noqa: E731
-        self.assertTrue(wait_for(lambda: "tty=True" in out()))
-        m.send(sid, "hi")
-        self.assertTrue(wait_for(lambda: "echo:hi" in out()))
+        self.assertTrue(wait_for(lambda: "tty=True" in out()), out())
+        r = m.send(sid, "hi")
+        self.assertTrue(r.get("sent"), r)
+        self.assertTrue(wait_for(lambda: "echo:hi" in out()), out())
+        m.send(sid, "quit")
+        self.assertTrue(wait_for(lambda: m.info(sid)["status"] == "exited"))
 
 
 class AgyAdapterTests(Base):

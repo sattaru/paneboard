@@ -1199,7 +1199,8 @@ def anchor_from_config(cfg=None):
     return FileAnchor(os.path.expanduser(p)) if isinstance(p, str) and p.strip() else None
 
 
-_HWM_SLOT = 160  # bytes per high-water-mark slot in the key file (two slots, written alternately)
+_HWM_SLOT = 256  # bytes per high-water-mark slot in the key file (two slots, written alternately)
+_HWM_SLOT_LEGACY = 160  # earlier slot size (overflowed at count >= 1000); still read for backward compatibility
 
 
 def _intent_n(it):
@@ -1404,16 +1405,20 @@ class AuditLog:
         if nl < 0:
             return None
         best = None
-        for i in (0, 1):
-            chunk = raw[nl + 1 + i * _HWM_SLOT: nl + 1 + (i + 1) * _HWM_SLOT].strip()
-            try:
-                w = json.loads(chunk.decode("ascii"))
-                c, last, mac = int(w["count"]), str(w["last"]), w["mac"]
-            except (ValueError, KeyError, TypeError, UnicodeDecodeError, AttributeError):
-                continue
-            if isinstance(mac, str) and hmac.compare_digest(mac, self._hwm_mac(c, last)):
-                if best is None or c > best[0]:
-                    best = (c, last)
+        body = raw[nl + 1:]
+        for slot_sz in (_HWM_SLOT, _HWM_SLOT_LEGACY):
+            for i in (0, 1):
+                chunk = body[i * slot_sz: (i + 1) * slot_sz].strip(b" \t\r\n\x00")
+                if not chunk:
+                    continue
+                try:
+                    w = json.loads(chunk.decode("ascii"))
+                    c, last, mac = int(w["count"]), str(w["last"]), w["mac"]
+                except (ValueError, KeyError, TypeError, UnicodeDecodeError, AttributeError):
+                    continue
+                if isinstance(mac, str) and hmac.compare_digest(mac, self._hwm_mac(c, last)):
+                    if best is None or c > best[0]:
+                        best = (c, last)
         return best
 
     def _write_hwm(self, count, last):
@@ -1426,6 +1431,8 @@ class AuditLog:
         nl = raw.find(b"\n")
         keylen = len(raw) if nl < 0 else nl
         rec = _canon({"count": int(count), "last": last, "mac": self._hwm_mac(count, last)}).encode("ascii")
+        if len(rec) >= _HWM_SLOT:
+            raise AuditError("audit high-water mark exceeds slot size")
         rec = rec.ljust(_HWM_SLOT - 1, b" ") + b"\n"
         off = keylen + 1 + (int(count) % 2) * _HWM_SLOT
         fd = os.open(self.key_path, os.O_RDWR | getattr(os, "O_BINARY", 0))

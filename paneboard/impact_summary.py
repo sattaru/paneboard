@@ -14,6 +14,7 @@ Safety & privacy invariants:
     network git commands, never makes live Jira network calls.
   - Never leaks full filesystem paths or secrets in JSON fields or Markdown outputs.
 """
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -29,13 +30,13 @@ from . import config
 from . import redact_patterns
 from . import session_outcomes
 
-DEFAULT_DAYS = 14
+DEFAULT_DAYS = 7
 MAX_DAYS = 120
 DEFAULT_TTL = 120
 HEADLINE_CLIP = 140
 CAUSE_CLIP = 200
-MAX_DIRECT_COMMITS_PER_REPO = 100
-MAX_DIRECT_COMMIT_REPOS = 12
+MAX_DIRECT_COMMITS_PER_REPO = 40
+MAX_DIRECT_COMMIT_REPOS = 6
 MAX_TOTAL_DELIVERABLES = 250
 TOP_IMPACTS_LIMIT = 10
 AI_SUMMARY_TIMEOUT = 65
@@ -459,7 +460,7 @@ def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
     return top
 
 
-def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_index, safe_fn=None):
+def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_index, safe_fn=None, shared_inspectors=None):
     """Scan read-only git logs of active repos (capped to MAX_DIRECT_COMMIT_REPOS) for direct commits."""
     direct_items = []
     seen_repo_ids = set()
@@ -474,25 +475,33 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
         repo_name = session_outcomes.path_basename(raw_path)
         if not repo_name or not os.path.isdir(raw_path):
             continue
-        valid_repos.append((raw_path, repo_name))
+        valid_repos.append((rid, raw_path, repo_name))
 
     if len(valid_repos) > MAX_DIRECT_COMMIT_REPOS:
-        valid_repos.sort(key=lambda pair: _repo_recent_mtime(pair[0]), reverse=True)
+        valid_repos.sort(key=lambda tup: _repo_recent_mtime(tup[1]), reverse=True)
         valid_repos = valid_repos[:MAX_DIRECT_COMMIT_REPOS]
 
-    for raw_path, repo_name in valid_repos:
+    reusable = shared_inspectors if isinstance(shared_inspectors, dict) else {}
+    initial_seen = frozenset(seen_full_shas)
 
-        insp = session_outcomes._RepoGitInspector(
-            raw_path, repo_name, outcomes_cfg, safe_fn=safe_fn, scan_cutoff=cutoff_ts
-        )
+    def _scan_one_repo(job):
+        rid, raw_path, repo_name = job
+        insp = reusable.get(rid)
+        if insp is None:
+            insp = session_outcomes._RepoGitInspector(
+                raw_path, repo_name, outcomes_cfg, safe_fn=safe_fn, scan_cutoff=cutoff_ts
+            )
         if not insp.is_git_repo():
-            continue
+            return []
 
+        insp._ensure_refs()
+        log_refs = ["HEAD"] + [r for r in (insp.prod_refs + insp.dev_refs) if r]
         rc, out = session_outcomes._run_git(
             raw_path,
             [
                 "log",
-                "--all",
+                "--branches",
+                *log_refs,
                 "--no-merges",
                 "--after=" + session_outcomes._git_iso(cutoff_ts),
                 "-n",
@@ -501,8 +510,10 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
             ],
         )
         if rc != 0 or not out:
-            continue
+            return []
 
+        rows = []
+        local_seen = set()
         for line in out.splitlines():
             if not line.strip():
                 continue
@@ -510,7 +521,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
             if len(parts) < 2:
                 continue
             full_sha = parts[0].strip().lower()
-            if not session_outcomes.FULL_SHA_RE.match(full_sha) or full_sha in seen_full_shas:
+            if not session_outcomes.FULL_SHA_RE.match(full_sha) or full_sha in initial_seen or full_sha in local_seen:
                 continue
             try:
                 commit_ts = float(parts[1].strip())
@@ -518,7 +529,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 continue
             if commit_ts < cutoff_ts:
                 continue
-            seen_full_shas.add(full_sha)
+            local_seen.add(full_sha)
 
             raw_dec = parts[2] if len(parts) >= 4 else ""
             raw_subj = parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else "")
@@ -545,7 +556,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
             title = format_headline(subj or jira_summary or "Repository update", safe_fn=safe_fn)
             cause_text = _clean_text(jira_summary or subj or "Direct commit", CAUSE_CLIP, safe_fn=safe_fn)
 
-            direct_items.append((cat_id, {
+            rows.append((full_sha, cat_id, {
                 "id": "commit:%s:%s" % (repo_name, full_sha[:12]),
                 "title": title,
                 "cause": cause_text,
@@ -559,6 +570,20 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 "stageLabel": STAGE_LABELS.get(cres, "In progress"),
                 "updatedAt": session_outcomes._iso(commit_ts),
             }))
+        return rows
+
+    if len(valid_repos) >= 2:
+        with ThreadPoolExecutor(max_workers=min(6, len(valid_repos))) as ex:
+            per_repo_rows = list(ex.map(_scan_one_repo, valid_repos))
+    else:
+        per_repo_rows = [_scan_one_repo(j) for j in valid_repos]
+
+    for repo_rows in per_repo_rows:
+        for full_sha, cat_id, item in repo_rows:
+            if full_sha in seen_full_shas:
+                continue
+            seen_full_shas.add(full_sha)
+            direct_items.append((cat_id, item))
     return direct_items
 
 
@@ -1017,8 +1042,16 @@ class ImpactSummary:
             })
 
         # Add manual / direct commits from configured repos that weren't attached to any session
+        get_shared = getattr(self.outcomes, "_get_cached_inspectors", None)
+        shared_insp = get_shared(cutoff, ocfg) if callable(get_shared) else None
         direct = _scan_direct_commits(
-            repo_list, cutoff, seen_full_shas, ocfg, jira_index, safe_fn=self.safe_text
+            repo_list,
+            cutoff,
+            seen_full_shas,
+            ocfg,
+            jira_index,
+            safe_fn=self.safe_text,
+            shared_inspectors=shared_insp,
         )
         total_so_far = sum(len(v) for v in buckets.values())
         for cat_id, item in direct:

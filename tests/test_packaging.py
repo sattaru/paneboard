@@ -27,7 +27,7 @@ def child_env(tmp, **extra):
     home = os.path.join(tmp, "home")
     os.makedirs(home, exist_ok=True)
     env.update(HOME=home, USERPROFILE=home, PANEBOARD_CONFIG=os.path.join(tmp, "missing.config.json"),
-               PANEBOARD_DATA_DIR=os.path.join(tmp, "data"))
+               PANEBOARD_DATA_DIR=os.path.join(tmp, "data"), PANEBOARD_AUTO_REPOS="0")
     env.update(extra)
     return env
 
@@ -208,37 +208,59 @@ class ZipApp(unittest.TestCase):
         self.assertEqual(r.stdout.strip(), "paneboard " + paneboard.__version__)
 
     def test_server_from_zip(self):
-        port = free_port()
-        p = subprocess.Popen([sys.executable, "-I", self.pyz, "--port", str(port)], cwd=self.tmp, env=child_env(self.tmp),
-                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        try:
-            deadline, status = time.time() + 30, None
-            while time.time() < deadline:
-                try:
-                    status, body = http_get(port, "/index.html")
-                    break
-                except OSError:
-                    if p.poll() is not None:
-                        self.fail("server exited: %s" % p.stderr.read().decode("utf-8", "replace")[-500:])
-                    time.sleep(0.2)
-            self.assertEqual(status, 200)
-            self.assertEqual(body, resources.read_bytes("static", "index.html"))
-            self.assertEqual(http_get(port, "/")[0], 200)
-            self.assertEqual(http_get(port, "/paneboard/server.py")[0], 404)
-            self.assertEqual(http_get(port, "/static/index.html")[0], 404)
-            for path in ("/api/mcp/catalog", "/api/toolbox"):
-                st, body = http_get(port, path, timeout=20)
-                self.assertEqual(st, 200, (path, body[:200]))
-            self.assertFalse(any(n.endswith(".local.json") for n in os.listdir(self.tmp)), "nothing written next to the zip")
-        finally:
-            p.terminate()
+        p = None
+        port = status = body = last_err = None
+        for attempt in range(3):
+            port = free_port()
+            p = subprocess.Popen([sys.executable, "-I", self.pyz, "--port", str(port)], cwd=self.tmp, env=child_env(self.tmp),
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            retry_port = False
             try:
-                p.wait(10)
-            except subprocess.TimeoutExpired:
-                p.kill()
-                p.wait(10)
-            if p.stderr:
-                p.stderr.close()
+                deadline, status, last_err = time.monotonic() + 60, None, None
+                while time.monotonic() < deadline:
+                    try:
+                        status, body = http_get(port, "/index.html", timeout=5)
+                        break
+                    except (OSError, http.client.HTTPException) as exc:
+                        last_err = exc
+                        if p.poll() is not None:
+                            err = p.stderr.read().decode("utf-8", "replace")[-500:]
+                            if "already in use" in err and attempt < 2:
+                                retry_port = True
+                                break
+                            self.fail("server exited (%s): %s" % (p.returncode, err))
+                        time.sleep(0.2)
+                if retry_port:
+                    continue
+                if status is None:
+                    p.terminate()
+                    try:
+                        p.wait(5)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                        p.wait(5)
+                    err = p.stderr.read().decode("utf-8", "replace")[-500:]
+                    self.fail("server did not respond on 127.0.0.1:%d (last_err=%r, stderr=%r)" % (port, last_err, err))
+                self.assertEqual(status, 200)
+                self.assertEqual(body, resources.read_bytes("static", "index.html"))
+                self.assertEqual(http_get(port, "/")[0], 200)
+                self.assertEqual(http_get(port, "/paneboard/server.py")[0], 404)
+                self.assertEqual(http_get(port, "/static/index.html")[0], 404)
+                for path in ("/api/mcp/catalog", "/api/toolbox"):
+                    st, body = http_get(port, path, timeout=20)
+                    self.assertEqual(st, 200, (path, body[:200]))
+                self.assertFalse(any(n.endswith(".local.json") for n in os.listdir(self.tmp)), "nothing written next to the zip")
+                return
+            finally:
+                if p.poll() is None:
+                    p.terminate()
+                    try:
+                        p.wait(10)
+                    except subprocess.TimeoutExpired:
+                        p.kill()
+                        p.wait(10)
+                if p.stderr:
+                    p.stderr.close()
 
 
 if __name__ == "__main__":
