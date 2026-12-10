@@ -1,0 +1,46 @@
+[build-system]
+# setuptools 77+ understands the SPDX `license = "MIT"` string (PEP 639).
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paneboard"
+dynamic = ["version"]
+description = "A local, loopback-only dashboard for your AI coding sessions, notes, calendar and tools."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development",
+]
+# [project.urls] is left out on purpose until the public repository address is final.
+
+[project.optional-dependencies]
+# Windows PTY backend for managed terminals (full-screen CLIs). Optional; pipe mode works without it.
+pty = ["pywinpty>=2.0; sys_platform == 'win32'"]
+
+[project.scripts]
+paneboard = "paneboard.cli:main"
+
+[tool.setuptools]
+packages = ["paneboard"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+paneboard = ["static/index.html", "data/toolbox_catalog.json", "data/mcp_catalog.json"]
+
+[tool.setuptools.dynamic]
+version = { attr = "paneboard.__version__" }

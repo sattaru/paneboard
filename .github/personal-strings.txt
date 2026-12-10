@@ -1,0 +1,9 @@
+# Case-insensitive extended regexes (grep -E) that must not match anywhere in the repo
+# (except LICENSE and this file). One per line. Blank lines and '#' lines are ignored.
+# Each pattern wraps one letter in a bracket pair so this file never matches itself
+# and never spells out the strings it rejects.
+s[a]tta
+imerz[n]
+praveen[@]
+medliv[o]
+IMZ[-]

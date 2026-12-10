@@ -1,0 +1,40 @@
+name: nightly-slow
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-slow-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  slow:
+    name: full suite (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      PANEBOARD_SLOW_TESTS: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      # Pinned to major tags; pin to SHA before release.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Python unit tests (including slow)
+        run: python -I -m unittest discover -s tests
+      - name: Node unit test
+        run: node tests/usage_helpers_node_test.js

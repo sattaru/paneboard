@@ -1,0 +1,97 @@
+"""Secret shapes shared by safety.redact (audit log, terminal output) and mcp_scan (config masking).
+
+Standard library only, no side effects on import: compiled regexes and two tiny helpers.
+Secret shapes only. Names and emails are NOT secrets here and stay searchable.
+
+Each entry of SECRET_RES is (regex, value_group). value_group None means "the whole match is the
+secret"; an int means "only that group is the secret" (the key name / flag before it stays visible).
+"""
+import re
+
+# Lookbehind instead of \b so "xxxxAKIA..." and "srv-sk-ant-..." still match, but "task-abc" does not.
+_NB = r"(?<![A-Za-z0-9])"
+
+# Values after a secret-sounding key name that are not secrets (see the KEY=value entry of SECRET_RES).
+_VEND = r"(?=[\s\"',;&]|\Z)"
+_NUM = r"[-+]?\d[\d.,_]*"
+_BENIGN = (r"(?:true|false|null|none|nil|yes|no|on|off|undefined)" + _VEND +
+           r"|(?:/|~[/\\]|\.{1,2}[/\\]|[A-Za-z]:[/\\])[^\s\"',;&]*" + _VEND)
+# Whole-word tests used by sessions.py before it holds a streamed KEY=value value back.
+BENIGN_VALUE = re.compile(r"(?i)(?:" + _BENIGN + r")\Z")
+BENIGN_NUMBER = re.compile(_NUM + r"\Z")
+
+SECRET_RES = [
+    (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S), None),
+    (re.compile(_NB + r"(?:sk|rk|pk)[-_](?:ant-|live_|test_|proj-)?[A-Za-z0-9_-]{12,}"), None),
+    (re.compile(_NB + r"sk-[A-Za-z0-9_-]{8,}"), None),
+    (re.compile(_NB + r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}|" + _NB + r"github_pat_[A-Za-z0-9_]{8,}"), None),
+    (re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])"), None),
+    (re.compile(_NB + r"xox[abprse]-[A-Za-z0-9-]{6,}"), None),
+    (re.compile(_NB + r"AIza[0-9A-Za-z_-]{30,}"), None),
+    (re.compile(_NB + r"glpat-[A-Za-z0-9_-]{16,}"), None),
+    (re.compile(_NB + r"npm_[A-Za-z0-9]{30,}"), None),
+    (re.compile(_NB + r"pypi-[A-Za-z0-9_-]{16,}"), None),
+    (re.compile(_NB + r"(?:whsec|rk_live|sk_live|tok_live)_[A-Za-z0-9]{8,}"), None),
+    (re.compile(_NB + r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), None),
+    (re.compile(r"(?i)\b(bearer\s{1,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
+    (re.compile(r"(?i)\b(authorization\s{0,32}:\s{0,32}(?:basic|token|digest|bearer)?\s{0,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
+    # URL userinfo password: scheme://user:PASSWORD@host
+    (re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}://[^/\s:@]{1,256}:)([^@\s/]{1,512})(?=@)"), 2),
+    # mysql -pSECRET / mysqldump -pSECRET / sshpass -p SECRET (the -p<pw> style)
+    (re.compile(r"(?i)\b(?:mysql|mysqldump|mysqladmin|mariadb|mariadb-dump)\b(?:(?!\b(?:mysql|mariadb))[^\n]){0,400}?(?<!\S)(-p)([^\s\"']+|\"[^\"\n]*\"|'[^'\n]*')"), 2),
+    (re.compile(r"(?i)\bsshpass\s+(-p\s*)([^\s\"']+|\"[^\"\n]*\"|'[^'\n]*')"), 2),
+    # --password x / --token=x / -api-key x
+    (re.compile(r"(?i)(--?(?:password|passwd|token|api-?key|secret|auth-token|client-secret)(?:\s+|=))(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"']+)"), 2),
+    # KEY=value / key: value where the key name says secret
+    # Starts AT the secret word (no unbounded name prefix before it) and every quantifier before the value is
+    # bounded, so the scan stays linear on adversarial input (see tests/test_safety.py ReDoS budget test).
+    # The value is not masked when it is a boolean / null word or a path (api_key_found: false, PWD=/c/Repo), or a
+    # plain number after a token-count name (tokens: 1234, max_tokens=4096). A number after password / secret stays masked.
+    (re.compile(r"(?i)((?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|(?P<tk>token))[A-Za-z0-9_.-]{0,64})"
+                r"(\s{0,16}[=:]\s{0,16})(?!(?(tk)" + _NUM + r"|(?!))" + _VEND + r"|" + _BENIGN + r")"
+                r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)"), 4),
+]
+
+# Text that starts a secret but may not be complete yet (used to hold a streamed partial word back).
+SECRET_PREFIX = re.compile(
+    _NB + r"(?:(?:ghp|gho|ghu|ghs|ghr)_|github_pat_|sk-|(?:sk|rk|pk)_|xox[abprse]-|glpat-|npm_|pypi-|whsec_|eyJ)"
+    r"|(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{0,16}\Z|" + _NB + r"AIza|-----BEGIN"
+    r"|(?i:(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)[A-Za-z0-9_.-]{0,64}\s{0,16}[=:])")
+
+# Words after which the next word is a secret (so "Bearer" + " xyz" split across reads is still caught).
+SECRET_LEAD = re.compile(
+    r"(?i)(?:\bbearer|\bauthorization\s*:(?:\s*(?:basic|token|digest|bearer))?|(?<!\S)--?(?:password|passwd|token|api-?key|secret|auth-token)"
+    r"|\bsshpass\s+-p|(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)[A-Za-z0-9_.-]{0,64}\s{0,16}[=:])\s*\Z")
+
+
+def secret_spans(s):
+    """Sorted, merged (start, end) spans of secret text in s (value spans only for keyed patterns)."""
+    spans = []
+    for rx, grp in SECRET_RES:
+        for m in rx.finditer(s):
+            a, b = (m.span(grp) if grp else m.span())
+            if b > a:
+                spans.append((a, b))
+    spans.sort()
+    out = []
+    for a, b in spans:
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def mask(s, label, start=0):
+    """s[start:] with every secret span replaced by label. A span that begins before start (already shown)
+    still masks the part after start."""
+    out, pos = [], start
+    for a, b in secret_spans(s):
+        if b <= start:
+            continue
+        a = max(a, start)
+        out.append(s[pos:a])
+        out.append(label)
+        pos = b
+    out.append(s[pos:])
+    return "".join(out)

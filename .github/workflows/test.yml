@@ -1,0 +1,128 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    name: unit (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        python: ['3.9', '3.10', '3.11', '3.12', '3.13']
+        include:
+          # Windows and macOS: oldest supported, the tested version, newest.
+          - { os: windows-latest, python: '3.9' }
+          - { os: windows-latest, python: '3.12' }
+          - { os: windows-latest, python: '3.13' }
+          - { os: macos-latest, python: '3.9' }
+          - { os: macos-latest, python: '3.12' }
+          - { os: macos-latest, python: '3.13' }
+    steps:
+      # Pinned to major tags; pin to SHA before release.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Python unit tests
+        run: python -I -m unittest discover -s tests
+      - name: Node unit test
+        run: node tests/usage_helpers_node_test.js
+
+  install:
+    # Build the wheel, install it into a fresh venv (not the checkout) and run the entry point.
+    # Matrix note: one OS per family on the oldest and newest supported Python; the unit job covers the rest.
+    name: install (${{ matrix.os }}, py${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python: ['3.9', '3.13']
+    steps:
+      # pin to SHA before release
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build wheel and install into a fresh venv
+        shell: bash
+        run: |
+          python -m pip wheel --no-deps -w "$RUNNER_TEMP/dist" .
+          python -m venv "$RUNNER_TEMP/venv"
+          if [ -x "$RUNNER_TEMP/venv/bin/python" ]; then VPY="$RUNNER_TEMP/venv/bin"; else VPY="$RUNNER_TEMP/venv/Scripts"; fi
+          "$VPY/python" -m pip install "$RUNNER_TEMP"/dist/paneboard-*.whl
+          cd "$RUNNER_TEMP"
+          export PANEBOARD_DATA_DIR="$RUNNER_TEMP/pbdata"
+          "$VPY/paneboard" --version
+          "$VPY/paneboard" doctor
+          "$VPY/python" -m paneboard --version
+          python -m zipfile -l "$RUNNER_TEMP"/dist/paneboard-*.whl | tee "$RUNNER_TEMP/wheel.txt"
+          grep -q 'paneboard/static/index.html' "$RUNNER_TEMP/wheel.txt"
+          grep -q 'paneboard/data/toolbox_catalog.json' "$RUNNER_TEMP/wheel.txt"
+          grep -q 'paneboard/data/mcp_catalog.json' "$RUNNER_TEMP/wheel.txt"
+          if grep -E 'tests/|\.local\.json|__pycache__' "$RUNNER_TEMP/wheel.txt"; then echo "::error::unexpected file in wheel"; exit 1; fi
+
+  lint-secrets:
+    name: lint-secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # pin to SHA before release
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fail on secret-looking strings outside allowlisted files
+        shell: bash
+        run: |
+          # Allowlist: paneboard/server.py and README.md hold redaction-pattern code and docs
+          # (they name the prefixes to redact), not real secrets.
+          if git grep -n -I -E '(ghp_|github_pat_|AKIA|sk-ant-|xox[bp]-|-----BEGIN [A-Z ]*PRIVATE KEY)' -- . ':!tests' ':!paneboard/redact_patterns.py' ':!docs' ':!paneboard/server.py' ':!README.md' ':!.github/workflows/test.yml'; then
+            echo "::error::Secret-looking string found (see lines above)."
+            exit 1
+          fi
+          echo "No secret-looking strings found."
+
+  no-personal-strings:
+    name: no-personal-strings
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # pin to SHA before release
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fail on strings listed in .github/personal-strings.txt
+        shell: bash
+        run: |
+          # One extended regex per line; blank lines and lines starting with '#' are ignored.
+          grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' .github/personal-strings.txt > "$RUNNER_TEMP/patterns.txt"
+          if [ ! -s "$RUNNER_TEMP/patterns.txt" ]; then
+            echo "::error::.github/personal-strings.txt has no patterns."
+            exit 1
+          fi
+          if git grep -n -I -i -E -f "$RUNNER_TEMP/patterns.txt" -- . ':!LICENSE' ':!.github/personal-strings.txt'; then
+            echo "::error::Personal string found (see lines above)."
+            exit 1
+          fi
+          echo "No personal strings found."

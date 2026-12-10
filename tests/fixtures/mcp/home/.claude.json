@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "files": {"command": "npx", "args": ["-y", "@example/server-files", "/work", "--token", "tok_plainvalue_1234"], "env": {"API_TOKEN": "FAKE-ENV-SECRET-VALUE-1"}},
+    "remote": {"type": "http", "url": "https://user:FAKEPASSWORD99@mcp.example.com/v1?key=FAKEQUERYSECRET&x=1", "headers": {"Authorization": "Bearer FAKEHEADERVALUE12345"}}
+  },
+  "projects": {
+    "@REPO@": {
+      "mcpServers": {"localdb": {"command": "db-mcp", "args": ["--password=FAKEPASSARG123"]}},
+      "disabledMcpServers": ["localdb"]
+    },
+    "/some/untracked/project": {
+      "mcpServers": {"untrackedlocal": {"command": "UNTRACKED-CMD-FAKE", "args": ["UNTRACKED-ARG-FAKE"]}}
+    }
+  }
+}

@@ -1,0 +1,3 @@
+[mcp_servers.cxproj]
+command = "py"
+args = ["x.py"]

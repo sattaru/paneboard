@@ -1,0 +1,1 @@
+{"mcpServers": {"ws": {"serverUrl": "https://ws.example.com/sse", "headers": {"Authorization": "FAKEWINDSURFHEADER"}}}}

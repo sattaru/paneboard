@@ -1,0 +1,8 @@
+# sdist only (the wheel holds just the paneboard package, see pyproject.toml).
+include serve.py paneboard.config.example.json README.md LICENSE SECURITY.md CONTRIBUTING.md
+include paneboard/static/index.html paneboard/data/*.json
+recursive-include tests *.py *.js *.md
+graft tests/fixtures
+recursive-include autostart *.ps1
+global-exclude __pycache__ *.py[cod] *.local.json *.log *.cache *.cache.json
+prune .impeccable
