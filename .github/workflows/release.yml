@@ -146,7 +146,7 @@ jobs:
       TARGET_SHA: ${{ github.sha }}
     steps:
       # pin to SHA before release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           merge-multiple: true
