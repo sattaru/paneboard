@@ -1,0 +1,15 @@
+model = "x"
+
+[mcp_servers.docs]
+command = "npx"
+args = ["-y", "docs-mcp", "-H", "Authorization: Bearer FAKECODEXHEADER1"]
+
+[mcp_servers.docs.env]
+DOCS_KEY = "FAKE-CODEX-ENV-VALUE"
+
+[mcp_servers.web]
+url = "https://web.example.com/mcp"
+enabled = false
+
+[mcp_servers.web.http_headers]
+X-Token = "FAKE-CODEX-HTTP-HEADER"

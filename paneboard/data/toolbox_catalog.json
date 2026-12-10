@@ -1,0 +1,926 @@
+{
+ "schema": 1,
+ "generatedAt": "2026-12-04",
+ "verifiedAt": "2026-12-04",
+ "note": "stars = stargazers_count from api.github.com fetched 2026-12-04; lastCommit = pushed_at (last push, any branch). Install text copied from README/docs pages fetched the same day. null = not shown on any fetched page.",
+ "howItFits": [
+  "Your Obsidian vault is the second brain. Notes stay as plain Markdown files on disk, so every tool below can read the same source of truth, and Obsidian plugins only add views and search on top.",
+  "Claude Code and the Antigravity CLI (agy) reach the vault in three ways: skills that teach the agent the Obsidian file formats (obsidian-skills), an Obsidian MCP server, or the Local REST API plugin that you already run. The REST API plugin is the bridge that MCP servers such as mcp-obsidian talk to.",
+  "Paneboard reads the TODO and PROJECT notes straight from the vault folder. It does not need any plugin for that. This page only suggests tools. Paneboard never installs or runs any of them."
+ ],
+ "platformFacts": [
+  {
+   "verifiedAt": "2026-12-04",
+   "text": "agy has two catalogs, antigravity-plugins-official and antigravity-plugins-partners. Installing from them needs an agy sign-in."
+  },
+  {
+   "verifiedAt": "2026-12-04",
+   "text": "agy can also install a plugin from any GitHub URL or a local folder, and \"agy plugin import claude\" imports Claude plugins."
+  },
+  {
+   "verifiedAt": "2026-12-04",
+   "text": "The Gemini CLI README says free individual access moved to the Antigravity CLI on 2026-06-18."
+  }
+ ],
+ "maintenance": "Entries with recommended=false are kept for reference: their last push is older than 12 months.",
+ "sources": [
+  "https://github.com/JuliusBrussee/caveman",
+  "https://github.com/pbakaus/impeccable",
+  "https://github.com/rtk-ai/rtk",
+  "https://github.com/oraios/serena",
+  "https://github.com/tirth8205/code-review-graph",
+  "https://github.com/drona23/claude-token-efficient",
+  "https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor",
+  "https://github.com/anthropics/skills",
+  "https://github.com/obra/superpowers",
+  "https://github.com/upstash/context7",
+  "https://github.com/microsoft/playwright-mcp",
+  "https://github.com/MarkusPfundstein/mcp-obsidian",
+  "https://github.com/gemini-cli-extensions/workspace",
+  "https://github.com/vinipx/brain",
+  "https://github.com/noesskeetit/second-brain-mcp",
+  "https://github.com/kepano/obsidian-skills (redirected to obsidianmd/obsidian-skills)",
+  "https://github.com/modelcontextprotocol/servers",
+  "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/README.md",
+  "https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/extensions/index.md",
+  "https://antigravity.google/docs/plugins?tab=cli",
+  "https://code.claude.com/docs/en/plugin-marketplaces",
+  "api.github.com/repos/<owner>/<repo> for every repo listed (stars, pushed_at, license)",
+  "raw.githubusercontent.com manifest.json for dataview, Templater, obsidian-git, obsidian-tasks, periodic-notes, calendar, quickadd, omnisearch, obsidian-copilot"
+ ],
+ "notVerified": [
+  "Obsidian community-plugins.json membership (ids taken from repo manifest.json on default branch, not the official list)",
+  "Serena Claude Code add command and docs page",
+  "Context7 Gemini CLI install command and exact npx ctx7 setup --claude form",
+  "Gemini CLI extensions gallery contents (page too large or redirect)",
+  "Antigravity rules and workflows documentation locations",
+  "Obsidian second-brain structure templates (PARA, Zettelkasten): no maintained repo fetched",
+  "smart-connections and local-rest-api manifest ids",
+  "Hook contents for superpowers, rtk init and caveman installer",
+  "RAM footprint of any tool",
+  "Mearman/obsidian-claude-code-mcp (404)",
+  "Awesome-list READMEs (API metadata only)"
+ ],
+ "entries": [
+  {
+   "id": "caveman",
+   "name": "Caveman",
+   "area": "claude",
+   "kind": "plugin",
+   "summary": "Token-saving skill plus optional local proxy that shortens agent replies and compresses tool output; also has optional paid cloud routing.",
+   "whyForUser": "Targets heavy tool-output and subagent token burn.",
+   "url": "https://github.com/JuliusBrussee/caveman",
+   "install": "claude plugin marketplace add JuliusBrussee/caveman && claude plugin install caveman@caveman",
+   "altInstall": [
+    "npx skills add JuliusBrussee/caveman -g",
+    "gemini extensions install https://github.com/JuliusBrussee/caveman",
+    "npx @caveman-ai/cli@latest"
+   ],
+   "deepLink": null,
+   "license": "Apache-2.0 (LICENSE-MIT also present)",
+   "stars": 124865,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-01",
+   "changesOnMachine": "Auto-starts every interactive session incl. subagents; installer edits agent config (files not itemised); statusline badge; proxy config ~/.caveman/caveman.yaml; CLI telemetry ON by default (command names, token counts, random install ID, OS, IP; opt out: caveman telemetry off or DO_NOT_TRACK=1); optional cloud routing sends prompts to Caveman Cloud; one-line installers are curl|bash / irm|iex.",
+   "risk": "invasive",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Mixes a free skill with a commercial cloud product; prefer plain plugin install and turn telemetry off.",
+   "detect": {
+    "binary": [
+     "caveman"
+    ],
+    "claudePlugin": [
+     "caveman"
+    ],
+    "claudeSkill": [
+     "caveman"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "impeccable",
+   "name": "Impeccable",
+   "area": "claude",
+   "kind": "skill",
+   "summary": "Design toolkit for coding agents: slash commands (polish, critique, audit) and a 62-rule detector for AI-looking UI patterns.",
+   "whyForUser": "Already installed; update path is npx impeccable update.",
+   "url": "https://github.com/pbakaus/impeccable",
+   "install": "/plugin marketplace add pbakaus/impeccable",
+   "altInstall": [
+    "npx impeccable install",
+    "npx impeccable update",
+    "npx impeccable telemetry off"
+   ],
+   "deepLink": null,
+   "license": "Apache-2.0",
+   "stars": 121958,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Installer sets up a design hook that scans edited UI files; README warns Claude Code command hooks can run even when model commands are denied; telemetry on by default (directions shown/picked; fetches catalog from impeccable.style; daily update check), off via npx impeccable telemetry off, DO_NOT_TRACK=1 or .impeccable/config.json; engine binary may download to ~/.impeccable/bin/.",
+   "risk": "invasive",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "claudeSkill": [
+     "impeccable"
+    ],
+    "claudePlugin": [
+     "impeccable"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "rtk",
+   "name": "RTK (Rust Token Killer)",
+   "area": "claude",
+   "kind": "cli-tool",
+   "summary": "Single Rust binary that rewrites shell commands so noisy dev-command output is filtered before the agent reads it.",
+   "whyForUser": "Large Bash output in a monorepo; winget package exists for Windows.",
+   "url": "https://github.com/rtk-ai/rtk",
+   "install": "winget install rtk-ai.rtk",
+   "altInstall": [
+    "brew install rtk",
+    "curl -fsSL https://raw.githubusercontent.com/rtk-ai/rtk/refs/heads/master/install.sh | sh",
+    "rtk init -g"
+   ],
+   "deepLink": null,
+   "license": "Apache-2.0 for CLI; rtk-engine and rtk-proxy daemon are BUSL-1.1 (source-available); rtk-oss edition Apache-only",
+   "stars": 88786,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "rtk init -g registers a hook that rewrites shell commands (git status -> rtk git status); exact settings.json edits not shown on README page (use --dry-run); telemetry off until opt-in; optional proxy daemon wraps provider traffic (rtk claude); pipelines can send content to models they declare.",
+   "risk": "invasive",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "README warns a different rtk exists on crates.io (name clash); verify with rtk gain. Install script URL points at refs/heads/master while default branch is develop.",
+   "detect": {
+    "binary": [
+     "rtk"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "serena",
+   "name": "Serena",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "MCP toolkit giving agents symbol-level code retrieval, editing and refactoring via language servers.",
+   "whyForUser": "Cheaper navigation in a large monorepo than reading whole files.",
+   "url": "https://github.com/oraios/serena",
+   "install": "uv tool install -p 3.13 serena-agent",
+   "altInstall": [
+    "serena init"
+   ],
+   "deepLink": null,
+   "license": "GPL-3.0-or-later (app); MIT (SolidLSP); API reports NOASSERTION",
+   "stars": 31958,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Installs a Python tool and runs language servers (RAM impact not measured); README says do NOT install via an MCP/plugin marketplace; Claude Code client setup is at https://oraios.github.io/serena/02-usage/030_clients.html (not fetched).",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "GPL notice. Claude Code add command not verified.",
+   "detect": {
+    "binary": [
+     "serena"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "code-review-graph",
+   "name": "code-review-graph",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "Builds a local Tree-sitter/SQLite code graph and serves compact review context to AI tools over MCP and CLI.",
+   "whyForUser": "Targets reading less code per review in a large monorepo.",
+   "url": "https://github.com/tirth8205/code-review-graph",
+   "install": "uv tool install code-review-graph",
+   "altInstall": [
+    "code-review-graph install",
+    "code-review-graph build",
+    "code-review-graph install --dry-run"
+   ],
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 33041,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-16",
+   "changesOnMachine": "install writes MCP entries, hooks, skills and rules-file instructions to every detected AI tool (.claude/, .mcp.json); installs git hooks (pre-commit, post-checkout, post-merge, post-rewrite); background watch daemon; no telemetry; cloud embeddings opt-in.",
+   "risk": "invasive",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Use --dry-run and --platform first.",
+   "detect": {
+    "binary": [
+     "code-review-graph"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "claude-token-efficient",
+   "name": "claude-token-efficient",
+   "area": "claude",
+   "kind": "claude-md",
+   "summary": "A drop-in CLAUDE.md (plus profiles) meant to cut output tokens.",
+   "whyForUser": "README warns the file adds input tokens every message; own benchmarks show only ~4-12% output reduction; with an already long CLAUDE.md likely not worth it.",
+   "url": "https://github.com/drona23/claude-token-efficient",
+   "install": "curl -o CLAUDE.md https://raw.githubusercontent.com/drona23/claude-token-efficient/main/CLAUDE.md",
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 6238,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-06-16",
+   "changesOnMachine": "Writes one file (CLAUDE.md) in the current folder and replaces any file already there.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "The curl command OVERWRITES an existing CLAUDE.md in the current folder. Back it up first, or merge by hand. The repo's own benchmarks show only about 4-12% fewer output tokens, and the file adds input tokens on every message. Last push 2026-06-16 (about 6 months old).",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "claude-code-usage-monitor",
+   "name": "Claude Code Usage Monitor",
+   "area": "claude",
+   "kind": "cli-tool",
+   "summary": "Terminal live display of Claude Code usage and limits using statusline rate_limits with local-estimate fallback.",
+   "whyForUser": "Track limits across heavy subagent use.",
+   "url": "https://github.com/Maciek-roboblog/Claude-Code-Usage-Monitor",
+   "install": "uv tool install claude-monitor",
+   "altInstall": [
+    "pip install claude-monitor",
+    "pipx install claude-monitor"
+   ],
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 8829,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-07-05",
+   "changesOnMachine": "Python CLI reading local Claude data; --api flag is an opt-in experimental Anthropic OAuth usage API (network); local usage history opt-in; no telemetry described.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2026-07-05.",
+   "detect": {
+    "binary": [
+     "claude-monitor"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "anthropics-skills",
+   "name": "Anthropic Agent Skills",
+   "area": "claude",
+   "kind": "skill",
+   "summary": "Anthropic example and document (docx/pdf/pptx/xlsx) skills, the Agent Skills spec and a skill template.",
+   "whyForUser": "Official reference material.",
+   "url": "https://github.com/anthropics/skills",
+   "install": "/plugin marketplace add anthropics/skills",
+   "altInstall": [
+    "/plugin install document-skills@anthropic-agent-skills",
+    "/plugin install example-skills@anthropic-agent-skills"
+   ],
+   "deepLink": null,
+   "license": "No repo-level license in API; README says many skills Apache-2.0",
+   "stars": 204322,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Skill files only.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "claudeSkill": [
+     "skill-creator"
+    ],
+    "claudePlugin": [
+     "document-skills",
+     "example-skills"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "claude-plugins-official",
+   "name": "claude-plugins-official (Anthropic plugin directory)",
+   "area": "claude",
+   "kind": "guide",
+   "summary": "Anthropic-managed directory of Claude Code plugins; docs describe marketplaces and installs.",
+   "whyForUser": "Safest first place to look for plugins.",
+   "url": "https://github.com/anthropics/claude-plugins-official",
+   "install": "claude plugin marketplace add <owner>/<repo> then claude plugin install <plugin>@<marketplace> (docs: https://code.claude.com/docs/en/plugin-marketplaces)",
+   "deepLink": null,
+   "license": "Apache-2.0",
+   "stars": 49148,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "None by itself.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "claudeMarketplace": [
+     "claude-plugins-official"
+    ]
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "superpowers",
+   "name": "Superpowers",
+   "area": "claude",
+   "kind": "plugin",
+   "summary": "Skill-based software development methodology: brainstorm, plan, subagent-driven dev, TDD, review.",
+   "whyForUser": "Opinionated workflow; also installable on agy and Gemini CLI. Subagent-heavy flows may raise token use (not measured).",
+   "url": "https://github.com/obra/superpowers",
+   "install": "/plugin install superpowers@claude-plugins-official",
+   "altInstall": [
+    "agy plugin install https://github.com/obra/superpowers",
+    "gemini extensions install https://github.com/obra/superpowers"
+   ],
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 332716,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-28",
+   "changesOnMachine": "Auto-triggering skills; repo has a hooks dir (contents not seen); brainstorming visual companion fetches a logo from the project website including version, disable via SUPERPOWERS_DISABLE_TELEMETRY.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "claudePlugin": [
+     "superpowers"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "context7",
+   "name": "Context7",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "MCP server and CLI serving current, version-specific library docs to agents.",
+   "whyForUser": "Avoids stale API hallucinations; usable from Claude Code, Gemini CLI, agy.",
+   "url": "https://github.com/upstash/context7",
+   "install": "npx ctx7 setup",
+   "altInstall": [
+    "npx ctx7 remove",
+    "manual MCP URL https://mcp.context7.com/mcp with Authorization: Bearer YOUR_API_KEY"
+   ],
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 65875,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Setup does OAuth and generates an API key; queries go to hosted context7.com (backend private); needs Node 22.13+. A --claude targeting flag is mentioned but the combined command was inferred, not shown.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "No Gemini CLI install command shown on README.",
+   "detect": {
+    "claudePlugin": [
+     "context7"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "playwright-mcp",
+   "name": "Playwright MCP",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "Browser automation MCP using accessibility snapshots.",
+   "whyForUser": "User already has playwright and agent-browser skills; MCP adds tool definitions to context.",
+   "url": "https://github.com/microsoft/playwright-mcp",
+   "install": "claude mcp add playwright npx @playwright/mcp@latest",
+   "deepLink": null,
+   "license": "Apache-2.0",
+   "stars": 40516,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-01",
+   "changesOnMachine": "Launches browsers; no telemetry mentioned; README says not a security boundary. Gemini CLI: standard JSON config running npx @playwright/mcp@latest (no verbatim command).",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "claudePlugin": [
+     "playwright"
+    ],
+    "claudeSkill": [
+     "playwright"
+    ]
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-skills",
+   "name": "Obsidian Skills (obsidianmd)",
+   "area": "claude",
+   "kind": "skill",
+   "summary": "Agent skills for Obsidian Markdown, Bases, JSON Canvas, Obsidian CLI, headless sync and web-to-markdown (defuddle).",
+   "whyForUser": "Best verified Claude Code + Obsidian link; also installs on agy.",
+   "url": "https://github.com/obsidianmd/obsidian-skills",
+   "install": "claude plugin marketplace add obsidianmd/obsidian-skills && claude plugin install obsidian@obsidian-skills",
+   "altInstall": [
+    "agy plugin install https://github.com/obsidianmd/obsidian-skills",
+    "npx skills add https://github.com/obsidianmd/obsidian-skills"
+   ],
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 56236,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-26",
+   "changesOnMachine": "Skill files; skills instruct use of Obsidian CLI / headless tools if present.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "github.com/kepano/obsidian-skills redirects to obsidianmd/obsidian-skills.",
+   "detect": {
+    "claudePlugin": [
+     "obsidian"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "mcp-obsidian",
+   "name": "mcp-obsidian (MarkusPfundstein)",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "MCP server that reads, searches, patches and appends vault notes through the Local REST API plugin.",
+   "whyForUser": "Works with the Local REST API plugin the user already has; vault as RAG source.",
+   "url": "https://github.com/MarkusPfundstein/mcp-obsidian",
+   "install": "MCP config: command uvx, args [mcp-obsidian], env OBSIDIAN_API_KEY / OBSIDIAN_HOST / OBSIDIAN_PORT (defaults 127.0.0.1:27124)",
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 4560,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-08-31",
+   "changesOnMachine": "Python MCP server with write and delete access to the vault; needs Obsidian running; mcp SDK must be pinned below 2.0.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2026-08-31; README shows Claude Desktop JSON, no claude mcp add line.",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "mcp-reference-servers",
+   "name": "MCP reference servers (memory, filesystem)",
+   "area": "claude",
+   "kind": "mcp-server",
+   "summary": "Official reference MCP servers including knowledge-graph memory and filesystem.",
+   "whyForUser": "Memory server is an option for persistent notes; README calls them reference implementations, not production-ready.",
+   "url": "https://github.com/modelcontextprotocol/servers",
+   "install": "npx -y @modelcontextprotocol/server-memory",
+   "altInstall": [
+    "npx -y @modelcontextprotocol/server-filesystem /path/to/allowed/files (Windows: prefix cmd /c)"
+   ],
+   "deepLink": null,
+   "license": "Apache-2.0 new / MIT existing (API reports NOASSERTION)",
+   "stars": 92536,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-30",
+   "changesOnMachine": "Runs a Node process via npx.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {},
+   "recommended": true
+  },
+  {
+   "id": "awesome-claude-skills-composio",
+   "name": "ComposioHQ/awesome-claude-skills",
+   "area": "claude",
+   "kind": "guide",
+   "summary": "Curated list of Claude skills and resources.",
+   "whyForUser": "Discovery list; vet every entry.",
+   "url": "https://github.com/ComposioHQ/awesome-claude-skills",
+   "install": "n/a (list)",
+   "deepLink": null,
+   "license": "none declared",
+   "stars": 80995,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-09-18",
+   "changesOnMachine": "None.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Vendor-run list; only API metadata read, README not read.",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "awesome-claude-skills-travisvn",
+   "name": "travisvn/awesome-claude-skills",
+   "area": "claude",
+   "kind": "guide",
+   "summary": "Curated list of Claude skills, Claude Code focused.",
+   "whyForUser": "Discovery list.",
+   "url": "https://github.com/travisvn/awesome-claude-skills",
+   "install": "n/a (list)",
+   "deepLink": null,
+   "license": "none declared",
+   "stars": 16007,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-04-28",
+   "changesOnMachine": "None.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2026-04-28; README not read.",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "gemini-cli",
+   "name": "Gemini CLI",
+   "area": "gemini",
+   "kind": "cli-tool",
+   "summary": "Google open-source terminal agent for Gemini; MCP servers in ~/.gemini/settings.json, plus extensions.",
+   "whyForUser": "README says free individual and AI Pro/Ultra access moved to Antigravity CLI on 2026-06-18; Gemini CLI now aimed at Code Assist Standard/Enterprise users.",
+   "url": "https://github.com/google-gemini/gemini-cli",
+   "install": "npm install -g @google/gemini-cli",
+   "altInstall": [
+    "npx @google/gemini-cli",
+    "brew install gemini-cli"
+   ],
+   "deepLink": null,
+   "license": "Apache-2.0",
+   "stars": 109593,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Global npm package; usage statistics/telemetry exist (details not fetched).",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "binary": [
+     "gemini"
+    ]
+   },
+   "recommended": true
+  },
+  {
+   "id": "gemini-extensions",
+   "name": "Gemini CLI extensions (install mechanism and gallery)",
+   "area": "gemini",
+   "kind": "guide",
+   "summary": "Extensions install from a GitHub URL; official gallery is at geminicli.com/extensions.",
+   "whyForUser": "Several Claude-side tools (caveman, superpowers) publish Gemini extensions.",
+   "url": "https://geminicli.com/extensions/browse/",
+   "install": "gemini extensions install https://github.com/gemini-cli-extensions/workspace",
+   "deepLink": null,
+   "license": "n/a",
+   "stars": null,
+   "lastCommit": null,
+   "changesOnMachine": "Extensions can bundle MCP servers, commands and context.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Gallery page could not be read (redirect to /extensions, then page exceeded fetch size limit); install syntax verified from repo docs/extensions/index.md.",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "gemini-workspace-extension",
+   "name": "Gemini CLI Workspace extension",
+   "area": "gemini",
+   "kind": "plugin",
+   "summary": "Gemini CLI access to Google Docs, Drive, Gmail, Calendar and Chat.",
+   "whyForUser": "Optional; user already has a google-drive-sync Obsidian plugin.",
+   "url": "https://github.com/gemini-cli-extensions/workspace",
+   "install": "gemini extensions install https://github.com/gemini-cli-extensions/workspace",
+   "deepLink": null,
+   "license": "Apache-2.0",
+   "stars": 662,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-30",
+   "changesOnMachine": "OAuth to Google account; server can read, modify and delete account data; README warns of indirect prompt injection.",
+   "risk": "invasive",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {},
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "agy-plugins",
+   "name": "Antigravity CLI (agy) plugin system",
+   "area": "gemini",
+   "kind": "guide",
+   "summary": "agy installs plugins (skills, rules, bundled MCP servers) from an official catalog, a partner catalog, any GitHub URL or local dir; can import Claude/Gemini plugins.",
+   "whyForUser": "agy does have marketplaces: antigravity-plugins-official and antigravity-plugins-partners (install needs an agy sign-in). Not an open public registry; GitHub-URL installs are the open route.",
+   "url": "https://antigravity.google/docs/plugins?tab=cli",
+   "install": "agy plugin install <plugin-name>@antigravity-plugins-official",
+   "altInstall": [
+    "agy plugin install https://github.com/<owner>/<repo>",
+    "agy plugin list",
+    "agy plugin validate ./my-plugin",
+    "agy plugin import claude"
+   ],
+   "deepLink": null,
+   "license": "n/a (docs)",
+   "stars": null,
+   "lastCommit": null,
+   "changesOnMachine": "Assets staged in ~/.gemini/config/plugins/<name>/ (global) or .agents/plugins/ (workspace); plugins with required config install disabled; MCP tools namespaced <plugin>_<server>.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Docs page redirected from /docs/cli/plugins to /docs/plugins?tab=cli. A search snippet mentioned older path ~/.gemini/antigravity-cli/plugins/; the fetched official page says ~/.gemini/config/plugins/. Rules/workflows locations not documented on the fetched page.",
+   "detect": {},
+   "recommended": true
+  },
+  {
+   "id": "obsidian-dataview",
+   "name": "Dataview",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Query notes like a database with inline, list and table queries.",
+   "whyForUser": "Structured views over project notes.",
+   "url": "https://github.com/blacksmithgu/obsidian-dataview",
+   "install": "Settings > Community plugins > Browse > search Dataview",
+   "deepLink": "obsidian://show-plugin?id=dataview",
+   "license": "MIT",
+   "stars": 9473,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2025-11-17",
+   "changesOnMachine": "Plugin only (JS query execution not confirmed from fetched pages).",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2025-11-17 (about a year stale); manifest id dataview v0.5.68.",
+   "detect": {
+    "obsidianId": "dataview"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-templater",
+   "name": "Templater",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Template engine for notes with variables and scripting.",
+   "whyForUser": "Standardised project and meeting notes.",
+   "url": "https://github.com/SilentVoid13/Templater",
+   "install": "Settings > Community plugins > Browse > search Templater",
+   "deepLink": "obsidian://show-plugin?id=templater-obsidian",
+   "license": "AGPL-3.0",
+   "stars": 5434,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-09",
+   "changesOnMachine": "Plugin only; script execution behaviour not verified from fetched pages.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Plugin id is templater-obsidian (manifest v2.27.0).",
+   "detect": {
+    "obsidianId": "templater-obsidian"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-git",
+   "name": "Obsidian Git",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Back up and sync the vault with git (auto commit, pull, push).",
+   "whyForUser": "Versioned vault; manifest display name is just Git.",
+   "url": "https://github.com/Vinzent03/obsidian-git",
+   "install": "Settings > Community plugins > Browse > search Git (Obsidian Git)",
+   "deepLink": "obsidian://show-plugin?id=obsidian-git",
+   "license": "MIT",
+   "stars": 12380,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-29",
+   "changesOnMachine": "Needs git installed; pushes vault to a remote you configure.",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "manifest id obsidian-git v2.44.0.",
+   "detect": {
+    "obsidianId": "obsidian-git"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-tasks",
+   "name": "Tasks",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Track and query tasks across notes with due dates and recurrence.",
+   "whyForUser": "Task roll-ups over project notes.",
+   "url": "https://github.com/obsidian-tasks-group/obsidian-tasks",
+   "install": "Settings > Community plugins > Browse > search Tasks",
+   "deepLink": "obsidian://show-plugin?id=obsidian-tasks-plugin",
+   "license": "MIT",
+   "stars": 4138,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-30",
+   "changesOnMachine": "Plugin only.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "manifest id obsidian-tasks-plugin v8.7.0.",
+   "detect": {
+    "obsidianId": "obsidian-tasks-plugin"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-periodic-notes",
+   "name": "Periodic Notes",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Daily, weekly, monthly, quarterly and yearly notes.",
+   "whyForUser": "Journal layer of a second brain.",
+   "url": "https://github.com/liamcain/obsidian-periodic-notes",
+   "install": "Settings > Community plugins > Browse > search Periodic Notes",
+   "deepLink": "obsidian://show-plugin?id=periodic-notes",
+   "license": "MIT",
+   "stars": 1373,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2024-08-23",
+   "changesOnMachine": "Plugin only.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2024-08-23: effectively unmaintained. manifest id periodic-notes v0.0.17.",
+   "detect": {
+    "obsidianId": "periodic-notes"
+   },
+   "altInstall": [],
+   "recommended": false,
+   "maintenance": "Last pushed in 2024. Still widely used, but it gets no recent updates. Listed for completeness, not recommended as a new install."
+  },
+  {
+   "id": "obsidian-calendar",
+   "name": "Calendar",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Calendar sidebar view of daily notes.",
+   "whyForUser": "Pairs with Periodic Notes.",
+   "url": "https://github.com/liamcain/obsidian-calendar-plugin",
+   "install": "Settings > Community plugins > Browse > search Calendar",
+   "deepLink": "obsidian://show-plugin?id=calendar",
+   "license": "MIT",
+   "stars": 2301,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2024-06-22",
+   "changesOnMachine": "Plugin only.",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Last push 2024-06-22: effectively unmaintained. manifest id calendar v1.5.10 (found on master; main branch 404).",
+   "detect": {
+    "obsidianId": "calendar"
+   },
+   "altInstall": [],
+   "recommended": false,
+   "maintenance": "Last pushed in 2024. Still widely used, but it gets no recent updates. Listed for completeness, not recommended as a new install."
+  },
+  {
+   "id": "obsidian-quickadd",
+   "name": "QuickAdd",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Quick capture, templates, macros and choices.",
+   "whyForUser": "Fast inbox capture.",
+   "url": "https://github.com/chhoumann/quickadd",
+   "install": "Settings > Community plugins > Browse > search QuickAdd",
+   "deepLink": "obsidian://show-plugin?id=quickadd",
+   "license": "MIT",
+   "stars": 2413,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-04",
+   "changesOnMachine": "Plugin only (macro scripting not verified).",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "manifest id quickadd v2.34.1.",
+   "detect": {
+    "obsidianId": "quickadd"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-omnisearch",
+   "name": "Omnisearch",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Fast full-text search across the vault using its own index.",
+   "whyForUser": "Better recall than built-in search; index RAM use not verified.",
+   "url": "https://github.com/scambier/obsidian-omnisearch",
+   "install": "Settings > Community plugins > Browse > search Omnisearch",
+   "deepLink": "obsidian://show-plugin?id=omnisearch",
+   "license": "GPL-3.0",
+   "stars": 2209,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-03",
+   "changesOnMachine": "Builds a search index (RAM and disk impact not verified).",
+   "risk": "safe",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "GPL-3.0; manifest id omnisearch v1.32.0.",
+   "detect": {
+    "obsidianId": "omnisearch"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-copilot",
+   "name": "Copilot for Obsidian",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "AI chat and vault Q&A inside Obsidian with configurable model providers.",
+   "whyForUser": "Overlaps with the Smart Connections and ai-assistant plugins already installed.",
+   "url": "https://github.com/logancyang/obsidian-copilot",
+   "install": "Settings > Community plugins > Browse > search Copilot",
+   "deepLink": "obsidian://show-plugin?id=copilot",
+   "license": "AGPL-3.0",
+   "stars": 8075,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-12-03",
+   "changesOnMachine": "Likely sends note text to the configured LLM provider (not verified from README).",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "manifest id copilot v4.1.1; name collides with GitHub Copilot, so confirm author logancyang.",
+   "detect": {
+    "obsidianId": "copilot"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-smart-connections",
+   "name": "Smart Connections",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Embeddings for related-note discovery and chat.",
+   "whyForUser": "Already installed.",
+   "url": "https://github.com/brianpetro/obsidian-smart-connections",
+   "install": "Already in your vault. To reinstall: Settings > Community plugins > Browse > search Smart Connections",
+   "deepLink": null,
+   "license": "NOASSERTION (GitHub API)",
+   "stars": 5594,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-30",
+   "changesOnMachine": "n/a",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "caution": "Plugin id not checked from manifest.",
+   "detect": {
+    "obsidianId": "smart-connections"
+   },
+   "altInstall": [],
+   "recommended": true
+  },
+  {
+   "id": "obsidian-local-rest-api",
+   "name": "Local REST API",
+   "area": "obsidian",
+   "kind": "plugin",
+   "summary": "Exposes the vault over a local HTTPS REST API; prerequisite for mcp-obsidian.",
+   "whyForUser": "Already installed.",
+   "url": "https://github.com/coddingtonbear/obsidian-local-rest-api",
+   "install": "Already in your vault. To reinstall: Settings > Community plugins > Browse > search Local REST API",
+   "deepLink": null,
+   "license": "MIT",
+   "stars": 3239,
+   "starsDate": "2026-12-04",
+   "lastCommit": "2026-11-27",
+   "changesOnMachine": "Local server with API key (default port 27124 per mcp-obsidian README).",
+   "risk": "moderate",
+   "verified": true,
+   "verifiedAt": "2026-12-04",
+   "detect": {
+    "obsidianId": "obsidian-local-rest-api"
+   },
+   "altInstall": [],
+   "recommended": true
+  }
+ ]
+}

@@ -1,0 +1,1211 @@
+"""Read-only Leadership Wins & Delivered Value generator for Paneboard (Python stdlib only, cross-platform).
+
+Aggregates:
+  - Session outcomes from `SessionOutcomes` (Claude Code + Antigravity)
+  - Direct git commits from configured `cfg.git_repos` within the window (deduplicating commits already
+    linked to a session outcome so manual commits without a session are also captured)
+  - Optional token totals & cache hit % from already-cached `token_efficiency` / `usage_summary`
+    (never blocks on a warming scan)
+
+Produces 5 business-readable categories plus Executive and Engineering Markdown summaries.
+
+Safety & privacy invariants:
+  - 100% read-only: never writes transcripts, never opens SQLite *.db files, never runs mutating or
+    network git commands, never makes live Jira network calls.
+  - Never leaks full filesystem paths or secrets in JSON fields or Markdown outputs.
+"""
+from datetime import datetime, timezone
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+
+from . import config
+from . import redact_patterns
+from . import session_outcomes
+
+DEFAULT_DAYS = 14
+MAX_DAYS = 120
+DEFAULT_TTL = 120
+HEADLINE_CLIP = 140
+CAUSE_CLIP = 200
+MAX_DIRECT_COMMITS_PER_REPO = 100
+MAX_DIRECT_COMMIT_REPOS = 12
+MAX_TOTAL_DELIVERABLES = 250
+TOP_IMPACTS_LIMIT = 10
+AI_SUMMARY_TIMEOUT = 65
+AI_MAX_ITEMS_IN_PROMPT = 45
+AI_MAX_OUTPUT_CHARS = 12000
+
+# Blended API-equivalent token rates (USD per 1M tokens) for approximate AI build-cost estimates.
+COST_PER_M_INPUT = 3.00
+COST_PER_M_OUTPUT = 15.00
+COST_PER_M_CACHE_READ = 0.30
+COST_PER_M_CACHE_WRITE = 3.75
+COST_BASIS_NOTE = "Approx. API-equivalent AI build cost (~$3/1M in, $15/1M out, $0.30/1M cache read, $3.75/1M cache write)."
+
+_TRIVIAL_IMPACT_RE = re.compile(
+    r"^(?:merge\b|wip\b|tmp\b|lint\b|fmt\b|format\b|typo\b|bump\b|chore\b|cleanup\b|save\b|nit\b)",
+    re.I,
+)
+_CAT_IMPACT_WEIGHT = {
+    "features": 12,
+    "marketing_seo": 10,
+    "performance": 10,
+    "security_quality": 8,
+    "cicd": 6,
+}
+_STAGE_IMPACT_WEIGHT = {
+    "in_prod": 40,
+    "in_dev": 25,
+    "unmerged": 15,
+    "uncommitted": 6,
+    "no_commits": 4,
+    "unknown": 2,
+}
+
+AI_PROVIDERS = (
+    ("claude", "Claude Code"),
+    ("agy", "Antigravity (agy)"),
+)
+
+
+class AiSummaryError(Exception):
+    """Structured error raised when local AI summary generation cannot complete."""
+
+    def __init__(self, code, message):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+CATEGORIES = (
+    ("features", "New Features"),
+    ("marketing_seo", "SEO, Content & Marketing"),
+    ("performance", "Performance & Reliability"),
+    ("cicd", "CI/CD, DevOps & Release"),
+    ("security_quality", "Security & Quality"),
+)
+CATEGORY_TIE_ORDER = ("marketing_seo", "cicd", "performance", "security_quality", "features")
+
+STAGE_LABELS = {
+    "in_prod": "Shipped to prod",
+    "in_dev": "In dev",
+    "unmerged": "Ready to merge",
+    "uncommitted": "In progress",
+    "no_commits": "In progress",
+    "unknown": "In progress",
+}
+STAGE_ORDER = {
+    "in_prod": 0,
+    "in_dev": 1,
+    "unmerged": 2,
+    "uncommitted": 3,
+    "no_commits": 4,
+    "unknown": 5,
+}
+
+# Conventional-commit prefix stripper for clean plain-English headlines
+CONVENTIONAL_PREFIX_RE = re.compile(
+    r"^\s*(feat|fix|perf|docs|ci|build|test|chore|refactor|style|revert|security|sec|release)"
+    r"(?:\(([^)]{0,40})\))?!?:\s*",
+    re.I,
+)
+LEADING_JIRA_RE = re.compile(r"^\s*(?:\[([A-Z][A-Z0-9]{1,9}-\d{1,6})\]|([A-Z][A-Z0-9]{1,9}-\d{1,6}))\s*[:\-–—]?\s+")
+
+# Scrub absolute filesystem paths (Windows drives, Unix home/system roots, file:// URIs)
+ABS_PATH_RE = re.compile(
+    r"file://[^\s\"'<>|]+|"
+    r"(?<![A-Za-z0-9:/\\])[A-Za-z]:[\\/][^\s\"'<>|]+|"
+    r"(?<![A-Za-z0-9:./])/(?:Users|home|var|tmp|opt|etc|private|Volumes|mnt|srv|root)/[^\s\"'<>|]+"
+)
+
+# Category keyword matchers (word-boundary safe)
+_CAT_PATTERNS = {
+    "marketing_seo": re.compile(
+        r"(?:\bog:|robots\.txt|schema\.org|\b(?:seo|meta|opengraph|sitemap|landing|demos?|storyboard|"
+        r"readme|docs|documentation|copy|campaigns?|marketing|blogs?|analytics|newsletters?|"
+        r"growth|conversion|onboarding)\b)",
+        re.I,
+    ),
+    "cicd": re.compile(
+        r"(?:github/workflows|\bci/cd\b|\bgithub\s+actions?\b|\bactions?\.ya?ml\b|"
+        r"\b(?:ci|cd|workflows?|pipelines?|builds?|bundles?|exe|zipapp|deploy\w*|docker\w*|"
+        r"releases?|packaging|pyproject|install(?:er|ation|ing)?|scripts?|autostart|hooks?)\b)",
+        re.I,
+    ),
+    "performance": re.compile(
+        r"\b(?:perf|performance|speed|fast(?:er)?|latency|cach(?:e|ed|es|ing)|memory|"
+        r"optimi\w*|freez(?:e|es|ing)|hang(?:s|ing)?|timeouts?|budget\w*|stability|"
+        r"reliab\w*|retr(?:y|ies|ying))\b",
+        re.I,
+    ),
+    "security_quality": re.compile(
+        r"\b(?:security|csp|csrf|auth(?:entication|orization)?|oauth|tokens?|redact\w*|"
+        r"audit\w*|harden\w*|kill\s*switch|confirm\w*|tests?|testing|fix(?:ed|es|ing)?|"
+        r"bugs?|errors?|crash(?:ed|es|ing)?|wcag|contrast|a11y|accessibility)\b",
+        re.I,
+    ),
+    "features": re.compile(
+        r"\b(?:feat(?:ure)?s?|add(?:ed|ing)?|implement\w*|launch\w*|support\w*|"
+        r"pages?|views?|endpoints?|dashboards?)\b|\bnew\s+[a-z]",
+        re.I,
+    ),
+}
+
+# Stronger domain overrides used when a conventional commit starts with `feat:` or `fix:`
+_STRONG_MARKETING_RE = re.compile(
+    r"(?:\bog:|robots\.txt|schema\.org|\b(?:seo|opengraph|sitemap|landing|demos?|storyboard|"
+    r"readme|docs|campaign|marketing|blog|analytics|newsletter|growth|conversion|onboarding)\b)",
+    re.I,
+)
+_STRONG_CICD_RE = re.compile(
+    r"(?:github/workflows|\bci/cd\b|\bgithub\s+actions?\b|"
+    r"\b(?:ci|cd|workflows?|pipelines?|zipapp|packaging|pyproject|docker\w*|deploy\w*|release|autostart|installer|bundle|exe)\b)",
+    re.I,
+)
+_STRONG_PERF_RE = re.compile(
+    r"\b(?:perf|performance|latency|cach(?:e|ed|ing)|memory|optimi\w*|freez(?:e|es|ing)|hang(?:s|ing)?|timeout|speed|budget|reliab\w*)\b",
+    re.I,
+)
+_STRONG_SECURITY_RE = re.compile(
+    r"\b(?:security|csp|csrf|redact\w*|audit\w*|harden\w*|kill\s*switch|wcag|contrast|a11y|accessibility)\b",
+    re.I,
+)
+_NEW_CAPABILITY_RE = re.compile(
+    r"\b(?:feat|add|implement|create|introduce|launch|support|enable|expose|wire|build)\b|\bnew\s+[a-z]",
+    re.I,
+)
+_GENERIC_SUBJECT_RE = re.compile(r"^(?:wip|tmp|temp|update|updates|fix|changes|misc|cleanup|save)\.?$", re.I)
+
+
+def _clip(s, n):
+    s = (s or "").strip()
+    return s if len(s) <= n else s[: n - 1] + "\u2026"
+
+
+def _clean_text(text, limit, safe_fn=None):
+    """Redact secrets, scrub absolute filesystem paths, normalize whitespace, and clip."""
+    raw = (text or "")[: limit + 2000]
+    masked = redact_patterns.mask(raw, "[redacted]")
+    if safe_fn is not None:
+        masked = safe_fn(masked, limit + 400)
+    scrubbed = ABS_PATH_RE.sub("<path>", masked)
+    scrubbed = re.sub(r"\s+", " ", scrubbed).strip()
+    return _clip(scrubbed, limit)
+
+
+def format_headline(text, safe_fn=None):
+    """Turn a commit subject or prompt into a clean plain-English headline (redacted, <=140 chars)."""
+    s = _clean_text(text, HEADLINE_CLIP + 60, safe_fn=safe_fn)
+    if not s:
+        return "Untitled update"
+    m = CONVENTIONAL_PREFIX_RE.match(s)
+    if m:
+        rest = s[m.end():].strip()
+        if rest:
+            s = rest
+    mj = LEADING_JIRA_RE.match(s)
+    if mj:
+        rest = s[mj.end():].strip()
+        if len(rest) >= 5:
+            s = rest
+    if s and s[0].islower():
+        s = s[0].upper() + s[1:]
+    return _clip(s, HEADLINE_CLIP)
+
+
+def categorize_deliverable(subject="", problem="", branch="", jira_summary="", paths=()):
+    """Categorize a deliverable into one of the 5 business-readable category IDs."""
+    subj = (subject or "").strip()
+    prob = (problem or "").strip()
+    br = (branch or "").strip()
+    jsum = (jira_summary or "").strip()
+    p_str = " ".join(str(p) for p in (paths or ()) if p)
+    primary = " ".join(x for x in (subj, jsum) if x)
+    secondary = " ".join(x for x in (prob, br, p_str) if x)
+    combined = (primary + " " + secondary).strip()
+
+    # 1) Explicit conventional commit prefix handling
+    m = CONVENTIONAL_PREFIX_RE.match(subj)
+    if m:
+        ctype = m.group(1).lower()
+        scope = (m.group(2) or "").lower()
+        scoped_text = (scope + " " + primary + " " + br).strip()
+        if ctype == "docs":
+            return "marketing_seo"
+        if ctype == "perf":
+            return "performance"
+        if ctype in ("ci", "build", "release"):
+            return "cicd"
+        if ctype in ("security", "sec", "test"):
+            return "security_quality"
+        if ctype == "fix":
+            if _STRONG_PERF_RE.search(scoped_text):
+                return "performance"
+            if _STRONG_CICD_RE.search(scoped_text):
+                return "cicd"
+            if _STRONG_MARKETING_RE.search(scoped_text):
+                return "marketing_seo"
+            return "security_quality"
+        if ctype == "feat":
+            if _STRONG_MARKETING_RE.search(scoped_text):
+                return "marketing_seo"
+            if _STRONG_CICD_RE.search(scoped_text):
+                return "cicd"
+            if _STRONG_PERF_RE.search(scoped_text):
+                return "performance"
+            if _STRONG_SECURITY_RE.search(scoped_text):
+                return "security_quality"
+            return "features"
+
+    # 2) Weighted keyword scoring across subject/jira (2x) and prompt/branch/paths (1x)
+    scores = {}
+    for cid, rx in _CAT_PATTERNS.items():
+        s1 = len(rx.findall(primary)) * 2 if primary else 0
+        s2 = len(rx.findall(secondary)) if secondary else 0
+        scores[cid] = s1 + s2
+
+    best_score = max(scores.values()) if scores else 0
+    if best_score > 0:
+        for cid in CATEGORY_TIE_ORDER:
+            if scores.get(cid, 0) == best_score:
+                return cid
+
+    # 3) Fallback: new capability -> features, else security_quality
+    if _NEW_CAPABILITY_RE.search(combined):
+        return "features"
+    return "security_quality"
+
+
+def _estimate_cost_usd(t_in, t_out, t_cr, t_cc):
+    """Estimate approximate API-equivalent AI build cost in USD from token counts."""
+    total_any = int(t_in or 0) + int(t_out or 0) + int(t_cr or 0) + int(t_cc or 0)
+    if total_any <= 0:
+        return None
+    cost = (
+        (max(0, int(t_in or 0)) * COST_PER_M_INPUT)
+        + (max(0, int(t_out or 0)) * COST_PER_M_OUTPUT)
+        + (max(0, int(t_cr or 0)) * COST_PER_M_CACHE_READ)
+        + (max(0, int(t_cc or 0)) * COST_PER_M_CACHE_WRITE)
+    ) / 1_000_000.0
+    return round(cost, 2)
+
+
+def _extract_token_metrics(token_eff=None, usage_summary=None, days=DEFAULT_DAYS):
+    """Read already-cached token totals, cache hit %, and approximate AI build cost (USD) without blocking."""
+    tok_data = None
+    if isinstance(token_eff, dict):
+        tok_data = token_eff
+    elif token_eff is not None and hasattr(token_eff, "peek"):
+        try:
+            tok_data = token_eff.peek(days) or token_eff.peek(30)
+        except Exception:  # noqa: BLE001
+            tok_data = None
+
+    total_tokens = 0
+    cache_hit_pct = None
+    approx_cost_usd = None
+
+    if isinstance(tok_data, dict):
+        c = tok_data.get("claude") if isinstance(tok_data.get("claude"), dict) else {}
+        a = tok_data.get("agy") if isinstance(tok_data.get("agy"), dict) else {}
+
+        # Sum tokens across blocks (input + output + cacheCreation)
+        blk_tokens = 0
+        for part in (c, a):
+            blocks = part.get("blocks")
+            if isinstance(blocks, list):
+                for b in blocks:
+                    if isinstance(b, dict):
+                        blk_tokens += int(b.get("tokens") or 0)
+
+        # Combine cache efficiency overall across Claude + agy
+        c_ov = (c.get("cache") or {}).get("overall") if isinstance(c.get("cache"), dict) else {}
+        a_ov = (a.get("cache") or {}).get("overall") if isinstance(a.get("cache"), dict) else {}
+        c_ov = c_ov if isinstance(c_ov, dict) else {}
+        a_ov = a_ov if isinstance(a_ov, dict) else {}
+
+        c_in = int(c_ov.get("input") or 0)
+        c_cr = int(c_ov.get("cacheRead") or 0)
+        c_cc = int(c_ov.get("cacheCreation") or 0)
+        a_in = int(a_ov.get("input") or 0)
+        a_cr = int(a_ov.get("cacheRead") or 0)
+
+        fresh_in = c_in + a_in
+        total_tokens = blk_tokens if blk_tokens > 0 else (fresh_in + c_cc)
+        est_out = max(0, blk_tokens - (fresh_in + c_cc)) if blk_tokens > 0 else 0
+        if est_out == 0 and total_tokens > 0:
+            # Conservative 20% output split when only aggregate token totals are present
+            est_out = int(total_tokens * 0.2)
+            fresh_in = max(0, total_tokens - est_out - c_cc)
+        approx_cost_usd = _estimate_cost_usd(fresh_in, est_out, c_cr + a_cr, c_cc)
+
+        denom = (c_in + c_cr + c_cc) + (a_in + a_cr)
+        if denom > 0:
+            cache_hit_pct = round(100.0 * (c_cr + a_cr) / denom, 1)
+        elif isinstance(c_ov.get("hitRate"), (int, float)):
+            cache_hit_pct = round(float(c_ov["hitRate"]) * 100.0, 1)
+        elif isinstance(a_ov.get("hitRate"), (int, float)):
+            cache_hit_pct = round(float(a_ov["hitRate"]) * 100.0, 1)
+
+        if total_tokens > 0 or cache_hit_pct is not None:
+            return int(total_tokens), cache_hit_pct, approx_cost_usd
+
+    # Fallback: already-cached usage_summary (never triggers a new scan)
+    us_data = None
+    if isinstance(usage_summary, dict):
+        us_data = usage_summary
+    elif usage_summary is not None:
+        try:
+            cache = getattr(usage_summary, "_cache", None)
+            if isinstance(cache, dict):
+                pref = "month" if days > 7 else "week"
+                hit = cache.get(pref) or cache.get("week") or cache.get("month")
+                if isinstance(hit, tuple) and len(hit) >= 2 and isinstance(hit[1], dict):
+                    us_data = hit[1]
+        except Exception:  # noqa: BLE001
+            us_data = None
+
+    if isinstance(us_data, dict):
+        t_in = t_out = t_cr = t_cc = 0
+        for key in ("claude", "agy"):
+            part = us_data.get(key)
+            if not isinstance(part, dict):
+                continue
+            cur = part.get("current")
+            toks = cur.get("tokens") if isinstance(cur, dict) else None
+            if isinstance(toks, dict):
+                t_in += int(toks.get("input") or 0)
+                t_out += int(toks.get("output") or 0)
+                t_cr += int(toks.get("cacheRead") or 0)
+                t_cc += int(toks.get("cacheCreation") or 0)
+        total_tokens = t_in + t_out + t_cc
+        denom = t_in + t_cr + t_cc
+        if denom > 0:
+            cache_hit_pct = round(100.0 * t_cr / denom, 1)
+        approx_cost_usd = _estimate_cost_usd(t_in, t_out, t_cr, t_cc)
+
+    return int(total_tokens), cache_hit_pct, approx_cost_usd
+
+
+def _repo_recent_mtime(repo_path):
+    """Fast stat-only recency score for prioritizing active repos without running git."""
+    best = 0.0
+    for rel in (".git/logs/HEAD", ".git/HEAD", ".git", ""):
+        cand = os.path.join(repo_path, rel) if rel else repo_path
+        try:
+            mt = os.stat(cand).st_mtime
+            if mt > best:
+                best = mt
+        except OSError:
+            continue
+    return best
+
+
+def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
+    """Select and rank the Top N plain-English business impacts for CEO / Director / Leadership review."""
+    candidates = []
+    for cat in categories_out or ():
+        cid = cat.get("id") or "features"
+        clabel = cat.get("label") or "Deliverable"
+        for it in cat.get("items") or ():
+            title = (it.get("title") or "").strip()
+            if not title or title.lower() in ("untitled update", "(no prompt text)"):
+                continue
+            res = it.get("resolution") or "unknown"
+            score = _STAGE_IMPACT_WEIGHT.get(res, 2) + _CAT_IMPACT_WEIGHT.get(cid, 6)
+            commits = it.get("commits") or []
+            score += min(len(commits), 5) * 2
+            if it.get("jiraKey"):
+                score += 4
+            if _TRIVIAL_IMPACT_RE.match(title) or len(title) < 18:
+                score -= 25
+            candidates.append((score, it.get("updatedAt") or "", cid, clabel, it))
+
+    candidates.sort(key=lambda row: (row[0], row[1]), reverse=True)
+    top = []
+    seen_norm = set()
+    for _score, _upd, cid, clabel, it in candidates:
+        title = (it.get("title") or "").strip()
+        norm = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()[:64]
+        if not norm or norm in seen_norm:
+            continue
+        seen_norm.add(norm)
+        stage = it.get("stageLabel") or "In progress"
+        repo = (it.get("repo") or "").strip()
+        cause_lbl = (it.get("causeLabel") or "").strip()
+        where = (" in %s" % repo) if repo else ""
+        sentence = "%s%s: %s (%s)." % (stage, where, title.rstrip("."), clabel)
+        top.append({
+            "rank": len(top) + 1,
+            "id": it.get("id") or ("top:%d" % (len(top) + 1)),
+            "title": title,
+            "summary": sentence,
+            "category": clabel,
+            "categoryId": cid,
+            "repo": repo,
+            "stageLabel": stage,
+            "resolution": it.get("resolution") or "unknown",
+            "causeLabel": cause_lbl,
+            "updatedAt": it.get("updatedAt") or "",
+        })
+        if len(top) >= limit:
+            break
+    return top
+
+
+def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_index, safe_fn=None):
+    """Scan read-only git logs of active repos (capped to MAX_DIRECT_COMMIT_REPOS) for direct commits."""
+    direct_items = []
+    seen_repo_ids = set()
+    valid_repos = []
+    for raw_path in repos or ():
+        if not isinstance(raw_path, str) or not raw_path.strip():
+            continue
+        rid = session_outcomes.repo_id_for(raw_path)
+        if not rid or rid in seen_repo_ids:
+            continue
+        seen_repo_ids.add(rid)
+        repo_name = session_outcomes.path_basename(raw_path)
+        if not repo_name or not os.path.isdir(raw_path):
+            continue
+        valid_repos.append((raw_path, repo_name))
+
+    if len(valid_repos) > MAX_DIRECT_COMMIT_REPOS:
+        valid_repos.sort(key=lambda pair: _repo_recent_mtime(pair[0]), reverse=True)
+        valid_repos = valid_repos[:MAX_DIRECT_COMMIT_REPOS]
+
+    for raw_path, repo_name in valid_repos:
+
+        insp = session_outcomes._RepoGitInspector(
+            raw_path, repo_name, outcomes_cfg, safe_fn=safe_fn, scan_cutoff=cutoff_ts
+        )
+        if not insp.is_git_repo():
+            continue
+
+        rc, out = session_outcomes._run_git(
+            raw_path,
+            [
+                "log",
+                "--all",
+                "--no-merges",
+                "--after=" + session_outcomes._git_iso(cutoff_ts),
+                "-n",
+                str(MAX_DIRECT_COMMITS_PER_REPO),
+                "--format=%H%x1f%ct%x1f%D%x1f%s",
+            ],
+        )
+        if rc != 0 or not out:
+            continue
+
+        for line in out.splitlines():
+            if not line.strip():
+                continue
+            parts = line.split("\x1f", 3)
+            if len(parts) < 2:
+                continue
+            full_sha = parts[0].strip().lower()
+            if not session_outcomes.FULL_SHA_RE.match(full_sha) or full_sha in seen_full_shas:
+                continue
+            try:
+                commit_ts = float(parts[1].strip())
+            except ValueError:
+                continue
+            if commit_ts < cutoff_ts:
+                continue
+            seen_full_shas.add(full_sha)
+
+            raw_dec = parts[2] if len(parts) >= 4 else ""
+            raw_subj = parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else "")
+            subj = _clean_text(raw_subj, session_outcomes.SUBJECT_CLIP, safe_fn=safe_fn)
+            insp._commit_ts[full_sha] = commit_ts
+            decs = insp._parse_decorations(raw_dec)
+            if decs:
+                insp._commit_decorations[full_sha] = decs
+            cres, cbranches, _ = insp.resolve_commit(full_sha, skip_branch_lookup=True)
+            jira_keys = session_outcomes.extract_jira_keys(subj, *cbranches)
+            jira_obj, jira_cat = session_outcomes.link_jira_issue(jira_keys, jira_index, safe_fn=safe_fn)
+
+            cause_type = "jira" if jira_keys else "commit"
+            cause_label = ("Jira " + jira_keys[0]) if jira_keys else "Direct commit"
+            owner_status = session_outcomes.classify_owner_status(cres, jira=jira_obj, jira_status_category=jira_cat)
+            jira_summary = jira_obj["summary"] if isinstance(jira_obj, dict) and jira_obj.get("summary") else ""
+
+            cat_id = categorize_deliverable(
+                subject=subj,
+                problem="",
+                branch=cbranches[0] if cbranches else "",
+                jira_summary=jira_summary,
+            )
+            title = format_headline(subj or jira_summary or "Repository update", safe_fn=safe_fn)
+            cause_text = _clean_text(jira_summary or subj or "Direct commit", CAUSE_CLIP, safe_fn=safe_fn)
+
+            direct_items.append((cat_id, {
+                "id": "commit:%s:%s" % (repo_name, full_sha[:12]),
+                "title": title,
+                "cause": cause_text,
+                "causeType": cause_type,
+                "causeLabel": cause_label,
+                "jiraKey": jira_keys[0] if jira_keys else None,
+                "repo": repo_name,
+                "commits": [full_sha[:7]],
+                "resolution": cres,
+                "ownerStatus": owner_status,
+                "stageLabel": STAGE_LABELS.get(cres, "In progress"),
+                "updatedAt": session_outcomes._iso(commit_ts),
+            }))
+    return direct_items
+
+
+def _pick_session_headline_source(item):
+    """Pick the clearest source text for a session deliverable's plain-English title."""
+    commits = item.get("commits") or []
+    for c in commits:
+        if isinstance(c, dict):
+            subj = (c.get("subject") or "").strip()
+            if subj and not _GENERIC_SUBJECT_RE.match(subj):
+                return subj
+    jira = item.get("jira")
+    if isinstance(jira, dict) and (jira.get("summary") or "").strip():
+        return jira["summary"].strip()
+    return (item.get("problem") or "").strip()
+
+
+def _format_tokens_human(n):
+    n = int(n or 0)
+    if n >= 1_000_000:
+        return "%.1fM" % (n / 1_000_000.0)
+    if n >= 1_000:
+        return "%.1fK" % (n / 1_000.0)
+    return str(n)
+
+
+def _format_usd(val):
+    if val is None:
+        return None
+    v = float(val)
+    if v >= 100:
+        return "~$%.0f" % v
+    return "~$%.2f" % v
+
+
+def render_markdown_executive(days, summary, categories, top_impacts=None):
+    """Plain-English business/leadership Markdown summary (Top 10 impacts, approx build cost, zero raw SHAs/paths)."""
+    lines = [
+        "# Weekly Leadership Wins (Last %d days)" % days,
+        "",
+        summary["headlineText"],
+    ]
+    eff_parts = []
+    if summary.get("approxBuildCostUsd") is not None:
+        cost_str = "Est. AI build cost: %s" % _format_usd(summary["approxBuildCostUsd"])
+        if summary.get("costPerDeliverableUsd") is not None:
+            cost_str += " (%s / deliverable)" % _format_usd(summary["costPerDeliverableUsd"])
+        eff_parts.append(cost_str)
+    if summary.get("totalTokens"):
+        eff_parts.append("AI usage: %s tokens" % _format_tokens_human(summary["totalTokens"]))
+    if summary.get("cacheHitPct") is not None:
+        eff_parts.append("cache hit rate: %.1f%%" % float(summary["cacheHitPct"]))
+    if eff_parts:
+        lines.append("_" + " · ".join(eff_parts) + "_")
+
+    top_list = top_impacts if top_impacts is not None else build_top_impacts(categories)
+    if top_list:
+        lines.extend(["", "## Top %d Business Impacts" % len(top_list)])
+        for it in top_list:
+            meta = [x for x in (it.get("repo"), it.get("category")) if x]
+            suffix = (" (%s)" % " · ".join(meta)) if meta else ""
+            lines.append("%d. **%s** — %s%s" % (it["rank"], it["title"], it["stageLabel"], suffix))
+
+    non_empty = [c for c in categories if c["count"] > 0]
+    if not non_empty:
+        lines.extend(["", "_No deliverables recorded in this window._"])
+        return "\n".join(lines) + "\n"
+
+    for cat in non_empty:
+        lines.extend(["", "## %s (%d)" % (cat["label"], cat["count"])])
+        for it in cat["items"]:
+            meta = [x for x in (it.get("repo"), it.get("causeLabel")) if x]
+            suffix = (" (%s)" % " · ".join(meta)) if meta else ""
+            lines.append("- **%s** — %s%s" % (it["title"], it["stageLabel"], suffix))
+    return "\n".join(lines) + "\n"
+
+
+def render_markdown_engineering(days, summary, categories):
+    """Engineering-focused Markdown summary with repos, commit SHAs, causes, and stage details."""
+    lines = [
+        "# Engineering Delivery Summary (Last %d days)" % days,
+        "",
+        summary["headlineText"],
+    ]
+    eff_parts = []
+    if summary.get("totalTokens"):
+        eff_parts.append("Tokens: %s" % _format_tokens_human(summary["totalTokens"]))
+    if summary.get("cacheHitPct") is not None:
+        eff_parts.append("Cache hit: %.1f%%" % float(summary["cacheHitPct"]))
+    if summary.get("openAsks"):
+        eff_parts.append("Open asks: %d" % int(summary["openAsks"]))
+    if eff_parts:
+        lines.append("_" + " · ".join(eff_parts) + "_")
+
+    non_empty = [c for c in categories if c["count"] > 0]
+    if not non_empty:
+        lines.extend(["", "_No engineering deliverables recorded in this window._"])
+        return "\n".join(lines) + "\n"
+
+    for cat in non_empty:
+        lines.extend(["", "## %s (%d)" % (cat["label"], cat["count"])])
+        for it in cat["items"]:
+            bits = [it["stageLabel"]]
+            if it.get("repo"):
+                bits.append("`%s`" % it["repo"])
+            commits = it.get("commits") or []
+            if commits:
+                shown = ", ".join("`%s`" % sha for sha in commits[:5])
+                if len(commits) > 5:
+                    shown += " (+%d)" % (len(commits) - 5)
+                bits.append(shown)
+            if it.get("causeLabel"):
+                bits.append(it["causeLabel"])
+            lines.append("- **%s** — %s" % (it["title"], " · ".join(bits)))
+            cause = (it.get("cause") or "").strip()
+            if cause and cause.lower() != it["title"].lower():
+                lines.append("  - Ask: %s" % cause)
+    return "\n".join(lines) + "\n"
+
+
+def detect_ai_summarizers(which_fn=None):
+    """Detect locally installed AI CLIs (claude, agy) without executing them or leaking paths."""
+    finder = which_fn or shutil.which
+    found = []
+    for pid, label in AI_PROVIDERS:
+        try:
+            exe = finder(pid)
+        except Exception:  # noqa: BLE001
+            exe = None
+        if exe:
+            found.append({"id": pid, "label": label})
+    return found
+
+
+def _clean_ai_markdown(text, safe_fn=None):
+    """Redact secrets and scrub absolute filesystem paths from AI output while preserving Markdown."""
+    raw = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(raw) > AI_MAX_OUTPUT_CHARS:
+        raw = raw[:AI_MAX_OUTPUT_CHARS].rstrip() + "\n..."
+    out_lines = []
+    for ln in raw.split("\n"):
+        masked = redact_patterns.mask(ln, "[redacted]")
+        if safe_fn is not None:
+            masked = safe_fn(masked, 2000)
+        masked = ABS_PATH_RE.sub("<path>", masked)
+        out_lines.append(masked)
+    return "\n".join(out_lines).strip()
+
+
+def build_ai_summary_prompt(impact_data, style="executive"):
+    """Build a compact, strictly redacted prompt for the user's local Claude or AGY CLI."""
+    days = int((impact_data or {}).get("days") or DEFAULT_DAYS)
+    summary = (impact_data or {}).get("summary") or {}
+    cats = (impact_data or {}).get("categories") or []
+    is_eng = style == "engineering"
+
+    lines = [
+        "You are writing a concise, high-signal %s for the last %d days based strictly on the local engineering deliverables below."
+        % ("engineering delivery summary" if is_eng else "executive leadership wins update", days),
+        "Rules:",
+        "- Output clean Markdown only (no preamble like 'Here is your summary', no code fences around the whole response).",
+        "- Lead with a 2-sentence bottom-line takeaway for a CEO, Director, and leadership team highlighting shipped business value, momentum, and approx. AI build cost if present.",
+        "- Include a numbered '## Top 10 Business Impacts' section (or fewer if fewer distinct deliverables exist) written in crisp, plain English focusing on customer/business outcomes rather than raw commits.",
+        "- Group related deliverables into clear themes (do NOT list raw noise or trivial WIP commits verbatim; synthesize related commits into meaningful outcomes).",
+        "- Distinguish clearly between what is **Shipped to prod**, **In dev / Ready to merge**, and **In progress / Open**.",
+        "- Include the approx. AI build cost and token/cache-efficiency ROI line when present.",
+        "- Never invent metrics, dates, customer names, or file paths not present in the data.",
+    ]
+    if is_eng:
+        lines.append("- Preserve relevant repo names, Jira keys, and short commit SHAs where helpful.")
+    else:
+        lines.append("- Write in plain business language suitable for founders, CEOs, directors, or Slack updates (avoid raw commit SHAs and code jargon).")
+
+    lines.extend([
+        "",
+        "### Overview metrics",
+        "- Headline: %s" % (summary.get("headlineText") or ""),
+        "- Deliverables: %d (Shipped to prod: %d, In dev: %d, Pending merge: %d, Open asks: %d)"
+        % (
+            int(summary.get("deliverables") or 0),
+            int(summary.get("shippedProd") or 0),
+            int(summary.get("inDev") or 0),
+            int(summary.get("pendingMerge") or 0),
+            int(summary.get("openAsks") or 0),
+        ),
+    ])
+    if summary.get("approxBuildCostUsd") is not None:
+        c_line = "- Approx. AI build cost (API-equivalent estimate): %s" % _format_usd(summary["approxBuildCostUsd"])
+        if summary.get("costPerDeliverableUsd") is not None:
+            c_line += " (%s per deliverable)" % _format_usd(summary["costPerDeliverableUsd"])
+        lines.append(c_line)
+    if summary.get("totalTokens"):
+        eff = "- AI usage: %s tokens" % _format_tokens_human(summary["totalTokens"])
+        if summary.get("cacheHitPct") is not None:
+            eff += " (cache hit %.1f%%)" % float(summary["cacheHitPct"])
+        lines.append(eff)
+
+    lines.extend(["", "### Deliverables (redacted)"])
+    added = 0
+    for cat in cats:
+        items = cat.get("items") or []
+        if not items:
+            continue
+        lines.append("#### %s (%d)" % (cat.get("label") or cat.get("id") or "Other", len(items)))
+        for it in items:
+            if added >= AI_MAX_ITEMS_IN_PROMPT:
+                break
+            bits = [it.get("stageLabel") or "In progress"]
+            if it.get("repo"):
+                bits.append(it["repo"])
+            if it.get("causeLabel"):
+                bits.append(it["causeLabel"])
+            if is_eng and it.get("commits"):
+                bits.append(",".join(str(c) for c in (it["commits"] or [])[:3]))
+            lines.append("- %s [%s]" % (it.get("title") or "Update", " | ".join(bits)))
+            added += 1
+        if added >= AI_MAX_ITEMS_IN_PROMPT:
+            break
+
+    return "\n".join(lines) + "\n"
+
+
+def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
+    """Run local claude or agy CLI in non-interactive, tool-free print mode via stdin."""
+    if provider == "claude":
+        argv = [
+            exe,
+            "-p",
+            "--tools",
+            "",
+            "--no-session-persistence",
+            "--permission-mode",
+            "dontAsk",
+        ]
+    elif provider == "agy":
+        argv = [
+            exe,
+            "-p",
+            "--disable-slash-commands",
+            "--print-timeout",
+            "%ds" % max(10, int(timeout) - 5),
+        ]
+    else:
+        raise AiSummaryError("bad_request", "Unsupported AI provider.")
+
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        proc = subprocess.run(
+            argv,
+            input=prompt,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            cwd=tempfile.gettempdir(),
+            timeout=timeout,
+            **kw,
+        )
+    except subprocess.TimeoutExpired:
+        raise AiSummaryError("timeout", "%s took longer than %d seconds to respond." % (provider, int(timeout)))
+    except OSError:
+        raise AiSummaryError("unavailable", "Could not start the local %s CLI." % provider)
+
+    if proc.returncode != 0:
+        raise AiSummaryError("failed", "The local %s CLI returned an error (exit %d)." % (provider, proc.returncode))
+    text = (proc.stdout or "").strip()
+    if not text:
+        raise AiSummaryError("failed", "The local %s CLI returned an empty summary." % provider)
+    return text
+
+
+def generate_ai_summary(
+    impact_data,
+    provider="auto",
+    style="executive",
+    which_fn=None,
+    runner=None,
+    safe_fn=None,
+    timeout=AI_SUMMARY_TIMEOUT,
+):
+    """Generate a Leadership Wins summary using the user's local Claude or AGY CLI."""
+    prov = (provider or "auto").strip().lower()
+    if prov not in ("auto", "claude", "agy"):
+        raise AiSummaryError("bad_request", "Provider must be auto, claude, or agy.")
+    st = (style or "executive").strip().lower()
+    if st in ("exec", "executive"):
+        st = "executive"
+    elif st in ("eng", "engineering"):
+        st = "engineering"
+    else:
+        raise AiSummaryError("bad_request", "Style must be executive or engineering.")
+
+    finder = which_fn or shutil.which
+    resolved = None
+    exe = None
+    candidates = ("claude", "agy") if prov == "auto" else (prov,)
+    for cand in candidates:
+        try:
+            hit = finder(cand)
+        except Exception:  # noqa: BLE001
+            hit = None
+        if hit:
+            resolved = cand
+            exe = hit
+            break
+
+    if not resolved or not exe:
+        if prov == "auto":
+            raise AiSummaryError("unavailable", "Neither claude nor agy CLI was found on PATH.")
+        raise AiSummaryError("unavailable", "The %s CLI was not found on PATH." % prov)
+
+    prompt = build_ai_summary_prompt(impact_data, style=st)
+    run_fn = runner or _default_ai_runner
+    raw_out = run_fn(resolved, exe, prompt, timeout=timeout)
+    cleaned = _clean_ai_markdown(raw_out, safe_fn=safe_fn)
+    if not cleaned:
+        raise AiSummaryError("failed", "The local %s CLI returned an empty summary." % resolved)
+
+    label = dict(AI_PROVIDERS).get(resolved, resolved)
+    return {
+        "provider": resolved,
+        "providerLabel": label,
+        "style": st,
+        "days": int((impact_data or {}).get("days") or DEFAULT_DAYS),
+        "markdown": cleaned,
+        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "cached": False,
+    }
+
+
+class ImpactSummary:
+    """Read-only aggregator producing Leadership Wins & Delivered Value with lightweight TTL caching."""
+
+    def __init__(
+        self,
+        outcomes_tracker,
+        repos=(),
+        outcomes_cfg=None,
+        token_eff=None,
+        usage_summary=None,
+        safe_text=None,
+        ttl=DEFAULT_TTL,
+    ):
+        self.outcomes = outcomes_tracker
+        self.repos = list(repos or [])
+        self.outcomes_cfg = outcomes_cfg if isinstance(outcomes_cfg, dict) else config.default_outcomes()
+        self.token_eff = token_eff
+        self.usage_summary = usage_summary
+        self.safe_text = safe_text
+        self.ttl = ttl
+        self._lock = threading.Lock()
+        self._resp_cache = {}
+        self._ai_cache = {}
+
+    def build(
+        self,
+        days=DEFAULT_DAYS,
+        refresh=False,
+        claude_root=None,
+        agy_root=None,
+        repos=None,
+        outcomes_cfg=None,
+        jira_issues=None,
+        token_eff=None,
+        usage_summary=None,
+        now=None,
+    ):
+        """Build the full impact payload for the last `days` (1..120)."""
+        days = max(1, min(MAX_DAYS, int(days)))
+        repo_list = self.repos if repos is None else list(repos)
+        ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
+        now_ts = time.time() if now is None else float(now)
+        cutoff = now_ts - days * 86400
+        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_index = {it["key"].strip().upper(): it for it in jira_list}
+
+        if now is not None:
+            out_data = self.outcomes.scan(
+                days=days,
+                claude_root=claude_root,
+                agy_root=agy_root,
+                repos=repo_list,
+                outcomes_cfg=ocfg,
+                now=now_ts,
+                jira_issues=jira_list,
+            )
+        else:
+            out_data = self.outcomes.get(
+                days=days,
+                refresh=refresh,
+                claude_root=claude_root,
+                agy_root=agy_root,
+                repos=repo_list,
+                outcomes_cfg=ocfg,
+                jira_issues=jira_list,
+            )
+
+        buckets = {cid: [] for cid, _ in CATEGORIES}
+        seen_full_shas = set()
+
+        for sess in out_data.get("items") or []:
+            raw_commits = sess.get("commits") or []
+            short_shas = []
+            commit_subjects = []
+            for c in raw_commits:
+                if not isinstance(c, dict):
+                    continue
+                fsha = (c.get("fullSha") or "").strip().lower()
+                if fsha:
+                    seen_full_shas.add(fsha)
+                ssha = (c.get("sha") or fsha[:7]).strip()
+                if ssha:
+                    short_shas.append(ssha)
+                if c.get("subject"):
+                    commit_subjects.append(c["subject"])
+
+            jira_obj = sess.get("jira") if isinstance(sess.get("jira"), dict) else None
+            jira_keys = sess.get("jiraKeys") or []
+            jira_key = jira_keys[0] if jira_keys else None
+            jira_summary = (jira_obj.get("summary") or "") if jira_obj else ""
+
+            raw_res = sess.get("resolution") or "no_commits"
+            resolution = raw_res if raw_res in ("in_prod", "in_dev", "unmerged", "uncommitted", "no_commits") else "no_commits"
+            owner_status = sess.get("ownerStatus") or session_outcomes.classify_owner_status(resolution, jira=jira_obj)
+            cause_type = sess.get("causeType") or "adhoc"
+            cause_label = sess.get("causeLabel") or "Ad-hoc \u00b7 Session"
+
+            cat_id = categorize_deliverable(
+                subject=" ".join(commit_subjects),
+                problem=sess.get("problem") or "",
+                branch=sess.get("branch") or "",
+                jira_summary=jira_summary,
+            )
+            title = format_headline(_pick_session_headline_source(sess), safe_fn=self.safe_text)
+            cause = _clean_text(sess.get("problem") or "", CAUSE_CLIP, safe_fn=self.safe_text) or "(no prompt text)"
+
+            src = sess.get("source") or "session"
+            sid = sess.get("sid") or ""
+            item_id = ("%s:%s" % (src, sid)) if sid else (sess.get("id") or "")
+            buckets[cat_id].append({
+                "id": item_id,
+                "title": title,
+                "cause": cause,
+                "causeType": cause_type,
+                "causeLabel": cause_label,
+                "jiraKey": jira_key,
+                "repo": sess.get("repo") or "",
+                "commits": short_shas,
+                "resolution": resolution,
+                "ownerStatus": owner_status,
+                "stageLabel": STAGE_LABELS.get(resolution, "In progress"),
+                "updatedAt": sess.get("updatedAt") or "",
+            })
+
+        # Add manual / direct commits from configured repos that weren't attached to any session
+        direct = _scan_direct_commits(
+            repo_list, cutoff, seen_full_shas, ocfg, jira_index, safe_fn=self.safe_text
+        )
+        total_so_far = sum(len(v) for v in buckets.values())
+        for cat_id, item in direct:
+            if total_so_far >= MAX_TOTAL_DELIVERABLES:
+                break
+            buckets[cat_id].append(item)
+            total_so_far += 1
+
+        # Sort items within each category: shipped first, then newest updatedAt first
+        categories_out = []
+        all_items = []
+        for cid, label in CATEGORIES:
+            items = buckets[cid]
+            items.sort(key=lambda it: it["updatedAt"], reverse=True)
+            items.sort(key=lambda it: STAGE_ORDER.get(it["resolution"], 9))
+            categories_out.append({
+                "id": cid,
+                "label": label,
+                "count": len(items),
+                "items": items,
+            })
+            all_items.extend(items)
+
+        deliverables = len(all_items)
+        shipped_prod = sum(1 for it in all_items if it["resolution"] == "in_prod")
+        in_dev = sum(1 for it in all_items if it["resolution"] == "in_dev")
+        pending_merge = sum(1 for it in all_items if it["resolution"] == "unmerged")
+        open_asks = sum(1 for it in all_items if it["resolution"] in ("uncommitted", "no_commits", "unknown"))
+        repos_seen = {it["repo"] for it in all_items if it.get("repo")}
+        repos_count = len(repos_seen)
+
+        te = self.token_eff if token_eff is None else token_eff
+        us = self.usage_summary if usage_summary is None else usage_summary
+        total_tokens, cache_hit_pct, approx_cost_usd = _extract_token_metrics(te, us, days=days)
+        cost_per_deliverable = (
+            round(approx_cost_usd / deliverables, 2)
+            if (approx_cost_usd is not None and deliverables > 0)
+            else None
+        )
+        top_impacts = build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT)
+
+        if deliverables == 0:
+            headline_text = "No deliverables tracked in the last %d day%s." % (days, "" if days == 1 else "s")
+        else:
+            headline_text = (
+                "%d deliverable%s tracked (%d shipped to prod, %d in dev, %d pending merge) across %d repo%s."
+                % (
+                    deliverables,
+                    "" if deliverables == 1 else "s",
+                    shipped_prod,
+                    in_dev,
+                    pending_merge,
+                    repos_count,
+                    "" if repos_count == 1 else "s",
+                )
+            )
+
+        summary = {
+            "deliverables": deliverables,
+            "shippedProd": shipped_prod,
+            "inDev": in_dev,
+            "pendingMerge": pending_merge,
+            "openAsks": open_asks,
+            "totalTokens": total_tokens,
+            "cacheHitPct": cache_hit_pct,
+            "approxBuildCostUsd": approx_cost_usd,
+            "costPerDeliverableUsd": cost_per_deliverable,
+            "costBasisNote": COST_BASIS_NOTE,
+            "reposCount": repos_count,
+            "headlineText": headline_text,
+        }
+
+        return {
+            "generatedAt": datetime.fromtimestamp(now_ts, timezone.utc).isoformat(timespec="seconds"),
+            "days": days,
+            "summary": summary,
+            "topImpacts": top_impacts,
+            "categories": categories_out,
+            "markdownExecutive": render_markdown_executive(days, summary, categories_out, top_impacts=top_impacts),
+            "markdownEngineering": render_markdown_engineering(days, summary, categories_out),
+            "aiProviders": detect_ai_summarizers(),
+        }
+
+    def get(
+        self,
+        days=DEFAULT_DAYS,
+        refresh=False,
+        claude_root=None,
+        agy_root=None,
+        repos=None,
+        outcomes_cfg=None,
+        jira_issues=None,
+        token_eff=None,
+        usage_summary=None,
+    ):
+        """Cached impact summary lookup (TTL seconds); refresh=True bypasses cache."""
+        days = max(1, min(MAX_DAYS, int(days)))
+        repo_list = self.repos if repos is None else list(repos)
+        ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
+        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_fp = tuple(
+            (it["key"], it.get("status") or "", it.get("statusCategory") or "", it.get("summary") or "")
+            for it in jira_list
+        )
+        cfg_key = json.dumps(ocfg, sort_keys=True)
+        key = (days, claude_root, agy_root, tuple(repo_list), cfg_key, jira_fp)
+
+        with self._lock:
+            hit = self._resp_cache.get(key)
+            if not refresh and hit and (time.time() - hit[0]) < self.ttl:
+                return hit[1]
+            data = self.build(
+                days=days,
+                refresh=refresh,
+                claude_root=claude_root,
+                agy_root=agy_root,
+                repos=repo_list,
+                outcomes_cfg=ocfg,
+                jira_issues=jira_list,
+                token_eff=token_eff,
+                usage_summary=usage_summary,
+            )
+            if len(self._resp_cache) > 16:
+                self._resp_cache.clear()
+            self._resp_cache[key] = (time.time(), data)
+            return data
+
+    def summarize_with_ai(
+        self,
+        days=DEFAULT_DAYS,
+        provider="auto",
+        style="executive",
+        refresh=False,
+        claude_root=None,
+        agy_root=None,
+        repos=None,
+        outcomes_cfg=None,
+        jira_issues=None,
+        token_eff=None,
+        usage_summary=None,
+        which_fn=None,
+        runner=None,
+        timeout=AI_SUMMARY_TIMEOUT,
+    ):
+        """Use the user's local claude or agy CLI to generate a Leadership Wins summary (cached by fingerprint)."""
+        data = self.get(
+            days=days,
+            refresh=False,
+            claude_root=claude_root,
+            agy_root=agy_root,
+            repos=repos,
+            outcomes_cfg=outcomes_cfg,
+            jira_issues=jira_issues,
+            token_eff=token_eff,
+            usage_summary=usage_summary,
+        )
+        fp_src = json.dumps(
+            {
+                "summary": data.get("summary"),
+                "items": [
+                    (c.get("id"), [(it.get("id"), it.get("resolution")) for it in (c.get("items") or [])[:AI_MAX_ITEMS_IN_PROMPT]])
+                    for c in (data.get("categories") or [])
+                ],
+            },
+            sort_keys=True,
+        )
+        fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:16]
+        prov = (provider or "auto").strip().lower()
+        st = "engineering" if (style or "").strip().lower() in ("eng", "engineering") else "executive"
+        cache_key = (int(data.get("days") or DEFAULT_DAYS), prov, st, fp)
+        with self._lock:
+            hit = self._ai_cache.get(cache_key)
+            if not refresh and hit:
+                return dict(hit, cached=True)
+
+        result = generate_ai_summary(
+            data,
+            provider=provider,
+            style=style,
+            which_fn=which_fn,
+            runner=runner,
+            safe_fn=self.safe_text,
+            timeout=timeout,
+        )
+        with self._lock:
+            if len(self._ai_cache) > 24:
+                self._ai_cache.clear()
+            self._ai_cache[cache_key] = result
+            self._ai_cache[(int(data.get("days") or DEFAULT_DAYS), result["provider"], st, fp)] = result
+        return result

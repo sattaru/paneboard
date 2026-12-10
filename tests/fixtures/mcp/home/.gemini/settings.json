@@ -1,0 +1,1 @@
+{"theme": "x", "mcpServers": {"sse1": {"url": "https://sse.example.com/sse", "headers": {"X-Api-Key": "FAKEGEMINIHEADER"}}, "h1": {"httpUrl": "https://h.example.com/mcp"}, "off": {"command": "x", "disabled": true}}}

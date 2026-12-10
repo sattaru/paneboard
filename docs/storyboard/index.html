@@ -1,0 +1,1400 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Paneboard Product Storyboard</title>
+<meta name="description" content="Storyboard, IA, screen specs, adapter and security model, and build status for Paneboard, a local command center for every CLI and agent. Waves 1–7 (including Leadership Wins, Tasks Owner Review Queue, calmer grouped sidebar, and zero-config repo discovery) shipped and test-verified on oss-prep; ready for hardware hand-testing and public release.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme="light"]{
+  --bg:#eef2f9; --bg2:#e3e9f4;
+  --glass:rgba(255,255,255,.72); --glass-2:rgba(255,255,255,.94);
+  --line:rgba(20,30,60,.14); --line-2:rgba(20,30,60,.26);
+  --text:#13192b; --muted:#3f4866; --faint:#535d7d;
+  --accent:#314fd0; --accent-ink:#ffffff; --mint:#086e62; --amber:#944d04; --rose:#b8233c; --violet:#6239b5;
+  --shadow:0 10px 30px rgba(40,55,100,.12);
+  --blob1:rgba(49,79,208,.15); --blob2:rgba(8,110,98,.11); --blob3:rgba(98,57,181,.11);
+  --m-bg:#f7f9fd; --m-side:#e8edf7; --m-card:#ffffff;
+  --t-bg:#0b0f18; --t-text:#e2e8f5; --t-dim:#95a0b8; --t-green:#5eead4; --t-amber:#ffbe73; --t-rose:#ff8599; --t-blue:#9db8ff;
+  --radius:20px; --grad-a:#2f49bd; --grad-b:#53309c;
+  --ui:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
+  --mono:"JetBrains Mono","Cascadia Mono","SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme]){
+    --bg:#080b12; --bg2:#0e1320;
+    --glass:rgba(255,255,255,.055); --glass-2:rgba(255,255,255,.095);
+    --line:rgba(255,255,255,.12); --line-2:rgba(255,255,255,.22);
+    --text:#f0f3fa; --muted:#adb6cc; --faint:#8994ad;
+    --accent:#82a2ff; --accent-ink:#071029; --mint:#5eead4; --amber:#ffbe73; --rose:#ff8599; --violet:#c8a8ff;
+    --shadow:0 10px 40px rgba(0,0,0,.38);
+    --blob1:rgba(130,162,255,.22); --blob2:rgba(94,234,212,.13); --blob3:rgba(200,168,255,.15);
+    --m-bg:#0c111c; --m-side:#101727; --m-card:rgba(255,255,255,.05);
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#080b12; --bg2:#0e1320;
+  --glass:rgba(255,255,255,.055); --glass-2:rgba(255,255,255,.095);
+  --line:rgba(255,255,255,.12); --line-2:rgba(255,255,255,.22);
+  --text:#f0f3fa; --muted:#adb6cc; --faint:#8994ad;
+  --accent:#82a2ff; --accent-ink:#071029; --mint:#5eead4; --amber:#ffbe73; --rose:#ff8599; --violet:#c8a8ff;
+  --shadow:0 10px 40px rgba(0,0,0,.38);
+  --blob1:rgba(130,162,255,.22); --blob2:rgba(94,234,212,.13); --blob3:rgba(200,168,255,.15);
+  --m-bg:#0c111c; --m-side:#101727; --m-card:rgba(255,255,255,.05);
+  color-scheme:dark;
+}
+:root[data-theme="dusk"]{
+  --bg:#12101c; --bg2:#1b1729;
+  --glass:rgba(255,245,255,.06); --glass-2:rgba(255,245,255,.105);
+  --line:rgba(235,220,255,.13); --line-2:rgba(235,220,255,.24);
+  --text:#f3effa; --muted:#beb4d4; --faint:#a499c2;
+  --accent:#b794ff; --accent-ink:#160c2e; --mint:#6be5cf; --amber:#ffc078; --rose:#ff8aa3; --violet:#d9b6ff;
+  --shadow:0 10px 40px rgba(8,4,18,.44);
+  --blob1:rgba(183,148,255,.21); --blob2:rgba(255,192,120,.12); --blob3:rgba(255,138,163,.13);
+  --m-bg:#171324; --m-side:#1e1930; --m-card:rgba(255,245,255,.055);
+  --grad-a:#6b46c1; --grad-b:#9b4d7c;
+  color-scheme:dark;
+}
+:root[data-theme="midnight"]{
+  --bg:#030408; --bg2:#090c14;
+  --glass:rgba(255,255,255,.05); --glass-2:rgba(255,255,255,.095);
+  --line:rgba(255,255,255,.14); --line-2:rgba(255,255,255,.26);
+  --text:#f7f9ff; --muted:#b5bfd4; --faint:#8f9bb3;
+  --accent:#82a8ff; --accent-ink:#040b1f; --mint:#5ef0d8; --amber:#ffc275; --rose:#ff859b; --violet:#ccaaff;
+  --shadow:0 12px 44px rgba(0,0,0,.62);
+  --blob1:rgba(130,168,255,.15); --blob2:rgba(94,240,216,.09); --blob3:rgba(204,170,255,.10);
+  --m-bg:#060810; --m-side:#0b0f1a; --m-card:rgba(255,255,255,.05);
+  --grad-a:#2949b8; --grad-b:#4e2c99;
+  color-scheme:dark;
+}
+:root[data-theme="sand"]{
+  --bg:#f5f1e8; --bg2:#ebe4d6;
+  --glass:rgba(255,252,246,.74); --glass-2:rgba(255,252,246,.94);
+  --line:rgba(58,45,30,.14); --line-2:rgba(58,45,30,.26);
+  --text:#231f1a; --muted:#544b40; --faint:#675d50;
+  --accent:#a64121; --accent-ink:#fffdf9; --mint:#126b5e; --amber:#8a4b05; --rose:#b0283d; --violet:#5f3e9e;
+  --shadow:0 10px 30px rgba(60,46,28,.11);
+  --blob1:rgba(166,65,33,.13); --blob2:rgba(18,107,94,.11); --blob3:rgba(95,62,158,.10);
+  --m-bg:#faf7f0; --m-side:#efe8da; --m-card:#fffdf8;
+  --grad-a:#9c3d1e; --grad-b:#59398f;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+body{margin:0;font-family:var(--ui);background:var(--bg);color:var(--text);font-size:15px;line-height:1.58;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;text-rendering:optimizeLegibility;overflow-x:hidden}
+select option,select optgroup{background:var(--bg2);color:var(--text)}
+::placeholder{color:var(--faint);opacity:1}
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(600px 400px at 12% 8%,var(--blob1),transparent 70%),
+  radial-gradient(520px 420px at 88% 18%,var(--blob3),transparent 70%),
+  radial-gradient(640px 460px at 60% 100%,var(--blob2),transparent 70%),
+  linear-gradient(160deg,var(--bg),var(--bg2))}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+.skip{position:absolute;left:12px;top:-60px;background:var(--accent);color:var(--accent-ink);padding:8px 14px;border-radius:10px;z-index:100;font-weight:700}
+.skip:focus{top:12px}
+code,kbd,.mono{font-family:var(--mono);font-size:.86em}
+code{background:var(--glass-2);border:1px solid var(--line);padding:1px 5px;border-radius:6px}
+svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;gap:14px;padding:10px 24px;background:var(--glass);border-bottom:1px solid var(--line);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:17px;letter-spacing:-.02em;white-space:nowrap}
+.logo{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:linear-gradient(140deg,var(--accent),var(--mint));color:var(--accent-ink)}
+.logo svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.toc{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;flex:1;min-width:0}
+.toc::-webkit-scrollbar{display:none}
+.toc a{color:var(--muted);text-decoration:none;font-weight:600;font-size:13px;padding:6px 10px;border-radius:10px;white-space:nowrap}
+.toc a:hover,.toc a[aria-current="true"]{background:var(--glass-2);color:var(--text)}
+.btn{display:inline-flex;align-items:center;gap:7px;border:1px solid var(--line);background:var(--glass-2);color:var(--text);border-radius:11px;padding:7px 12px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;text-decoration:none;white-space:nowrap}
+.btn:hover{border-color:var(--line-2)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+
+main{max-width:1180px;margin:0 auto;padding:0 24px 80px}
+section{padding:56px 0 8px}
+.eyebrow{font-size:11.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--faint);font-weight:800;margin:0 0 6px}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;letter-spacing:-.035em;margin:0 0 14px;font-weight:800}
+h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.03em;margin:0 0 8px;font-weight:800;line-height:1.15}
+h3{font-size:19px;letter-spacing:-.015em;margin:0 0 6px;font-weight:800;line-height:1.3}
+h4{font-size:14px;letter-spacing:-.005em;color:var(--text);margin:14px 0 6px;font-weight:800;line-height:1.35}
+h5{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint);margin:12px 0 4px;font-weight:800;line-height:1.4}
+.lede{font-size:17px;color:var(--muted);max-width:760px;margin:0 0 22px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
+.sec-head p{color:var(--muted);max-width:640px;margin:0}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+.pad{padding:20px}
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}
+ul.clean{list-style:none;padding:0;margin:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+
+/* hero */
+.hero{padding-top:44px}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+@media (max-width:900px){.hero-grid{grid-template-columns:1fr}}
+.decisions{display:grid;gap:8px;margin-top:8px}
+.dec{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;background:var(--glass);border:1px solid var(--line);font-size:14px}
+.dec b{display:block}
+.dec .n{flex:none;width:22px;height:22px;border-radius:7px;display:grid;place-items:center;font-size:11px;font-weight:800;background:var(--accent);color:var(--accent-ink)}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;border:1px solid var(--line);background:var(--glass-2);color:var(--muted);white-space:nowrap}
+.pill.ok{color:var(--mint)}.pill.warn{color:var(--amber)}.pill.bad{color:var(--rose)}.pill.new{color:var(--violet)}.pill.acc{color:var(--accent)}
+
+/* personas */
+.persona{display:flex;flex-direction:column;gap:10px}
+.p-top{display:flex;gap:12px;align-items:center}
+.av{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-weight:800;color:#08101f;background:var(--c);flex:none;font-size:16px}
+.p-top small{display:block;color:var(--muted);font-size:13px}
+.kv{display:grid;grid-template-columns:70px 1fr;gap:4px 10px;font-size:14px}
+.kv dt{color:var(--faint);font-weight:700;font-size:12px;text-transform:uppercase;letter-spacing:.06em;padding-top:2px}
+.kv dd{margin:0}
+.story{border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));padding:14px 16px}
+.story q{display:block;font-weight:700;font-size:15px;quotes:none}
+.story .ac{margin-top:8px;font-size:13px;color:var(--muted)}
+
+/* frames */
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:20px}
+.frame{display:flex;flex-direction:column;overflow:hidden;margin:0}
+.frame-h{display:flex;align-items:center;gap:10px;padding:14px 18px 10px}
+.num{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:800;background:linear-gradient(140deg,var(--grad-a),var(--grad-b));color:#fff;flex:none}
+.frame-h h3{margin:0}
+.frame-h .pill{margin-left:auto}
+.panel{margin:0 14px;border-radius:14px}
+.frame figcaption{padding:12px 18px 18px;font-size:14px}
+.beats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+@media (max-width:560px){.beats{grid-template-columns:1fr}}
+.beat{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:var(--glass)}
+.beat b{display:block;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--faint)}
+.edge{margin-top:10px;border:1px dashed var(--line-2);border-radius:12px;padding:9px 11px}
+.edge b{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--rose)}
+.edge ul{margin:4px 0 0;padding-left:18px}
+.edge li{margin:2px 0}
+
+/* mock screen */
+.m{font-size:11px;line-height:1.4;background:var(--m-bg);border:1px solid var(--line-2);border-radius:14px;overflow:hidden;color:var(--text);position:relative;user-select:none}
+.m .mono,.m code{font-size:11px}
+.threat .mono{font-size:.9em}
+.m-chrome{display:flex;align-items:center;gap:6px;padding:7px 10px;border-bottom:1px solid var(--line);background:var(--m-side)}
+.m-chrome i{width:8px;height:8px;border-radius:50%;background:var(--line-2);display:block}
+.m-chrome span{margin-left:8px;font-family:var(--mono);font-size:11px;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.m-chrome .lock{margin-left:auto;color:var(--mint);font-weight:700;font-family:var(--mono);font-size:11px}
+.m-body{display:grid;grid-template-columns:34px minmax(0,1fr);min-height:220px}
+.m-rail{background:var(--m-side);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:8px 0}
+.m-rail svg{width:14px;height:14px;color:var(--faint)}
+.m-rail .on{color:var(--accent);background:var(--glass-2);border-radius:6px;padding:3px;width:22px;height:22px;box-shadow:inset 0 0 0 1px var(--line)}
+.m-main{padding:9px;min-width:0;display:flex;flex-direction:column;gap:8px;overflow-x:auto}
+.m-title{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-weight:800;font-size:12px;line-height:1.5}
+.m-title .sp{flex:1}
+.mb{display:inline-flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--m-card);border-radius:6px;padding:2px 6px;font-weight:700;font-size:11px;line-height:1.4;white-space:nowrap}
+.mb.pri{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.mb.ok{color:var(--mint)}.mb.no{color:var(--rose)}
+.chip{display:inline-block;line-height:1.5;font-size:11px;font-weight:800;padding:1px 7px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.st{display:inline-flex;align-items:center;gap:4px;font-size:11px;line-height:1.4;font-weight:800;padding:1px 7px;border-radius:99px;white-space:nowrap}
+.st::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.st.run{color:var(--mint);background:color-mix(in srgb,var(--mint) 14%,transparent)}
+.st.idle{color:var(--muted);background:color-mix(in srgb,var(--muted) 12%,transparent)}
+.st.wait{color:var(--amber);background:color-mix(in srgb,var(--amber) 16%,transparent)}
+.st.err{color:var(--rose);background:color-mix(in srgb,var(--rose) 14%,transparent)}
+.st.view{color:var(--violet);background:color-mix(in srgb,var(--violet) 14%,transparent)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}
+.ac{background:var(--m-card);border:1px solid var(--line);border-radius:9px;padding:7px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ac.hl{border:2px solid var(--amber)}
+.ac.er{border-color:color-mix(in srgb,var(--rose) 60%,transparent)}
+.ac-h{display:flex;align-items:center;gap:4px;font-weight:800;min-width:0}
+.ac-h .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-h .st{margin-left:auto}
+.ac .tk{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac .out{font-family:var(--mono);font-size:11px;background:var(--t-bg);color:var(--t-dim);border-radius:5px;padding:3px 5px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.ac .ft{display:flex;gap:4px;align-items:center;flex-wrap:wrap;font-size:11px;color:var(--faint)}
+.ac .ft .sp{flex:1}
+.ico{width:20px;height:20px;border-radius:5px;display:grid;place-items:center;font-size:11px;font-weight:900;color:#fff;flex:none}
+.c-cl{background:#d97757}.c-cx{background:#10a37f}.c-gm{background:#4f7cff}.c-cl,.c-cx,.c-gm{color:#0a0f1c}.c-gk{background:#222;border:1px solid #555}.c-mu{background:#0866ff}.c-sh{background:#5b6478}.c-np{background:#c53635}.c-py{background:#3a75b0}.c-dk{background:#1d63ed}
+.t{background:var(--t-bg);color:var(--t-text);font-family:var(--mono);font-size:11px;line-height:1.5;border-radius:8px;padding:7px 9px;overflow:hidden;border:1px solid rgba(255,255,255,.08)}
+.t .d{color:var(--t-dim)}.t .g{color:var(--t-green)}.t .a{color:var(--t-amber)}.t .r{color:var(--t-rose)}.t .b{color:var(--t-blue)}
+.t .l{white-space:pre;overflow:hidden;text-overflow:ellipsis}
+.t.scroll{overflow-x:auto}
+.t.scroll .l{overflow:visible;text-overflow:clip;width:max-content}
+.pane{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--m-card);min-width:0}
+.pane-h{display:flex;align-items:center;flex-wrap:wrap;gap:4px 5px;padding:4px 6px;border-bottom:1px solid var(--line);font-weight:800;min-width:0}
+.pane-h .sp{flex:1}
+.pane .t{border-radius:0;border:0;flex:1}
+.inbar{display:flex;align-items:center;gap:5px;padding:4px 6px;border-top:1px solid var(--line);background:var(--m-card)}
+.inbar .f{flex:1;min-width:0;font-family:var(--mono);font-size:11px;border:1px solid var(--line);border-radius:5px;padding:2px 6px;color:var(--muted);background:var(--m-bg);overflow:hidden;white-space:nowrap}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:1}
+.overlay{position:absolute;inset:0;background:rgba(5,8,16,.55);display:grid;place-items:center;padding:10px}
+.dlg{background:var(--m-bg);border:1px solid var(--line-2);border-radius:11px;padding:10px;width:min(290px,100%);box-shadow:0 18px 40px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:6px}
+.dlg h4{margin:0;font-size:12px;letter-spacing:0;display:flex;gap:6px;align-items:center}
+.dlg .warnbox{border:1px solid color-mix(in srgb,var(--rose) 50%,transparent);background:color-mix(in srgb,var(--rose) 9%,transparent);border-radius:7px;padding:5px 7px;font-family:var(--mono);font-size:11px}
+.dlg .row{display:flex;flex-wrap:wrap;gap:5px;justify-content:flex-end}
+.toast{position:absolute;right:8px;top:36px;width:200px;background:var(--m-bg);border:1px solid var(--amber);border-radius:9px;padding:7px;box-shadow:0 10px 30px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:4px}
+.toast b{font-size:11px}
+.list{display:flex;flex-direction:column;gap:4px}
+.li{display:flex;align-items:center;gap:6px;background:var(--m-card);border:1px solid var(--line);border-radius:7px;padding:5px 7px;min-width:0}
+.li .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.li .sub{color:var(--faint);font-family:var(--mono);font-size:11px}
+.cbx{width:11px;height:11px;border-radius:3px;border:1.5px solid var(--line-2);flex:none;display:grid;place-items:center}
+.cbx.on{background:var(--accent);border-color:var(--accent)}
+.cbx.on::after{content:"";width:5px;height:3px;border-left:1.5px solid var(--accent-ink);border-bottom:1.5px solid var(--accent-ink);transform:rotate(-45deg) translate(0,-1px)}
+.bar{height:6px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:var(--c,var(--accent))}
+.banner{border-radius:8px;padding:6px 8px;display:flex;gap:6px;align-items:center;font-weight:700}
+.banner.amber{background:color-mix(in srgb,var(--amber) 15%,transparent);border:1px solid color-mix(in srgb,var(--amber) 45%,transparent)}
+.banner.rose{background:color-mix(in srgb,var(--rose) 12%,transparent);border:1px solid color-mix(in srgb,var(--rose) 45%,transparent)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.kpi{background:var(--m-card);border:1px solid var(--line);border-radius:8px;padding:6px}
+.kpi small{display:block;color:var(--faint);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kpi b{font-size:14px;letter-spacing:-.02em}
+.snip{font-family:var(--mono);font-size:11px;overflow-x:auto;background:var(--t-bg);color:var(--t-text);border-radius:6px;padding:5px 7px;white-space:pre}
+.phone{width:200px;margin:8px auto;border:6px solid #1a2030;border-radius:28px;overflow:hidden;background:var(--m-bg);box-shadow:var(--shadow)}
+.phone .notch{height:16px;background:#1a2030;width:70px;margin:0 auto;border-radius:0 0 10px 10px}
+.phone .pbody{padding:8px;display:flex;flex-direction:column;gap:6px;font-size:11px}
+.mrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.mrow .sp{flex:1}
+
+/* IA */
+.ia{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px}
+@media (max-width:900px){.ia{grid-template-columns:1fr}}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--faint);font-weight:800}
+tbody tr:last-child td{border-bottom:0}
+.tbl{overflow-x:auto}
+.tbl table{min-width:640px}
+.mapsvg{width:100%;height:auto;display:block}
+.mapsvg text{font-family:var(--ui);fill:var(--text)}
+.mapsvg .grp{font-size:11px;font-weight:800;letter-spacing:.12em;fill:var(--faint)}
+.mapsvg .nd rect{fill:var(--glass-2);stroke:var(--line-2)}
+.mapsvg .nd text{font-size:12.5px;font-weight:700}
+.mapsvg .nd.new rect{stroke:var(--violet);stroke-dasharray:4 3}
+.mapsvg .nd.ext rect{stroke:var(--accent)}
+.mapsvg .tag{font-size:11px;font-weight:800}
+.mapsvg .flow{fill:none;stroke:var(--amber);stroke-width:1.6}
+.mapsvg .flowt{font-size:11px;fill:var(--amber);font-weight:700}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:18px;height:10px;border-radius:3px;border:1.5px solid var(--line-2);display:inline-block}
+
+/* specs */
+.spec{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px;padding:18px;margin-bottom:18px}
+@media (max-width:900px){.spec{grid-template-columns:1fr}}
+.spec ul{margin:0;padding-left:18px;font-size:14px}
+.spec li{margin:3px 0}
+.spec .m-body{min-height:260px}
+.statekey{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+
+/* adapter + security */
+pre.code{font-family:var(--mono);font-size:12.5px;line-height:1.6;background:var(--t-bg);color:var(--t-text);border-radius:14px;padding:16px;overflow-x:auto;margin:0;border:1px solid rgba(255,255,255,.08)}
+pre.code .k{color:#c4a1ff}.pre-c{color:#7d879e}
+pre.code .c{color:#7d879e}pre.code .s{color:#5eead4}pre.code .f{color:#9db4ff}
+.v{font-weight:800;font-size:12px;white-space:nowrap}
+.v.y{color:var(--mint)}.v.a{color:var(--amber)}.v.u{color:var(--rose)}
+.threat{display:flex;flex-direction:column;gap:6px}
+.threat .hd{display:flex;align-items:center;gap:8px}
+.sev{font-size:12px;font-weight:800;padding:2px 8px;border-radius:99px;letter-spacing:.04em}
+.sev.h{background:color-mix(in srgb,var(--rose) 16%,transparent);color:var(--rose)}
+.sev.m{background:color-mix(in srgb,var(--amber) 18%,transparent);color:var(--amber)}
+.threat p{margin:0;font-size:14px}
+.threat .mit{font-size:13.5px;color:var(--muted)}
+.threat .mit b{color:var(--text)}
+.tester{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+@media (max-width:800px){.tester{grid-template-columns:1fr}}
+.tester label{font-weight:700;font-size:13px;display:block;margin-bottom:6px}
+.tester input{width:100%;font-family:var(--mono);font-size:14px;padding:10px 12px;border-radius:12px;border:1px solid var(--line-2);background:var(--t-bg);color:var(--t-text)}
+.verdict{border-radius:14px;padding:12px 14px;border:1px solid var(--line);min-height:84px}
+.verdict.safe{border-color:color-mix(in srgb,var(--mint) 50%,transparent)}
+.verdict.med{border-color:color-mix(in srgb,var(--amber) 60%,transparent)}
+.verdict.high{border-color:color-mix(in srgb,var(--rose) 60%,transparent)}
+.examples{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.examples button{font-family:var(--mono);font-size:12px;border:1px solid var(--line);background:var(--glass-2);color:var(--text);border-radius:8px;padding:3px 8px;cursor:pointer}
+
+/* phases */
+.phases{display:grid;gap:14px}
+.phase{display:grid;grid-template-columns:86px minmax(0,1fr);gap:0;overflow:hidden}
+.ph-l{background:linear-gradient(170deg,var(--grad-a),var(--grad-b));color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:12px 6px}
+.ph-l b{font-size:24px;letter-spacing:-.03em}
+.ph-l span{font-size:11px;font-weight:800;background:rgba(0,0,0,.28);padding:1px 8px;border-radius:99px}
+.ph-r{padding:16px 18px}
+.ph-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px 18px;margin-top:6px}
+.ph-cols ul{margin:0;padding-left:18px;font-size:13.5px}
+.ph-cols li{margin:2px 0}
+.gate{margin-top:10px;border:1px solid color-mix(in srgb,var(--mint) 45%,transparent);background:color-mix(in srgb,var(--mint) 7%,transparent);border-radius:12px;padding:9px 12px;font-size:13.5px}
+.gate b{color:var(--mint)}
+.ph-r h3 .pill{margin-left:8px;vertical-align:middle}
+.status-note{margin-top:8px;border:1px solid color-mix(in srgb,var(--accent) 40%,var(--line));background:color-mix(in srgb,var(--accent) 7%,transparent);border-radius:12px;padding:8px 12px;font-size:13.5px}
+.status-note b{color:var(--accent)}
+@media (max-width:560px){.phase{grid-template-columns:1fr}.ph-l{flex-direction:row;justify-content:flex-start;padding:10px 16px}}
+.q{display:grid;grid-template-columns:34px minmax(0,1fr);gap:12px;padding:16px 18px}
+.q .n{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;font-weight:800;border:1px solid var(--line-2)}
+.q p{margin:4px 0 0;font-size:14px;color:var(--muted)}
+.q h3 .pill{margin-left:8px;vertical-align:middle}
+.q .rec{margin-top:8px;font-size:13.5px}
+.q .rec b{color:var(--mint)}
+footer{max-width:1180px;margin:0 auto;padding:30px 24px 50px;color:var(--faint);font-size:13px}
+@media (max-width:640px){
+  .top{padding:8px 16px}.brand span.w{display:none}
+  main{padding:0 16px 60px}
+  section{padding-top:40px}
+  .frame figcaption{padding:12px 14px 16px}
+  .panel{margin:0 10px}
+  .m-body{grid-template-columns:28px minmax(0,1fr)}
+  .split{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M12 15h5"/></symbol>
+  <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9 17h6"/></symbol>
+  <symbol id="i-task" viewBox="0 0 24 24"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h11"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v6M15 2v6M6 8h12v4a6 6 0 0 1-12 0zM12 18v4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+  <symbol id="i-tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4v16a8 8 0 0 1 0-16z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></symbol>
+  <symbol id="i-cast" viewBox="0 0 24 24"><path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6M2 12a9 9 0 0 1 8 8M2 16a5 5 0 0 1 4 4M2 20h.01"/></symbol>
+  <symbol id="i-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21M5 12H2a10 10 0 0 0 20 0h-3M8 11h8"/></symbol>
+</svg>
+
+<header class="top">
+  <div class="brand"><span class="logo"><svg viewBox="0 0 24 24"><use href="#i-anchor"/></svg></span><span>Paneboard <span class="w muted" style="font-weight:600">storyboard</span></span></div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#personas">Personas</a><a href="#storyboard">Storyboard</a><a href="#ia">IA</a><a href="#specs">Screens</a><a href="#adapters">Adapters</a><a href="#security">Security</a><a href="#plan">Build plan</a><a href="#questions">Questions</a>
+  </nav>
+  <a class="btn pri" href="../demo/index.html">Open interactive static demo</a>
+  <button class="btn" id="themeBtn" type="button" aria-label="Switch colour theme"><svg class="i" id="themeIco"><use href="#i-moon"/></svg><span id="themeLbl">Theme</span></button>
+</header>
+
+<main id="main" tabindex="-1">
+
+<!-- HERO -->
+<section class="hero" aria-labelledby="h-hero">
+  <div class="hero-grid">
+    <div>
+      <p class="eyebrow">Product storyboard · v0.1 preview · Waves 1–7 shipped on oss-prep</p>
+      <h1 id="h-hero">Every CLI and agent you run, in one deck you control.</h1>
+      <p class="lede">Paneboard is a local-only, cross-platform (<b>Windows + macOS</b>) command center, MIT-licensed and planned as open source (no public repo yet). Every core feature works on both Windows and MacBook with zero Windows-only shortcuts. It launches Claude Code, Codex, Gemini CLI, agy, plain shells and dev tools inside managed terminals, turns transcripts and commits into plain-English <b>Leadership Wins</b> and an <b>Owner Review Queue</b> for Jira and ad-hoc asks, and lists Grok bots and Muse as app tiles that open the app or page. You can watch every terminal session, answer the one that is waiting, and send input safely. It grows out of <b>Paneboard</b>, the existing dark glassy dashboard, and keeps its look.</p>
+      <div class="meta">
+        <span class="pill acc">Localhost only</span><span class="pill ok">Windows + macOS parity</span><span class="pill ok">Waves 1–7 shipped on oss-prep</span><span class="pill warn">MIT licence · repo not yet public</span><span class="pill">Bundled download · uv · pipx</span>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:4px">
+        <a class="btn pri" href="../demo/index.html">Open interactive static demo</a>
+        <a class="btn" href="#plan">View P1–P6 build status</a>
+      </div>
+    </div>
+    <div class="glass pad">
+      <p class="eyebrow">Decisions already made</p>
+      <div class="decisions">
+        <div class="dec"><span class="n">1</span><div><b>Launch inside the app + external auto-discovery &amp; cross-platform takeover</b>Paneboard owns each managed PTY session. Externally started shells and agent CLIs (PowerShell, zsh, bash, Claude Code, Codex, Gemini CLI, <code>agy</code>) are auto-discovered read-only via <code>GET /api/terminals/external</code> (Win32 ctypes + POSIX <code>ps</code>) and shown as view-only cards in <code>#/terminals</code>; transcripts + <b>Session Outcomes Tracker</b>, <b>Resume in Terminal</b> (<code>claude --resume &lt;id&gt;</code>), <code>paneboard wrap &lt;cli&gt;</code>, and <code>paneboard shell-hook</code> (with <code>PANEBOARD_WRAPPED=1</code> recursion guard) are all shipped on <code>oss-prep</code> for Windows and macOS/Linux (optional POSIX <code>tmux</code> attach remains a follow-up).</div></div>
+        <div class="dec"><span class="n">2</span><div><b>Safety first</b>Localhost bind, per-start write token (<code>GET /api/csrf</code>, <code>X-Paneboard-Token</code> + legacy <code>X-Dock-Token</code>), Origin, Host &amp; <code>Sec-Fetch-Site</code> checks, dynamic SHA-256 Content-Security-Policy, strict/heuristic classifier, per-session exact-match allowlist, append-only HMAC audit, restart-persistent global kill switch (<code>paneboard-killswitch.json</code>).</div></div>
+        <div class="dec"><span class="n">3</span><div><b>MCP is read-only</b>Shows configured servers and copy-paste snippets. Never writes or runs them.</div></div>
+        <div class="dec"><span class="n">4</span><div><b>Distribution</b>Bundled downloads (no Python), uv/pipx, and the zero-backend <a href="../demo/index.html">static GitHub Pages demo</a> (<code>docs/demo/index.html</code>).</div></div>
+        <div class="dec"><span class="n">5</span><div><b>Phased build</b>Small phases, a checkpoint after each.</div></div>
+        <div class="dec"><span class="n">6</span><div><b>Windows + macOS parity</b>Every core feature works on both Windows and MacBook, zero Windows-only shortcuts. Windows uses ConPTY via optional <code>pywinpty</code> + Job Object tree kill (pipe fallback); macOS and Linux use Python stdlib <code>pty</code> + <code>termios</code> + <code>os.killpg</code> with <b>zero extra dependencies</b>. Same <code>vt_screen.py</code>, classifier, confirm modal, audit log, and Outcomes Tracker.</div></div>
+        <div class="dec"><span class="n">7</span><div><b>Grok bots and Muse are app tiles</b>Phone or desktop apps. A tile opens the app or page; no terminal control and no cost data.</div></div>
+        <div class="dec"><span class="n">8</span><div><b>No remote access in v0.1</b>Localhost only; the mobile view is the same page in a narrow window.</div></div>
+        <div class="dec"><span class="n">9</span><div><b>One codebase, calmer grouped sidebar</b>Same codebase as the existing dashboard, now organized on <code>oss-prep</code> into <b>Core Command</b> (Home, Terminals, Sessions, Tasks, Insights), a collapsible <b>Workspace &amp; Tools</b> group (My work, Open items, Favourites, MCP, Projects, Calendar, Toolbox, Team), and footer-pinned <b>Settings</b> — preserving all 14 routes.</div></div>
+        <div class="dec"><span class="n">10</span><div><b>One-time approvals only</b>The grid never sends "always allow"; that stays a choice inside the terminal.</div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PERSONAS -->
+<section id="personas" aria-labelledby="h-personas">
+  <div class="sec-head"><div><p class="eyebrow">01 · People</p><h2 id="h-personas">Personas and core stories</h2></div><p>Three people, one shared problem: work is spread across many terminal windows, and the window that needs you is never the one in front.</p></div>
+  <div class="grid g3">
+    <article class="glass pad persona">
+      <div class="p-top"><span class="av" style="--c:#5eead4" aria-hidden="true">MA</span><div><h3>Maya, solo developer</h3><small>Freelance full-stack, one laptop, 2 to 3 repos</small></div></div>
+      <dl class="kv">
+        <dt>Runs</dt><dd>Claude Code, <code>npm run dev</code>, <code>pytest -k</code>, a spare zsh</dd>
+        <dt>Goal</dt><dd>One window. Know at a glance what is running and what failed.</dd>
+        <dt>Pain</dt><dd>Alt-tabs between 5 terminals; misses that Claude has waited 10 minutes for a "yes"; no idea what today cost.</dd>
+      </dl>
+    </article>
+    <article class="glass pad persona">
+      <div class="p-top"><span class="av" style="--c:#7c9cff" aria-hidden="true">RK</span><div><h3>Ravi, team lead</h3><small>Leads 6 devs, owns repo policy and review</small></div></div>
+      <dl class="kv">
+        <dt>Runs</dt><dd>Agents on 4 repos, docker compose, release scripts</dd>
+        <dt>Goal</dt><dd>Let the team adopt agents without a surprise <code>git push --force</code> or leaked key.</dd>
+        <dt>Pain</dt><dd>No record of what was typed into which agent; tools that bind <code>0.0.0.0</code>; cloud dashboards he cannot approve.</dd>
+      </dl>
+    </article>
+    <article class="glass pad persona">
+      <div class="p-top"><span class="av" style="--c:#c4a1ff" aria-hidden="true">SJ</span><div><h3>Sam, agent power-user</h3><small>8 to 12 agents in parallel, git worktrees</small></div></div>
+      <dl class="kv">
+        <dt>Runs</dt><dd>Claude Code, Codex, Gemini CLI, agy; opens Grok bots and Muse from app tiles</dd>
+        <dt>Goal</dt><dd>Keep every agent unblocked and stay inside a daily budget.</dd>
+        <dt>Pain</dt><dd>Approvals pile up; the same <code>git pull</code> typed 6 times; token spend found only at month end.</dd>
+      </dl>
+    </article>
+  </div>
+  <div class="grid g3" style="margin-top:16px">
+    <div class="glass story"><p class="eyebrow">Story A · Maya</p><q>I want to launch Claude Code and a shell side by side in the same repo from one launcher, so that I can watch both and type into either without losing track.</q><p class="ac"><b>Done when:</b> launch takes 2 clicks; both panes stream live; input goes only to the focused pane; closing the browser tab does not kill the sessions.</p></div>
+    <div class="glass story" style="border-color:color-mix(in srgb,var(--amber) 40%,var(--line))"><p class="eyebrow">Story B · Sam</p><q>I want to be told the moment any agent waits for approval, and approve or deny from the grid, so that no agent sits idle.</q><p class="ac"><b>Done when:</b> a waiting state shows in under 2 s; the card shows the exact pending action; approve is one click plus a confirm if risky; a stale prompt is detected and refused.</p></div>
+    <div class="glass story" style="border-color:color-mix(in srgb,var(--mint) 40%,var(--line))"><p class="eyebrow">Story C · Ravi</p><q>I want every input sent through Paneboard to be confirmed when risky and written to an append-only log, with one switch to stop everything, so that I can let my team use it.</q><p class="ac"><b>Done when:</b> risky input is blocked server-side until confirmed; each send has an audit row with session, text (secrets redacted) and result; the kill switch ends all sessions and blocks new sends.</p></div>
+  </div>
+</section>
+
+<!-- STORYBOARD -->
+<section id="storyboard" aria-labelledby="h-sb">
+  <div class="sec-head"><div><p class="eyebrow">02 · Storyboard</p><h2 id="h-sb">Ten scenes, first run to cross-agent handoff</h2></div><p>Each panel is a mock of the real screen layout. Below it: what the user does, how Paneboard responds, and the edge and error states the build must handle.</p></div>
+  <div class="frames">
+
+    <!-- 1 -->
+    <figure class="glass frame" aria-labelledby="f1">
+      <div class="frame-h"><span class="num">1</span><h3 id="f1">First run: find my tools</h3><span class="pill ok">Shipped · Onboarding</span></div>
+      <div class="panel m" role="img" aria-label="Onboarding screen. Detected tools: Claude Code, Codex, Gemini CLI, PowerShell, bash and npm found. agy not on PATH. Grok bots and Muse appear as app tiles. Three tracked repos are ticked. Server is bound to 127.0.0.1 with a per-start token.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/welcome</span><span class="lock">local · token</span></div>
+        <div class="m-main" style="padding:12px">
+          <div class="m-title">Welcome to Paneboard <span class="sp"></span><span class="chip">Step 2 of 3 · Sources</span></div>
+          <div class="muted">We looked on PATH. Nothing was run except <span class="mono">--version</span> (3 s timeout).</div>
+          <div class="split" style="grid-template-columns:1.2fr 1fr">
+            <div class="list">
+              <div class="li"><span class="cbx on"></span><span class="ico c-cl">CC</span><span class="grow"><b>Claude Code</b> <span class="sub">2.x · ~/.local/bin/claude</span></span><span class="st run">found</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-cx">CX</span><span class="grow"><b>Codex</b> <span class="sub">npm global</span></span><span class="st run">found</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-gm">GE</span><span class="grow"><b>Gemini CLI</b> <span class="sub">auth needed</span></span><span class="st wait">login</span></div>
+              <div class="li"><span class="cbx"></span><span class="ico c-gm">AG</span><span class="grow"><b>agy</b> <span class="sub">not on PATH</span></span><span class="st idle">missing</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-gk">GK</span><span class="grow"><b>Grok bots</b> <span class="sub">app tile · opens the app</span></span><span class="st view">tile</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-mu">MU</span><span class="grow"><b>Muse</b> <span class="sub">app tile · opens the page</span></span><span class="st view">tile</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-sh">&gt;_</span><span class="grow"><b>pwsh · bash · npm · pytest · docker</b></span><span class="st run">5</span></div>
+            </div>
+            <div class="list">
+              <b>Tracked repos</b>
+              <div class="li"><span class="cbx on"></span><span class="grow">app-frontend <span class="sub">develop</span></span></div>
+              <div class="li"><span class="cbx on"></span><span class="grow">app-backend <span class="sub">developer</span></span></div>
+              <div class="li"><span class="cbx on"></span><span class="grow">pane-oss-prep <span class="sub">main</span></span></div>
+              <div class="li"><span class="cbx"></span><span class="grow muted">+ Add folder</span></div>
+              <div class="banner" style="background:color-mix(in srgb,var(--mint) 12%,transparent);border:1px solid color-mix(in srgb,var(--mint) 40%,transparent)"><svg class="i" style="width:12px;height:12px"><use href="#i-shield"/></svg>Bound to 127.0.0.1 only</div>
+              <div class="mrow"><span class="sp"></span><span class="mb">Back</span><span class="mb pri">Finish</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        Maya opens Paneboard for the first time. It finds her tools, marks which ones are ready, and asks which repos to track.
+        <div class="beats"><div class="beat"><b>User action</b>Reviews auto-detected CLIs and zero-config <b>discovered local repos</b> (basenames only from transcripts and common workspace folders), adds repos to config, and opens Home.</div><div class="beat"><b>System response</b><span class="mono">GET /api/onboarding/status</span> returns detected CLIs, PTY readiness, configured repos, and <span class="mono">discoveredRepos</span> (basenames only — zero full-path leakage) so new users see immediately what Paneboard can track.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>No CLI found: only shells listed; tip links to adapter docs.</li>
+          <li>Grok bots and Muse are phone or desktop apps: they appear as app tiles that open the app or page, never in a terminal, with no cost data.</li>
+          <li>CLI found but not logged in: shown as "login"; we never read or copy its credential files.</li>
+          <li><span class="mono">--version</span> hangs or prompts: killed at 3 s, marked "unknown version".</li>
+          <li>Windows: <span class="mono">where.exe</span> finds <span class="mono">.cmd</span> shims; we show the real path we will launch.</li>
+          <li>Port 8765 busy: pick another port with <span class="mono">--port</span>; the per-start write token is fetched via <span class="mono">GET /api/csrf</span> (never placed in the URL).</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 2 -->
+    <figure class="glass frame" aria-labelledby="f2">
+      <div class="frame-h"><span class="num">2</span><h3 id="f2">Claude and a shell, side by side</h3><span class="pill ok">Shipped · 1 | 2 | 4 split</span></div>
+      <div class="panel m" role="img" aria-label="Two terminal panes. Left: Claude Code session in app-frontend editing a React component. Right: PowerShell running npm test with 42 passing tests. Each pane has an input bar.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/sessions?layout=2</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg class="on"><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">Sessions <span class="chip">app-frontend</span><span class="sp"></span><span class="mb">Layout 1 | <b>2</b> | 4</span><span class="mb pri">+ Launch</span></div>
+            <div class="split">
+              <div class="pane">
+                <div class="pane-h"><span class="ico c-cl">CC</span>claude #1<span class="sp"></span><span class="st run">running</span></div>
+                <div class="t">
+                  <div class="l"><span class="b">&gt;</span> fix the price label on mobile</div>
+                  <div class="l d">  Read src/components/PriceTag.jsx</div>
+                  <div class="l d">  Edit PriceTag.jsx  +6 -2</div>
+                  <div class="l"><span class="g">✓</span> Updated breakpoint to 480px</div>
+                  <div class="l d">  ⎿ 12.4k tokens · $0.09</div>
+                </div>
+                <div class="inbar"><span class="f">Message claude #1…</span><span class="mb">Send</span></div>
+              </div>
+              <div class="pane">
+                <div class="pane-h"><span class="ico c-sh">&gt;_</span>pwsh #2<span class="sp"></span><span class="st idle">idle 4s</span></div>
+                <div class="t">
+                  <div class="l"><span class="g">PS</span> app-frontend&gt; npm test -- PriceTag</div>
+                  <div class="l d">PASS src/__tests__/PriceTag.test.jsx</div>
+                  <div class="l"><span class="g">Tests: 42 passed</span>, 42 total</div>
+                  <div class="l d">Time: 3.18 s</div>
+                  <div class="l"><span class="g">PS</span> app-frontend&gt; <span style="background:var(--t-text);color:var(--t-bg)"> </span></div>
+                </div>
+                <div class="inbar"><span class="f">git diff --stat</span><span class="mb pri">Send ⏎</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        From the Launcher, Maya starts Claude Code in her repo, then a PowerShell in the same folder. Both stream live and keep running if she closes the tab.
+        <div class="beats"><div class="beat"><b>User action</b>Launch → Claude Code → app-frontend → Launch. Then "+ Shell here". Types in the right pane.</div><div class="beat"><b>System response</b>Spawns 2 PTYs owned by the server, assigns ids <span class="mono">claude#1</span>, <span class="mono">pwsh#2</span>, streams output, logs each send to audit.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Working dir missing or not a repo: launch blocked with "folder not found", repo list refreshes.</li>
+          <li>Windows without pywinpty or ConPTY support: falls back to pipe mode; full-screen TUIs show a "limited rendering" badge.</li>
+          <li>Pane narrower than 80 columns: Claude TUI warns; we offer layout 1.</li>
+          <li>Process exits: pane turns "exited (code 1)", scrollback kept, "Relaunch" button.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 3 -->
+    <figure class="glass frame" aria-labelledby="f3">
+      <div class="frame-h"><span class="num">3</span><h3 id="f3">An agent waits: approve from the grid</h3><span class="pill ok">Shipped · Card Approve/Deny</span></div>
+      <div class="panel m" role="img" aria-label="Mission control grid with five agent cards. Codex card is amber and waiting to run git push origin feat/price. A toast says Codex needs approval. A confirm dialog asks to approve a risky git push and shows it will send key 1 then Enter to codex number 3.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/home</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg class="on"><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">Mission control <span class="chip">6 sessions</span><span class="chip" style="color:var(--amber)">1 waiting</span><span class="sp"></span><span class="mb no">Kill all</span></div>
+            <div class="cards">
+              <div class="ac"><div class="ac-h"><span class="ico c-cl">CC</span><span class="nm">claude #1</span><span class="st run">run</span></div><div class="tk">PriceTag mobile fix</div><div class="out">✓ Updated breakpoint</div></div>
+              <div class="ac hl"><div class="ac-h"><span class="ico c-cx">CX</span><span class="nm">codex #3</span><span class="st wait">wait</span></div><div class="tk">Push feat/price</div><div class="out" style="color:var(--t-amber)">Run: git push origin feat/price?</div><div class="ft"><span class="mb ok">Approve</span><span class="mb no">Deny</span></div></div>
+              <div class="ac"><div class="ac-h"><span class="ico c-gm">GE</span><span class="nm">gemini #4</span><span class="st idle">idle</span></div><div class="tk">Summarise logs</div><div class="out">Done. 3 findings.</div></div>
+              <div class="ac er"><div class="ac-h"><span class="ico c-py">PY</span><span class="nm">pytest #5</span><span class="st err">exit 1</span></div><div class="tk">tests/test_mcp_scan.py</div><div class="out" style="color:var(--t-rose)">2 failed, 31 passed</div></div>
+            </div>
+          </div>
+        </div>
+        <div class="toast" style="top:40px"><b><svg class="i" style="width:11px;height:11px;color:var(--amber)"><use href="#i-bell"/></svg> codex #3 needs approval</b><span class="muted">waiting 0:12 · git push</span></div>
+        <div class="overlay" style="background:rgba(5,8,16,.35);place-items:end center;padding-bottom:12px">
+          <div class="dlg"><h4><svg class="i" style="width:13px;height:13px;color:var(--rose)"><use href="#i-alert"/></svg>Approve a risky action?</h4>
+            <div class="warnbox">git push origin feat/price<br><span style="color:var(--rose)">rule: git-push · severity medium</span></div>
+            <div class="muted">Sends <span class="mono">1 ⏎</span> to <b>codex #3</b> only. Logged to audit.</div>
+            <div class="row"><span class="mb">Cancel</span><span class="mb no">Deny</span><span class="mb pri">Approve once</span></div></div>
+        </div>
+      </div>
+      <figcaption>
+        Sam is in another app. Codex asks to push. The browser notification and the amber card show the exact action; he approves without opening the terminal.
+        <div class="beats"><div class="beat"><b>User action</b>Clicks the notification, presses Approve on the card, then "Approve once" in the confirm.</div><div class="beat"><b>System response</b>Re-checks the prompt is still pending, sends the adapter's approve keys, card returns to running, audit row <span class="mono">approve codex#3</span>.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Prompt already answered in the pane: "No longer waiting", nothing sent.</li>
+          <li>Prompt shape not recognised: card says "Waiting (unknown prompt)" with "Open terminal" only.</li>
+          <li>External (view-only) session waiting: badge shows, Approve disabled: "Started outside Paneboard".</li>
+          <li>Notifications blocked: tab title shows <span class="mono">(1) Paneboard</span> and favicon dot.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 4 -->
+    <figure class="glass frame" aria-labelledby="f4">
+      <div class="frame-h"><span class="num">4</span><h3 id="f4">One command, several terminals</h3><span class="pill ok">Shipped · Ctrl+B</span></div>
+      <div class="panel m" role="img" aria-label="Broadcast panel. Three shell panes selected, two agent panes excluded. Command git pull --ff-only. Preview shows three targets ready; one bash pane is busy and will be skipped.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/sessions?layout=4</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg class="on"><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title"><svg class="i" style="width:13px;height:13px"><use href="#i-cast"/></svg>Broadcast <span class="chip">3 of 5 selected</span><span class="sp"></span><span class="mb">Esc to exit</span></div>
+            <div class="inbar" style="border:1px solid var(--accent);border-radius:7px"><span class="f" style="color:var(--text)">git pull --ff-only</span><span class="mb pri">Preview</span></div>
+            <div class="list">
+              <div class="li"><span class="cbx on"></span><span class="ico c-sh">&gt;_</span><span class="grow"><b>pwsh #2</b> <span class="sub">app-frontend · at prompt</span></span><span class="st run">ready</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-sh">&gt;_</span><span class="grow"><b>bash #6</b> <span class="sub">app-backend · at prompt</span></span><span class="st run">ready</span></div>
+              <div class="li"><span class="cbx on"></span><span class="ico c-sh">&gt;_</span><span class="grow"><b>bash #7</b> <span class="sub">pane-oss-prep · npm run build</span></span><span class="st wait">busy · skip</span></div>
+              <div class="li" style="opacity:.6"><span class="cbx"></span><span class="ico c-cl">CC</span><span class="grow"><b>claude #1</b> <span class="sub">agents excluded by default</span></span><span class="chip">off</span></div>
+              <div class="li" style="opacity:.6"><span class="cbx"></span><span class="ico c-cx">CX</span><span class="grow"><b>codex #3</b> <span class="sub">agents excluded by default</span></span><span class="chip">off</span></div>
+            </div>
+            <div class="mrow"><span class="muted">Risk check: <b style="color:var(--mint)">safe</b> on all targets</span><span class="sp"></span><span class="mb pri">Send to 2</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        Ravi needs every repo up to date. He picks the shell panes, types once, previews per-target status, then sends.
+        <div class="beats"><div class="beat"><b>User action</b>Ctrl+B, ticks panes, types <span class="mono">git pull --ff-only</span>, Preview, Send.</div><div class="beat"><b>System response</b>Classifies once per target, sends to 2 ready panes, skips the busy one, one audit row per target with a shared broadcast id.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Any target matches a risky rule: the whole broadcast needs one confirm listing every target.</li>
+          <li>Mixed shells (pwsh + bash) and shell-specific syntax (<span class="mono">&amp;&amp;</span>, <span class="mono">$env:</span>): warning before send.</li>
+          <li>Agent panes: only after an explicit "Include agents" toggle per broadcast.</li>
+          <li>Target exits mid-send: marked failed in the result strip; others continue.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 5 -->
+    <figure class="glass frame" aria-labelledby="f5">
+      <div class="frame-h"><span class="num">5</span><h3 id="f5">Token budget alert before it hurts</h3><span class="pill ok">Shipped · Pause toggle</span></div>
+      <div class="panel m" role="img" aria-label="Insights page with amber banner: 92 percent of the 2.0 million daily token budget used. Tokens today 1.84 million, weekly 6.4 million of 10 million. Token bars per source; Grok bots and Muse app tiles show no usage data.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/insights</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg class="on"><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="banner amber"><svg class="i" style="width:13px;height:13px;color:var(--amber)"><use href="#i-alert"/></svg>92% of today's 2.0M token budget used<span class="sp" style="flex:1"></span><span class="chip" style="color:var(--amber)">warn ≥80%</span></div>
+            <div class="kpis">
+              <div class="kpi"><small>Today (tokens)</small><b>1.84M / 2.0M</b></div>
+              <div class="kpi"><small>This week</small><b>6.4M / 10M</b></div>
+              <div class="kpi"><small>Cache hit</small><b>71%</b></div>
+            </div>
+            <div class="list">
+              <div class="li"><span class="ico c-cl">CC</span><span style="width:66px">Claude Code</span><span class="grow"><span class="bar" style="--c:var(--amber)"><i style="width:78%"></i></span></span><b>1.28M</b></div>
+              <div class="li"><span class="ico c-gm">AG</span><span style="width:66px">agy</span><span class="grow"><span class="bar" style="--c:var(--mint)"><i style="width:36%"></i></span></span><b>560k</b></div>
+              <div class="li"><span class="ico c-gk">GK</span><span style="width:66px">app tiles</span><span class="grow muted">Grok bots · Muse: no usage data</span><b class="muted">n/a</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        At the top of <span class="mono">#/insights</span>, <b>Leadership Wins &amp; Delivered Value</b> (<span class="mono">GET /api/insights/impact</span>) summarizes plain-English wins across 5 business categories (<b>New Features</b>, <b>SEO, Content &amp; Marketing</b>, <b>Performance &amp; Reliability</b>, <b>CI/CD, DevOps &amp; Release</b>, and <b>Security &amp; Quality</b>) paired with tokens used and 1-click <b>Copy Leadership Update</b> (Executive summary vs Engineering detail). Below it, Sam sets optional daily and weekly token budgets in <span class="mono">paneboard.config.json</span>: at 80% the card turns amber (<span class="mono">warn</span>); at 100% it marks <span class="mono">over</span>. Running work is never killed automatically.
+        <div class="beats"><div class="beat"><b>User action</b>Reviews delivered wins by business category, toggles Executive vs Engineering detail to copy a Leadership Update, and checks token budgets when approaching 80%.</div><div class="beat"><b>System response</b><span class="mono">paneboard/impact_summary.py</span> aggregates session outcomes + direct repo commits + token totals via <span class="mono">GET /api/insights/impact</span>; <span class="mono">paneboard/budget.py</span> computes local transcript tokens via <span class="mono">GET /api/budget</span> with <span class="mono">ok</span> / <span class="mono">warn</span> (≥80%) / <span class="mono">over</span> (≥100%).</div></div>
+        <div class="edge"><b>Design notes &amp; edge states</b><ul>
+          <li><b>Tokens only in v0.1</b>: deliberate choice in <span class="mono">budget.py</span> — no fragile dollar price table to go stale; numbers reflect local logs, not any vendor's enforced plan limit.</li>
+          <li>No usage for shells, or for app tiles (Grok bots, Muse): "n/a", never a fake 0.</li>
+          <li>Unconfigured or invalid <span class="mono">budgets</span> key: fails inactive (<span class="mono">{"configured": false}</span>) with a short doctor/config notice.</li>
+          <li><b>Pause new launches (shipped)</b>: toggle in Insights (<span class="mono">POST /api/terminals/budget-pause</span>) blocks new launches with HTTP 409 <span class="mono">budget_paused</span> (explicit override supported) without killing running work. Live per-session terminal usage remains planned beyond v0.1.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 6 -->
+    <figure class="glass frame" aria-labelledby="f6">
+      <div class="frame-h"><span class="num">6</span><h3 id="f6">MCP: see what is wired, copy what you need</h3><span class="pill ok">Shipped · Read-only</span></div>
+      <div class="panel m" role="img" aria-label="MCP page listing servers from four config files. github server from user Claude config. A repo .mcp.json server is flagged: runs npx with an unpinned package and has a secret-looking env value which is masked. A copy snippet panel shows JSON for Codex.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/mcp</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg class="on"><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">MCP servers <span class="chip">4 config files · 7 servers</span><span class="sp"></span><span class="chip" style="color:var(--violet)">read-only · never started</span></div>
+            <div class="split" style="grid-template-columns:1.25fr 1fr">
+              <div class="list">
+                <div class="li"><span class="grow"><b>github</b> <span class="sub">~/.claude.json · http</span></span><span class="st run">ok</span></div>
+                <div class="li"><span class="grow"><b>playwright</b> <span class="sub">~/.codex/config.toml · stdio</span></span><span class="st run">ok</span></div>
+                <div class="li" style="border-color:var(--amber)"><span class="grow"><b>helper-tools</b> <span class="sub">repo/.mcp.json · npx</span></span><span class="st wait">2 flags</span></div>
+                <div class="li"><span class="grow"><b>filesystem</b> <span class="sub">gemini settings.json</span></span><span class="st run">ok</span></div>
+                <div class="li"><span class="grow"><b>broken.json</b> <span class="sub">parse error line 14</span></span><span class="st err">invalid</span></div>
+              </div>
+              <div class="list">
+                <b>helper-tools</b>
+                <div class="banner amber" style="font-weight:600">npx package not pinned to a version</div>
+                <div class="banner amber" style="font-weight:600">env API_KEY looks like a secret: ••••3f</div>
+                <div class="snip">"helper-tools": {
+  "command": "npx",
+  "args": ["-y","helper@1.4.2"]
+}</div>
+                <div class="mrow"><span class="mb">Claude</span><span class="mb pri">Codex</span><span class="mb">Gemini</span><span class="sp"></span><span class="mb">Copy</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        Ravi audits which MCP servers his team's repos pull in. Paneboard only parses the files: it never starts, installs or edits a server.
+        <div class="beats"><div class="beat"><b>User action</b>Opens MCP, selects the flagged server, copies a pinned snippet in Codex TOML format.</div><div class="beat"><b>System response</b>The snippet is copied with secret values replaced by <span class="mono">&lt;YOUR_KEY&gt;</span>; nothing is written to disk.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Malicious <span class="mono">.mcp.json</span> (huge, deep, odd paths): size and depth limits, values shown as escaped text.</li>
+          <li>Parse error: file listed with line number, other files still shown.</li>
+          <li>Flags: <span class="mono">curl | sh</span>, unpinned <span class="mono">npx/uvx</span>, absolute paths outside home, env secrets.</li>
+          <li>Same server name in two scopes: shows which one wins per CLI (assumed precedence, marked).</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 7 -->
+    <figure class="glass frame" aria-labelledby="f7">
+      <div class="frame-h"><span class="num">7</span><h3 id="f7">Favourites: my morning in one click</h3><span class="pill ok">Shipped · Launch groups</span></div>
+      <div class="panel m" role="img" aria-label="Favourites page. Launch groups: FE morning with Claude Code, npm start and pytest watch. BE debug with Codex and docker compose logs. Pinned commands list with git status and npm test. One pinned command git push is marked always confirm.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/favourites</span><span class="lock">local · token</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg class="on"><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">Favourites <span class="sp"></span><span class="mb">+ Save current layout</span></div>
+            <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+              <div class="ac"><div class="ac-h"><svg class="i" style="width:12px;height:12px;color:var(--amber)"><use href="#i-star"/></svg><span class="nm">FE morning</span></div><div class="mrow"><span class="ico c-cl">CC</span><span class="ico c-np">np</span><span class="ico c-py">PY</span><span class="muted">app-frontend</span></div><div class="ft"><span>layout 2 · 3 panes</span><span class="sp"></span><span class="mb pri">Launch all</span></div></div>
+              <div class="ac"><div class="ac-h"><svg class="i" style="width:12px;height:12px;color:var(--amber)"><use href="#i-star"/></svg><span class="nm">BE debug</span></div><div class="mrow"><span class="ico c-cx">CX</span><span class="ico c-dk">dk</span><span class="muted">app-backend</span></div><div class="ft"><span>layout 2 · 2 panes</span><span class="sp"></span><span class="mb pri">Launch all</span></div></div>
+            </div>
+            <b>Pinned commands</b>
+            <div class="list">
+              <div class="li"><span class="mono grow">git status -sb</span><span class="chip">any shell</span><span class="mb">Run in…</span></div>
+              <div class="li"><span class="mono grow">npm test -- --watch=false</span><span class="chip">FE</span><span class="mb">Run in…</span></div>
+              <div class="li"><span class="mono grow">git push origin HEAD</span><span class="chip" style="color:var(--rose)">always confirm</span><span class="mb">Run in…</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        Maya saves today's layout as "FE morning". Tomorrow one click relaunches the same 3 sessions in the same folders and panes.
+        <div class="beats"><div class="beat"><b>User action</b>Clicks "Launch all" on FE morning.</div><div class="beat"><b>System response</b>Launches 3 sessions in order, opens Sessions in layout 2, shows a progress strip; each launch is an audit row.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Folder moved or adapter uninstalled: that pane is skipped with "Fix preset"; others still start.</li>
+          <li>Pinned risky command: never pre-approved; confirm on every run.</li>
+          <li>Kill switch on: Launch all disabled with the reason.</li>
+          <li>Presets store env key names only, never values.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 8 -->
+    <figure class="glass frame" aria-labelledby="f8">
+      <div class="frame-h"><span class="num">8</span><h3 id="f8">Mobile glance</h3><span class="pill ok">Shipped · Glance bar</span></div>
+      <div class="panel" style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap" role="img" aria-label="Phone-width layout. Summary: 6 sessions, 1 waiting, 1 error, 1.84 million tokens today. Stacked compact cards. Codex is waiting with an Open button. Approve is dimmed in the compact layout and Open shows the full prompt.">
+        <div class="phone"><div class="notch"></div><div class="pbody">
+          <div class="mrow"><b style="font-size:12px">Paneboard</b><span class="sp"></span><span class="chip">glance</span></div>
+          <div class="kpis"><div class="kpi"><small>Live</small><b>6</b></div><div class="kpi"><small>Wait</small><b style="color:var(--amber)">1</b></div><div class="kpi"><small>Err</small><b style="color:var(--rose)">1</b></div></div>
+          <div class="ac hl"><div class="ac-h"><span class="ico c-cx">CX</span><span class="nm">codex #3</span><span class="st wait">wait 3m</span></div><div class="tk">git push origin feat/price</div><div class="ft"><span class="mb">Approve</span><span class="sp"></span><span class="mb">Open</span></div></div>
+          <div class="ac er"><div class="ac-h"><span class="ico c-py">PY</span><span class="nm">pytest #5</span><span class="st err">exit 1</span></div><div class="tk">2 failed</div></div>
+          <div class="ac"><div class="ac-h"><span class="ico c-cl">CC</span><span class="nm">claude #1</span><span class="st run">run</span></div></div>
+          <div class="muted" style="font-size:11px;text-align:center">1.84M tokens today · local page</div>
+        </div></div>
+      </div>
+      <figcaption>
+        At phone width the grid collapses to a status list: counts first, waiting and failed sessions on top. In v0.1 this is the same localhost page in a narrow window; there is no remote access in v0.1 (decided, Q3).
+        <div class="beats"><div class="beat"><b>User action</b>Glances, taps a waiting card to read the full prompt.</div><div class="beat"><b>System response</b>Shows the last 40 lines; Approve opens the same confirm as on desktop. No remote access in v0.1.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Connection lost: "Offline since 10:42" banner, last known state greyed, no stale actions.</li>
+          <li>Many sessions: grouped by repo, collapsed by default.</li>
+          <li>Reduced motion: no pulsing on waiting cards; colour plus text label always.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 9 -->
+    <figure class="glass frame" aria-labelledby="f9">
+      <div class="frame-h"><span class="num">9</span><h3 id="f9">Session outcomes tracker (Windows + macOS)</h3><span class="pill ok">Shipped · Win + macOS</span></div>
+      <div class="panel m" role="img" aria-label="Sessions page switched to the Outcomes tracker sub-tab. Filter pills show counts for All, Not merged, Uncommitted, Done in dev, and Done in prod. Four session rows map a redacted problem statement to commit SHAs and resolution pills: Done in prod, Done in dev, Not merged with an In review manual override, and Uncommitted. Each row has an Open transcript button.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/sessions</span><span class="lock">local · read-only git</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg class="on"><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">Sessions <span class="mb">Transcripts</span><span class="mb pri">Outcomes tracker</span><span class="sp"></span><span class="chip">30d</span><span class="mb">Refresh</span></div>
+            <div class="mrow">
+              <span class="chip" style="border-color:var(--accent);color:var(--text)">All 14</span>
+              <span class="st wait">Not merged 2</span>
+              <span class="st wait">Uncommitted 1</span>
+              <span class="st view">Done in dev 4</span>
+              <span class="st run">Done in prod 7</span>
+            </div>
+            <div class="list">
+              <div class="li"><span class="ico c-cl">CC</span><span class="grow"><b>Fix price label breakpoint on mobile</b> <span class="sub">app-frontend · a1b2c3d</span></span><span class="st run">Done in prod</span><span class="mb">Open transcript</span></div>
+              <div class="li"><span class="ico c-gm">AG</span><span class="grow"><b>Add read-only branch resolution check</b> <span class="sub">app-backend · f8e9d0c</span></span><span class="st view">Done in dev</span><span class="mb">Open transcript</span></div>
+              <div class="li" style="border-color:var(--amber)"><span class="ico c-cl">CC</span><span class="grow"><b>Draft cross-platform PTY wrapper spec</b> <span class="sub">pane-oss-prep · 3c4d5e6 · Override: In review</span></span><span class="st wait">Not merged</span><span class="mb">Open transcript</span></div>
+              <div class="li"><span class="ico c-cl">CC</span><span class="grow"><b>Audit dark-mode contrast on session cards</b> <span class="sub">app-frontend · 2 dirty files</span></span><span class="st wait">Uncommitted</span><span class="mb">Open transcript</span></div>
+            </div>
+            <div class="mrow"><span class="muted">100% stdlib · read-only <span class="mono">git --no-optional-locks</span></span><span class="sp"></span><span class="chip">Resume in Terminal shipped</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        At the end of the week, Maya opens <b>Outcomes tracker</b> inside <span class="mono">#/sessions</span> — or the <b>Owner Review Queue</b> at the top of <span class="mono">#/tasks</span> — to verify which Jira stories and ad-hoc Claude Code / <span class="mono">agy</span> asks (customer observations, screenshots/UI fixes, error log fixes) shipped to prod, landed in dev, or remain open.
+        <div class="beats"><div class="beat"><b>User action</b>Filters by <b>Open / Pending / Closed</b> or origin (Jira vs Ad-hoc), reviews full cause/problem statements and <span class="mono">Dev ✓ / Prod ⏳</span> badges, sets an owner status override, or clicks <b>Add to My Tasks</b> / <b>Open transcript</b>.</div><div class="beat"><b>System response</b><span class="mono">GET /api/sessions/outcomes</span> extracts redacted prompts, Jira keys (cross-linked to cached Jira issues with zero live network calls), ad-hoc cause types, commit SHAs, <span class="mono">devDone</span>/<span class="mono">prodDone</span> flags, and <span class="mono">ownerStatus</span> (<span class="mono">open</span>/<span class="mono">pending</span>/<span class="mono">closed</span>), persisting overrides locally via <span class="mono">/api/state</span>.</div></div>
+        <div class="edge"><b>Edge and error states</b><ul>
+          <li>Cross-platform Windows + macOS path decoding: handles both Windows (<span class="mono">C--Repo-...</span>) and macOS (<span class="mono">-Users-...</span>) Claude project folders (including hyphens in repo names) plus Antigravity workspaces; never leaks full filesystem paths in API responses.</li>
+          <li>Conservative mixed-commit rule: if a session has one commit in <span class="mono">main</span> and another still on a feature branch, session status stays <b>Not merged</b> so forgotten commits never look done.</li>
+          <li>Repo not in <span class="mono">sources.git.repos</span>: shown as <b>Untracked</b>; dirty working tree with no commits shows <b>Uncommitted</b>; clean repo with no commits shows <b>No commits</b>.</li>
+          <li>Read-only guarantee: uses <span class="mono">git --no-optional-locks</span> with timeouts; never fetches, pushes, or mutates repos.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+
+    <!-- 10 -->
+    <figure class="glass frame" aria-labelledby="f10">
+      <div class="frame-h"><span class="num">10</span><h3 id="f10">Opt-in Pane Relay / Cross-Agent Handoff</h3><span class="pill ok">Shipped · Off by default</span></div>
+      <div class="panel m" role="img" aria-label="Two managed panes in app-backend with opt-in Pane Relay enabled. Left pane: Claude Code idle after commit a1b2c3d. Right pane: agy validator idle after running tests and reporting one failing assertion. A Draft and Confirm relay banner prepares the findings for Claude Code's input bar, showing round 1 of 3, idle-only delivery, and Send findings back to claude number 1.">
+        <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/terminals?relay=opt-in</span><span class="lock">local · Draft &amp; Confirm</span></div>
+        <div class="m-body">
+          <div class="m-rail"><svg><use href="#i-home"/></svg><svg class="on"><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+          <div class="m-main">
+            <div class="m-title">Pane Relay <span class="chip">app-backend · Win + macOS</span><span class="sp"></span><span class="chip" style="color:var(--mint)">Draft &amp; Confirm</span><span class="chip">Round 1/3</span></div>
+            <div class="split">
+              <div class="pane">
+                <div class="pane-h"><span class="ico c-cl">CC</span>claude #1 <span class="sub">coder</span><span class="sp"></span><span class="st idle">idle</span></div>
+                <div class="t">
+                  <div class="l"><span class="g">✓</span> [feat/sync a1b2c3d] Add retry backoff</div>
+                  <div class="l d">  2 files changed, +41 -8</div>
+                </div>
+                <div class="inbar"><span class="f" style="color:var(--text)">Draft from agy #2: fix timeout edge case…</span><span class="mb pri">Confirm send</span></div>
+              </div>
+              <div class="pane">
+                <div class="pane-h"><span class="ico c-gm">AG</span>agy #2 <span class="sub">validator</span><span class="sp"></span><span class="st idle">idle</span></div>
+                <div class="t">
+                  <div class="l"><span class="b">&gt;</span> Validate commit a1b2c3d</div>
+                  <div class="l"><span class="r">FAIL</span> test_retry_cap: expected 3, got 4</div>
+                  <div class="l d">  1 failure · 18 passed</div>
+                </div>
+                <div class="inbar"><span class="mb">Send commit → agy #2</span><span class="sp"></span><span class="mb pri">Send findings → claude #1</span></div>
+              </div>
+            </div>
+            <div class="mrow"><span class="muted">Optional trigger: <span class="mono">Watch HEAD</span> (off by default · max 2–3 rounds)</span><span class="sp"></span><span class="chip">idle-only · audited</span></div>
+          </div>
+        </div>
+      </div>
+      <figcaption>
+        Sam pairs Claude Code (coder) and Antigravity <span class="mono">agy</span> (validator) in the same repo on Windows or macOS. Pane Relay stays <b>off by default</b> and is always available when opted in — either as <b>1-click manual handoff</b> ("Send commit to pane X" / "Send findings back to pane Y") or as an <b>optional commit-triggered relay</b> (watch <span class="mono">HEAD</span> → ask validator pane → draft findings into coder pane's input bar, or capped auto-relay max 2–3 rounds).
+        <div class="beats"><div class="beat"><b>User action</b>Opts in for the pair, clicks "Send commit → agy #2" (or enables Watch HEAD), reviews the drafted findings in <span class="mono">claude #1</span>, and clicks Confirm send.</div><div class="beat"><b>System response</b>Waits until the target pane is <span class="mono">idle</span>, runs <span class="mono">safety.classify_input</span> + high-risk confirm if needed, logs the relay to <span class="mono">paneboard-audit.jsonl</span>, and stops cleanly at the round cap or kill switch.</div></div>
+        <div class="edge"><b>Mandatory safety guardrails</b><ul>
+          <li><b>Off by default, Draft &amp; Confirm default</b>: never runs silent infinite ping-pong; optional auto-relay is strictly capped at 2–3 rounds.</li>
+          <li><b>Idle-only delivery</b>: never injects into a pane that is <span class="mono">running</span> or <span class="mono">waiting</span> for approval.</li>
+          <li><b>Same server policy</b>: every relayed message passes through <span class="mono">safety.classify_input</span>, high-risk confirm (typed session ID when high), <span class="mono">paneboard-audit.jsonl</span>, and the global kill switch.</li>
+          <li><b>Cross-platform</b>: works identically on Windows and macOS across any pair of managed panes in the same tracked repo.</li>
+        </ul></div>
+      </figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- IA -->
+<section id="ia" aria-labelledby="h-ia">
+  <div class="sec-head"><div><p class="eyebrow">03 · Structure</p><h2 id="h-ia">Information architecture and nav map</h2></div><p><b>v0.1 preview on <code>oss-prep</code></b> preserves all 14 routes in <code>ROUTES</code> (<code>paneboard/static/index.html</code>) inside a <b>calmer grouped sidebar</b>: <b>Core Command</b> (Home, flag-gated Terminals, Sessions, Tasks, Insights), a collapsible <b>Workspace &amp; Tools</b> group (My work, Open items, Favourites, MCP, Projects, Calendar, Toolbox, Team), and footer-pinned <b>Settings</b>. Waves 1–7 ship <b>Insights → Leadership Wins &amp; Delivered Value</b>, <b>Tasks → Owner Review Queue</b> (Jira + ad-hoc asks), zero-config local repo discovery (<code>discoveredRepos</code>), split layouts (<code>1 | 2 | 4</code>), one-click card Approve/Deny, Broadcast (<code>Ctrl+B</code>), Opt-in Pane Relay, external terminal auto-discovery, <code>paneboard wrap</code> &amp; <code>shell-hook</code>, Session Outcomes Tracker + Resume in Terminal, Token budgets + Pause new launches, Favourites Launch groups &amp; Pinned commands, Settings Safety &amp; Audit panel, and the Mobile glance bar.</p></div>
+  <div class="ia">
+    <div class="glass pad">
+      <svg class="mapsvg" viewBox="0 0 420 492" role="img" aria-labelledby="mapT mapD">
+        <title id="mapT">Paneboard navigation map: v0.1 preview vs target IA</title>
+        <desc id="mapD">Four target groups. Command: Home (productivity home + First-run Onboarding card), Terminals (shipped flag-gated page with 1/2/4 split panes, card Approve/Deny, Broadcast, Opt-in Pane Relay, persistent kill switch, VT screen, and responsive Mobile glance bar), Sessions (read-only transcripts + Outcomes tracker + Resume in Terminal). Work: Tasks (plus My work and Open items), Favourites (shipped with Launch groups and Pinned commands), Toolbox (shipped). Observe: Insights (shipped with token budgets and Pause new launches), MCP (shipped read-only scan), Audit log (in Terminals and Settings Safety and Audit panel). System: Settings (with Safety and Audit panel), Workspace optional group (Calendar, Projects, Team). Amber arrows show the approval flow from notification to agent card, terminal pane, and audit log.</desc>
+        <text class="grp" x="10" y="18">COMMAND</text>
+        <g class="nd ext"><rect x="10" y="26" width="120" height="44" rx="10"/><text x="20" y="46">Home</text><text class="tag" x="20" y="61" fill="var(--mint)">v0.1 + onboarding</text></g>
+        <g class="nd"><rect x="145" y="26" width="120" height="44" rx="10"/><text x="155" y="46">Terminals</text><text class="tag" x="155" y="61" fill="var(--mint)">1/2/4 · relay · wrap</text></g>
+        <g class="nd"><rect x="280" y="26" width="130" height="44" rx="10"/><text x="290" y="46">Sessions</text><text class="tag" x="290" y="61" fill="var(--mint)">outcomes + resume</text></g>
+        <text class="grp" x="10" y="108">WORK</text>
+        <g class="nd"><rect x="10" y="116" width="120" height="44" rx="10"/><text x="20" y="136">Tasks</text><text class="tag" x="20" y="151" fill="var(--mint)">+ My work · Open items</text></g>
+        <g class="nd"><rect x="145" y="116" width="120" height="44" rx="10"/><text x="155" y="136">Favourites</text><text class="tag" x="155" y="151" fill="var(--mint)">groups + pinned cmds</text></g>
+        <g class="nd"><rect x="280" y="116" width="130" height="44" rx="10"/><text x="290" y="136">Toolbox</text><text class="tag" x="290" y="151" fill="var(--mint)">v0.1 shipped</text></g>
+        <text class="grp" x="10" y="198">OBSERVE</text>
+        <g class="nd"><rect x="10" y="206" width="120" height="44" rx="10"/><text x="20" y="226">Insights</text><text class="tag" x="20" y="241" fill="var(--mint)">budgets + pause</text></g>
+        <g class="nd"><rect x="145" y="206" width="120" height="44" rx="10"/><text x="155" y="226">MCP</text><text class="tag" x="155" y="241" fill="var(--mint)">v0.1 read-only scan</text></g>
+        <g class="nd new"><rect x="280" y="206" width="130" height="44" rx="10"/><text x="290" y="226">Agents / Audit</text><text class="tag" x="290" y="241" fill="var(--violet)">in Terminals+Settings</text></g>
+        <text class="grp" x="10" y="288">SYSTEM</text>
+        <g class="nd"><rect x="10" y="296" width="120" height="44" rx="10"/><text x="20" y="316">Settings</text><text class="tag" x="20" y="331" fill="var(--mint)">+ Safety &amp; Audit</text></g>
+        <g class="nd"><rect x="145" y="296" width="265" height="44" rx="10"/><text x="155" y="316">Workspace &amp; Tools (collapsible group)</text><text class="tag" x="155" y="331" fill="var(--mint)">My work, Open items, Favourites, MCP, Calendar…</text></g>
+        <text class="grp" x="10" y="378">APPROVAL FLOW</text>
+        <path class="flow" d="M40 400 H 120" marker-end="url(#ar)"/>
+        <path class="flow" d="M160 400 H 230" marker-end="url(#ar)"/>
+        <path class="flow" d="M275 400 H 340" marker-end="url(#ar)"/>
+        <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--amber)"/></marker></defs>
+        <text class="flowt" x="10" y="424">Notify</text><text class="flowt" x="122" y="424">Agent card</text><text class="flowt" x="232" y="424">Pane</text><text class="flowt" x="344" y="424">Audit</text>
+        <text class="tag" x="10" y="452" fill="var(--faint)">v0.1: Terminals badge + title (n) + card Approve/Deny + glance bar</text><text class="tag" x="10" y="472" fill="var(--faint)">Broadcast shortcut: Ctrl+B (Esc exits)</text>
+      </svg>
+      <div class="legend"><span><i class="sw" style="border-color:var(--line-2)"></i>Shipped in v0.1</span><span><i class="sw" style="border-color:var(--accent)"></i>Shipped, planned expansion</span><span><i class="sw" style="border-color:var(--violet);border-style:dashed"></i>Planned target IA</span></div>
+    </div>
+    <div class="glass pad tbl">
+      <table>
+        <caption class="sr">Pages, routes, v0.1 preview status, and target IA</caption>
+        <thead><tr><th scope="col">Page</th><th scope="col">Route</th><th scope="col">v0.1 preview today</th><th scope="col">Target IA / planned</th></tr></thead>
+        <tbody>
+          <tr><td><b>Terminals</b></td><td><code>#/terminals</code></td><td><span class="pill ok">shipped</span> flag-gated (<code>PANEBOARD_TERMINALS=1</code>): Windows ConPTY + macOS/Linux stdlib PTY, <code>1 | 2 | 4</code> split panes, agent cards + waiting prompt snapshot, one-click card Approve/Deny with stale-prompt guard, Broadcast (<code>Ctrl+B</code>), Opt-in Pane Relay, per-session exact-match allowlist, restart-persistent kill switch (<code>paneboard-killswitch.json</code>), <b>External terminal auto-discovery</b> (<code>GET /api/terminals/external</code>, Win32 ctypes + POSIX <code>ps</code>, view-only PowerShell/macOS terminal cards), <code>paneboard wrap</code> CLI bridge &amp; <code>paneboard shell-hook</code> (<code>PANEBOARD_WRAPPED=1</code> recursion guard), responsive Mobile glance bar, VT screen/stream pane, app tiles, audit view.</td><td>Optional POSIX <code>tmux</code> attach and plug-in adapter loader (post-v0.1).</td></tr>
+          <tr><td><b>Home</b></td><td><code>#/home</code></td><td><span class="pill ok">shipped</span> productivity home (tasks, focus timer, responsive auto-fit KPI chips, budget chip) and First-run <b>Onboarding</b> card (<code>GET /api/onboarding/status</code> with zero-config <code>discoveredRepos</code> basenames-only hints).</td><td>Optional Mission-control agent grid directly above the fold on Home.</td></tr>
+          <tr><td><b>Sessions</b></td><td><code>#/sessions</code></td><td><span class="pill ok">shipped</span> read-only Claude Code + agy transcripts (secret-redacted), <b>Outcomes tracker</b> (<code>GET /api/sessions/outcomes</code> with Jira keys, ad-hoc cause types, and owner status), and <b>Resume in Terminal</b> (<code>claude --resume &lt;id&gt;</code> into a managed PTY).</td><td>Cross-link additional external agent CLIs as transcript formats stabilise.</td></tr>
+          <tr><td><b>Agents</b></td><td><code>#/agents</code></td><td><span class="pill ok">in #/terminals</span> adapter directory, launcher, and Grok/Muse app tiles live inside <code>#/terminals</code>.</td><td>Optional dedicated route if split from Terminals post-v0.1.</td></tr>
+          <tr><td><b>Tasks / Work</b></td><td><code>#/tasks</code>, <code>#/mywork</code>, <code>#/open-items</code></td><td><span class="pill ok">shipped</span> <b>Tasks → Owner Review Queue</b> (tracks both Jira stories and ad-hoc Claude/agy sessions — customer observations, screenshots/UI fixes, error log fixes — with full cause/problem statement, commit SHAs, <code>Dev ✓ / Prod ⏳</code>, <code>Open / Pending / Closed</code> owner status &amp; 1-click <i>Add to My Tasks</i>) plus manual tasks, read-only Jira (My work), and Obsidian/memory/git worktrees (Open items).</td><td>Optional "send task to agent" action later.</td></tr>
+          <tr><td><b>Insights</b></td><td><code>#/insights</code></td><td><span class="pill ok">shipped</span> <b>Leadership Wins &amp; Delivered Value</b> (<code>GET /api/insights/impact</code>: 5 business categories — New Features, SEO/Content &amp; Marketing, Performance &amp; Reliability, CI/CD/DevOps &amp; Release, Security &amp; Quality — paired with tokens used + 1-click <b>Copy Leadership Update</b> in Executive or Engineering detail), Claude Code + agy usage, token efficiency, token-only daily/weekly budgets (<code>budget.py</code>), and <b>Pause new launches</b> toggle (<code>POST /api/terminals/budget-pause</code>).</td><td>Add live per-session usage from managed terminals (still no fragile dollar table).</td></tr>
+          <tr><td><b>MCP</b></td><td><code>#/mcp</code></td><td><span class="pill ok">shipped</span> read-only config inventory, flags, secret masking, copyable snippets.</td><td>Keep strictly read-only; expand client format coverage as needed.</td></tr>
+          <tr><td><b>Favourites</b></td><td><code>#/favorites</code></td><td><span class="pill ok">shipped</span> GitHub profile, favourite repos and tools, plus <b>Launch groups</b> (multi-pane presets) &amp; <b>Pinned commands</b> (risky pins still confirm).</td><td>Export/import preset definitions across machines.</td></tr>
+          <tr><td><b>Toolbox</b></td><td><code>#/toolbox</code></td><td><span class="pill ok">shipped</span> curated CLI add-on suggestions (copy-only).</td><td>Optionally open suggested tools in a managed pane.</td></tr>
+          <tr><td><b>Settings</b></td><td><code>#/settings</code></td><td><span class="pill ok">shipped</span> pinned in the sidebar footer: 6-shade theme picker (Auto, Day, Night, Dusk, Midnight, Sand), focus length, calendars, Jira, secret-storage status, plus <b>Safety &amp; Audit</b> panel (persistent kill switch, guard posture, audit tail).</td><td>Optional custom regex rule editor post-v0.1.</td></tr>
+          <tr><td><b>Workspace &amp; Tools</b></td><td><code>#/mywork</code>, <code>#/open-items</code>, <code>#/favorites</code>, <code>#/mcp</code>, <code>#/projects</code>, <code>#/calendar</code>, <code>#/toolbox</code>, <code>#/team</code></td><td><span class="pill ok">shipped</span> organized inside a collapsible <code>&lt;details&gt;</code> sidebar group (state saved in <code>localStorage</code>) beneath Core Command, keeping all 14 routes active.</td><td>Keep all routes addressable and calm by default.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- SPECS -->
+<section id="specs" aria-labelledby="h-specs">
+  <div class="sec-head"><div><p class="eyebrow">04 · Screens</p><h2 id="h-specs">Key screen specs</h2></div><p>The six screens that carry the product. Each spec lists anatomy, states and keyboard behaviour that the build and its tests must match.</p></div>
+
+  <!-- Mission control -->
+  <article class="glass spec" aria-labelledby="s1">
+    <div class="m" role="img" aria-label="Mission control grid with six agent cards in four states: running, idle, waiting, error. Each card shows adapter icon, name, task, token counts, last output line and action buttons.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/home</span><span class="lock">local · token</span></div>
+      <div class="m-body">
+        <div class="m-rail"><svg class="on"><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-tool"/></svg><svg><use href="#i-gear"/></svg></div>
+        <div class="m-main">
+          <div class="m-title">Mission control<span class="sp"></span><span class="mb">All repos ▾</span><span class="mb">Status ▾</span><span class="mb pri">+ Launch</span><span class="mb no">Kill all</span></div>
+          <div class="cards" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">
+            <div class="ac hl"><div class="ac-h"><span class="ico c-cx">CX</span><span class="nm">codex #3</span><span class="st wait">waiting 0:42</span></div><div class="tk">Push feat/price · app-backend</div><div class="out" style="color:var(--t-amber)">Allow: git push origin feat/price</div><div class="ft"><span>310k tokens</span><span class="sp"></span><span class="mb ok">Approve</span><span class="mb no">Deny</span></div></div>
+            <div class="ac er"><div class="ac-h"><span class="ico c-py">PY</span><span class="nm">pytest #5</span><span class="st err">exit 1</span></div><div class="tk">test_mcp_scan.py</div><div class="out" style="color:var(--t-rose)">AssertionError: flags == 2</div><div class="ft"><span>shell · no tokens</span><span class="sp"></span><span class="mb">Relaunch</span></div></div>
+            <div class="ac"><div class="ac-h"><span class="ico c-cl">CC</span><span class="nm">claude #1</span><span class="st run">running</span></div><div class="tk">PriceTag mobile fix</div><div class="out">Edit PriceTag.jsx +6 -2</div><div class="ft"><span>212k tokens</span><span class="sp"></span><span class="mb">Pause</span><span class="mb no">Kill</span></div></div>
+            <div class="ac"><div class="ac-h"><span class="ico c-gm">GE</span><span class="nm">gemini #4</span><span class="st idle">idle 6m</span></div><div class="tk">Summarise error logs</div><div class="out">Done. 3 findings.</div><div class="ft"><span>98k tokens</span><span class="sp"></span><span class="mb">Open</span></div></div>
+            <div class="ac"><div class="ac-h"><span class="ico c-mu">MU</span><span class="nm">Muse</span><span class="st view">app tile</span></div><div class="tk">Desktop app</div><div class="out">Opens the app, no terminal</div><div class="ft"><span>no usage data</span><span class="sp"></span><span class="mb">Open app</span></div></div>
+            <div class="ac"><div class="ac-h"><span class="ico c-np">np</span><span class="nm">npm #2</span><span class="st run">running</span></div><div class="tk">npm run dev · app-frontend</div><div class="out">Compiled successfully</div><div class="ft"><span>:3000</span><span class="sp"></span><span class="mb no">Kill</span></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.1</p><h3 id="s1">Mission-control grid</h3>
+      <div class="statekey"><span class="st run">running</span><span class="st idle">idle</span><span class="st wait">waiting</span><span class="st err">error / exited</span><span class="st view">view-only</span></div>
+      <h4>Shipped &amp; test-verified on <code>oss-prep</code> (<code>#/terminals</code> + Mobile glance bar)</h4>
+      <ul><li>One card per live session (tool name, repo name — never path or argv, status pill, age, last redacted output lines, redacted waiting prompt snapshot, Kill button), sorted with <code>waiting</code> cards first.</li><li>Whole-screen waiting detection drives the Terminals nav count badge, tab title <code>(n)</code> prefix, opt-in desktop alerts (tool + repo only, never output), and narrow-viewport <b>Mobile glance bar</b>.</li><li><b>One-click card Approve once / Deny</b> (<code>POST /api/terminals/&lt;id&gt;/approve</code>) with server-side <code>promptHash</code> stale-prompt guard (<code>409 stale_prompt</code>) and risky confirm modal — one-time approvals only.</li></ul>
+      <h4>Post-v0.1 ideas</h4>
+      <ul><li>Optional Home-above-the-fold grid promotion, live per-session terminal token counts (still no fragile dollar prices), Pause/Relaunch shortcuts, and arrow-key grid navigation.</li></ul>
+    </div>
+  </article>
+
+  <!-- Terminal pane -->
+  <article class="glass spec" aria-labelledby="s2">
+    <div class="m" role="img" aria-label="Terminal pane for bash number 6 with output. The input bar contains rm -rf build dist. A confirm dialog says high severity, matched rule rm recursive force, and asks the user to type bash#6 to send.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/sessions/bash-6</span><span class="lock">local · token</span></div>
+      <div class="m-body">
+        <div class="m-rail"><svg><use href="#i-home"/></svg><svg class="on"><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg></div>
+        <div class="m-main">
+          <div class="pane" style="flex:1">
+            <div class="pane-h"><span class="ico c-sh">&gt;_</span>bash #6 <span class="chip">~/app-backend</span><span class="chip">120×32</span><span class="sp"></span><span class="mb">Find</span><span class="mb">Copy</span><span class="mb"><svg class="i" style="width:10px;height:10px"><use href="#i-cast"/></svg>Broadcast</span><span class="st run">running</span></div>
+            <div class="t" style="min-height:150px">
+              <div class="l"><span class="g">$</span> npm run build</div>
+              <div class="l d">&gt; tsc -p . &amp;&amp; node scripts/copy-assets.js</div>
+              <div class="l"><span class="g">✓</span> built in 8.2s · dist/ 4.1 MB</div>
+              <div class="l"><span class="g">$</span> ls</div>
+              <div class="l"><span class="b">build</span>  <span class="b">dist</span>  <span class="b">src</span>  package.json  tsconfig.json</div>
+              <div class="l"><span class="g">$</span> <span style="background:var(--t-text);color:var(--t-bg)"> </span></div>
+            </div>
+            <div class="inbar"><span class="mb">Line ▾</span><span class="f" style="color:var(--text)">rm -rf build dist</span><span class="mb">Ctrl+C</span><span class="mb pri">Send ⏎</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="overlay">
+        <div class="dlg"><h4><svg class="i" style="width:13px;height:13px;color:var(--rose)"><use href="#i-alert"/></svg>High-risk input</h4>
+          <div class="warnbox">rm -rf build dist<br><span style="color:var(--rose)">rule: rm-recursive-force · high</span></div>
+          <div class="muted">Target: <b>bash #6</b> in ~/app-backend. Type the session id to send.</div>
+          <div class="inbar" style="border:1px solid var(--line);border-radius:6px"><span class="f" style="color:var(--text)">bash#6</span></div>
+          <div class="row"><span class="mb">Cancel</span><span class="mb">Add to session allowlist</span><span class="mb pri">Send</span></div></div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.2</p><h3 id="s2">Terminal pane</h3>
+      <h4>Output &amp; server-side VT emulator (shipped in v0.1)</h4>
+      <ul><li><b>Server-side VT100/xterm-subset screen emulator</b> (<span class="mono">paneboard/vt_screen.py</span>): bounded text grid (up to 200×400) with a per-chunk work budget (pathological repeat/scroll runs drop cleanly instead of stalling) and PTY-only query replies (DSR/DA never written in pipe mode).</li><li><b>Double-pass secret redaction &amp; waiting detection</b>: already-redacted output feeds the emulator, then rendered rows are masked again across wrapped/cursor-jumped lines and PEM blocks before reaching the browser; waiting regexes scan the whole rendered screen.</li><li><b>Split layouts, Broadcast &amp; per-session allowlist (shipped)</b>: <code>1 | 2 | 4</code> split panes with Screen / Stream toggle and control keys, Broadcast mode (<code>Ctrl+B</code>, shells by default, per-target preview, idle-only), Opt-in Pane Relay (<code>POST /api/terminals/relay</code>), and unchecked-by-default per-session exact-match allowlist (capped at 50 entries; cleared on exit; never bypasses hard <code>block</code> or kill switch).</li><li>Post-v0.1: optional ANSI SGR colour rendering.</li></ul>
+      <h4>Confirm dialog</h4>
+      <ul><li>Server classifies every send via <span class="mono">paneboard/safety.py</span>; the UI modal (<span class="mono">createElement</span>/<span class="mono">textContent</span> only) is a view of the server's decision, never the guard.</li><li><b>Strict mode</b> (shells &amp; generic): read-only allowlist skips confirm; catastrophic commands are hard-blocked server-side (HTTP 403). <b>Heuristic mode</b> (agents): <span class="mono">block</span> is lowered to high-severity <span class="mono">confirm</span>.</li><li>Medium: two-button confirm (60 s single-use token). <b>High</b> (including multi-line pastes that need confirming): requires typing the exact session id before Send is enabled. Esc / Cancel deny.</li></ul>
+    </div>
+  </article>
+
+  <!-- Launcher -->
+  <article class="glass spec" aria-labelledby="s3">
+    <div class="m" role="img" aria-label="Launcher dialog. Adapter picker shows Claude Code selected among Codex, Gemini CLI, agy and Shell; Grok bots and Muse are noted as app tiles that do not launch here. Working directory picked from tracked repos: app-frontend, worktree frontend-price. Arguments field. Environment shows key names ANTHROPIC_API_KEY and GITHUB_TOKEN with masked values.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/agents/launch</span><span class="lock">local · token</span></div>
+      <div class="m-main" style="padding:12px">
+        <div class="m-title">Launch a session<span class="sp"></span><span class="chip">Ctrl+L</span></div>
+        <b>Adapter</b>
+        <div class="cards" style="grid-template-columns:repeat(3,1fr)">
+          <div class="li" style="border:2px solid var(--accent)"><span class="ico c-cl">CC</span><span class="grow"><b>Claude Code</b></span></div>
+          <div class="li"><span class="ico c-cx">CX</span><span class="grow">Codex</span></div>
+          <div class="li"><span class="ico c-gm">GE</span><span class="grow">Gemini CLI</span></div>
+          <div class="li"><span class="ico c-gm">AG</span><span class="grow">agy</span></div>
+          <div class="li"><span class="ico c-sh">&gt;_</span><span class="grow">Shell ▾</span></div>
+          <div class="li" style="opacity:.7;border-style:dashed"><span class="ico c-gk">GK</span><span class="grow">Grok · Muse <span class="sub">app tiles</span></span></div>
+        </div>
+        <div class="split">
+          <div class="list"><b>Working dir</b>
+            <div class="li"><span class="grow">app-frontend <span class="sub">develop</span></span><span class="chip">repo</span></div>
+            <div class="li" style="border-color:var(--accent)"><span class="grow">_wt/frontend-price <span class="sub">feat/price</span></span><span class="chip">worktree</span></div>
+            <div class="li"><span class="grow muted">Browse… (inside tracked roots only)</span></div>
+          </div>
+          <div class="list"><b>Args and env</b>
+            <div class="inbar" style="border:1px solid var(--line);border-radius:6px"><span class="f" style="color:var(--text)">--model sonnet</span></div>
+            <div class="li"><span class="mono grow">ANTHROPIC_API_KEY</span><span class="sub">•••• inherited</span></div>
+            <div class="li"><span class="mono grow">GITHUB_TOKEN</span><span class="sub">•••• inherited</span></div>
+            <div class="mrow"><span class="muted">Allowlist: default</span><span class="sp"></span><span class="mb pri">Launch</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.3</p><h3 id="s3">Launcher</h3>
+      <ul><li><b>Adapter picker</b>: only detected adapters are enabled; disabled ones show the reason (missing, login, setup). Grok bots and Muse are app tiles, not adapters: they open the app or page and never launch here.</li><li><b>Working dir</b>: tracked repos and their git worktrees first; free browsing is limited to tracked roots so a crafted request cannot start a shell in an arbitrary path.</li><li><b>Argv, not a string</b>: the server builds <span class="mono">[binary, ...args]</span> from the adapter; no shell interpolation of user args.</li><li><b>Env</b>: key names only in the UI, values shown as <span class="mono">••••</span>; values are inherited from the server process, never sent to the browser.</li><li><b>Allowlist</b>: pick default / strict / custom per session at launch.</li><li>Shortcut Ctrl+L from anywhere; last 5 launches listed as "Recent".</li></ul>
+    </div>
+  </article>
+
+  <!-- Audit -->
+  <article class="glass spec" aria-labelledby="s4">
+    <div class="m" role="img" aria-label="Audit log table with columns time, session, action, input, result. Rows include launch claude number 1, send git status to pwsh number 2, confirm high rm -rf to bash number 6, approve codex number 3, blocked send during kill switch, and a redacted token. A chain status shows verified.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/settings/audit</span><span class="lock">local · token</span></div>
+      <div class="m-body">
+        <div class="m-rail"><svg><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-tool"/></svg><svg class="on"><use href="#i-gear"/></svg></div>
+        <div class="m-main">
+          <div class="m-title">Audit log <span class="chip" style="color:var(--mint)">hash chain verified · 1,284 rows</span><span class="sp"></span><span class="mb">Filter ▾</span><span class="mb">Export JSONL</span></div>
+          <div class="t scroll" style="font-size:11px">
+            <div class="l d">TIME      SESSION    ACTION    INPUT                        RESULT</div>
+            <div class="l">10:31:02  claude#1   launch    claude --model sonnet        <span class="g">ok</span></div>
+            <div class="l">10:33:40  pwsh#2     send      git status -sb               <span class="g">ok</span></div>
+            <div class="l">10:35:12  bash#6     send      rm -rf build dist            <span class="a">confirmed·high</span></div>
+            <div class="l">10:36:55  codex#3    approve   git push origin feat/price   <span class="a">confirmed·med</span></div>
+            <div class="l">10:38:01  bash#6     send      export TOKEN=[REDACTED:gh]   <span class="g">ok</span></div>
+            <div class="l">10:40:19  *          killsw    on (Ravi, 127.0.0.1)         <span class="r">all stopped</span></div>
+            <div class="l">10:40:30  pwsh#2     send      npm test                     <span class="r">blocked·killsw</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.4</p><h3 id="s4">Audit log view</h3>
+      <ul><li>Storage: <span class="mono">paneboard-audit.jsonl</span> (with sibling <span class="mono">.key</span>, <span class="mono">.head</span>, <span class="mono">.ctr</span>, <span class="mono">.lock</span> files in the data folder); keyed HMAC-SHA256 hash chain plus signed head file detects edits, deletions, or truncation.</li><li>Written <b>before</b> the input reaches the process; if the write fails, the action fails closed.</li><li>Actions: <span class="mono">launch</span>, <span class="mono">send</span>, <span class="mono">key</span>, <span class="mono">confirm</span>, <span class="mono">deny</span>, <span class="mono">kill</span>, <span class="mono">killsw</span>, <span class="mono">exit</span>, <span class="mono">blocked</span>, <span class="mono">recovered</span>. Each row stores an HMAC of input plus a redacted, clipped preview — never raw input.</li><li>Redaction: secret shapes only (API keys, tokens, JWTs, private key blocks, <span class="mono">password=</span> values). Names and emails stay searchable.</li><li>UI is read-only (shown on both <span class="mono">#/terminals</span> and the Settings <b>Safety &amp; Audit</b> panel via <span class="mono">GET /api/terminals/audit</span>). No "clear" button; 5 MB rotation keeps 3 older files verified in chain order.</li></ul>
+    </div>
+  </article>
+
+  <!-- Settings -->
+  <article class="glass spec" aria-labelledby="s5">
+    <div class="m" role="img" aria-label="Settings safety tab. Kill switch off. Toggles: confirm risky input on, broadcast to agents off, allow view-only external tail on, persist scrollback off. Bind address 127.0.0.1 locked. Token rotates each start via GET /api/csrf. Risk rules list with severity. Token-only daily and weekly budgets with 80 percent warn and 100 percent over levels.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/settings/safety</span><span class="lock">local · token</span></div>
+      <div class="m-body">
+        <div class="m-rail"><svg><use href="#i-home"/></svg><svg><use href="#i-term"/></svg><svg><use href="#i-bot"/></svg><svg><use href="#i-task"/></svg><svg><use href="#i-chart"/></svg><svg><use href="#i-plug"/></svg><svg><use href="#i-star"/></svg><svg><use href="#i-tool"/></svg><svg class="on"><use href="#i-gear"/></svg></div>
+        <div class="m-main">
+          <div class="m-title">Settings <span class="mb">General</span><span class="mb pri">Safety</span><span class="mb">Adapters</span><span class="mb">Budgets</span><span class="mb">Audit</span></div>
+          <div class="banner rose"><svg class="i" style="width:13px;height:13px;color:var(--rose)"><use href="#i-shield"/></svg>Global kill switch<span style="flex:1"></span><span class="mb no">Stop everything</span></div>
+          <div class="split">
+            <div class="list">
+              <div class="li"><span class="grow">Confirm risky input</span><span class="st run">on · locked</span></div>
+              <div class="li"><span class="grow">Broadcast to agents</span><span class="st idle">off</span></div>
+              <div class="li"><span class="grow">Tail external sessions</span><span class="st run">on</span></div>
+              <div class="li"><span class="grow">Persist scrollback to disk</span><span class="st idle">off</span></div>
+              <div class="li"><span class="grow">Bind <span class="mono">127.0.0.1</span></span><span class="chip">locked</span></div>
+            </div>
+            <div class="list">
+              <b>Risk rules</b>
+              <div class="li"><span class="mono grow">rm -r / Remove-Item -Recurse</span><span class="st err">high</span></div>
+              <div class="li"><span class="mono grow">git push --force | -f</span><span class="st err">high</span></div>
+              <div class="li"><span class="mono grow">git push, reset --hard</span><span class="st wait">med</span></div>
+              <div class="li"><span class="mono grow">curl … | sh, sudo</span><span class="st err">high</span></div>
+              <div class="li"><span class="grow muted">+ custom rule (regex, tested)</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.5</p><h3 id="s5">Settings and safety switches</h3>
+      <ul><li>Config file <span class="mono">paneboard.config.json</span> (repos, terminals, generic adapters, budgets, outcomes branch rules); secrets never stored there; per-user state stays in <span class="mono">*.local.json</span> (Windows DPAPI; POSIX mode 0600).</li><li><b>Themes, shades &amp; typography (shipped)</b>: 6-shade picker (<b>Auto</b> following OS <span class="mono">prefers-color-scheme</span> live, <b>Day</b>, <b>Night</b>, <b>Dusk</b>, <b>Midnight</b>, <b>Sand</b>) in both the topbar quick switcher and <span class="mono">#/settings</span>, tuned for WCAG AA contrast with cross-platform UI &amp; monospace font stacks (<span class="mono">Manrope</span> / <span class="mono">Segoe UI</span> / <span class="mono">-apple-system</span> and <span class="mono">JetBrains Mono</span> / <span class="mono">Cascadia Mono</span> / <span class="mono">SF Mono</span>) and explicit <span class="mono">color-scheme</span> + native <span class="mono">&lt;select&gt;/&lt;option&gt;</span> contrast on Windows and macOS.</li><li><b>Persistent kill switch (shipped)</b>: ends every managed session (Windows Job Object kill-on-close with <span class="mono">taskkill /T</span> fallback; POSIX process-group SIGTERM → SIGKILL after 5 s), refuses launches, sends, approvals, broadcasts, and relays until reset, and <b>persists across server restarts</b> via atomic <span class="mono">paneboard-killswitch.json</span> (fail-closed reset writes the audit row first before clearing the latch).</li><li><b>Budgets &amp; Pause new launches (shipped)</b>: token-only daily/weekly caps in <span class="mono">paneboard/budget.py</span> (<span class="mono">budgets.dailyTokens</span>, <span class="mono">weeklyTokens</span>) with 80% <span class="mono">warn</span> / 100% <span class="mono">over</span> levels, no dollar price table, plus a <b>Pause new launches</b> toggle (<span class="mono">POST /api/terminals/budget-pause</span>) that returns HTTP 409 <span class="mono">budget_paused</span> (with explicit override) without killing active work.</li><li><b>Settings Safety &amp; Audit panel (shipped)</b>: shows loopback lock, CSRF header posture (<span class="mono">X-Paneboard-Token</span> + legacy <span class="mono">X-Dock-Token</span>), kill switch status/controls, and the verified HMAC audit tail right inside <span class="mono">#/settings</span>. "Confirm risky input" cannot be turned off in v0.1 and bind address stays loopback-only (<span class="mono">127.0.0.1</span> / <span class="mono">localhost</span>).</li></ul>
+    </div>
+  </article>
+
+  <!-- Sessions: Outcomes tracker + Cross-platform takeover -->
+  <article class="glass spec" aria-labelledby="s6">
+    <div class="m" role="img" aria-label="Cross-platform Session Outcomes and Terminal Takeover panel. Top shows Outcomes tracker mapping problem statement to commit SHA and resolution status with Resume in Terminal planned. Bottom shows paneboard wrap shell aliases for Windows PowerShell profile and macOS zshrc registering over authenticated loopback.">
+      <div class="m-chrome"><i></i><i></i><i></i><span>127.0.0.1:8765/#/sessions · Windows + macOS</span><span class="lock">loopback · token</span></div>
+      <div class="m-main" style="padding:12px">
+        <div class="m-title">Outcomes &amp; external CLI bridge <span class="sp"></span><span class="st run">Outcomes v0.1</span><span class="st run">Wrap &amp; Resume shipped</span></div>
+        <div class="list">
+          <div class="li"><span class="ico c-cl">CC</span><span class="grow"><b>Fix price label on mobile</b> <span class="sub">app-frontend · a1b2c3d</span></span><span class="st run">Done in prod</span><span class="mb">Open transcript</span></div>
+          <div class="li" style="border-color:var(--amber)"><span class="ico c-cl">CC</span><span class="grow"><b>Add retry backoff to sync</b> <span class="sub">app-backend · 9f2e1ab · Override: In review</span></span><span class="st wait">Not merged</span><span class="mb pri">Resume in Terminal</span></div>
+        </div>
+        <div class="split">
+          <div class="list">
+            <b>Windows · PowerShell <span class="mono">$PROFILE</span></b>
+            <div class="snip">function claude { paneboard wrap claude @args }
+function agy    { paneboard wrap agy @args }</div>
+            <span class="muted">ConPTY (<span class="mono">pywinpty</span>) + Job Object kill</span>
+          </div>
+          <div class="list">
+            <b>macOS · <span class="mono">~/.zshrc</span> (zero extra deps)</b>
+            <div class="snip">alias claude='paneboard wrap claude'
+alias agy='paneboard wrap agy'</div>
+            <span class="muted">Stdlib <span class="mono">pty</span> + <span class="mono">termios</span> + <span class="mono">os.killpg</span></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div>
+      <p class="eyebrow">Spec 4.6</p><h3 id="s6">Session outcomes &amp; cross-platform CLI bridge</h3>
+      <h4>Outcomes tracker, Tasks Owner Review &amp; Leadership Wins <span class="pill ok">Shipped on oss-prep</span></h4>
+      <ul><li>Sub-tab inside <span class="mono">#/sessions</span> and <b>Owner Review Queue</b> at the top of <span class="mono">#/tasks</span> backed by read-only <span class="mono">GET /api/sessions/outcomes</span> (100% Python stdlib, Windows + macOS parity).</li><li>Maps every Jira story and ad-hoc Claude Code / <span class="mono">agy</span> session to: <b>Cause / Origin</b> (<span class="mono">Jira PROJ-123</span> with cached Jira cross-link, <span class="mono">Ad-hoc · Error fix</span>, <span class="mono">Ad-hoc · Screenshot / UI</span>, <span class="mono">Ad-hoc · Customer observation</span>, <span class="mono">Ad-hoc · Session</span>) → <b>Full problem statement</b> (redacted) → <b>Commit ID(s)</b> → <b>Delivery trail</b> (<span class="mono">Dev ✓ / Prod ✓</span>, <span class="mono">Dev ✓ / Prod ⏳</span>, <span class="mono">Not merged</span>, <span class="mono">Uncommitted</span>, <span class="mono">No commits</span>) → simple <b>Owner Status</b> (<span class="mono">Open</span> / <span class="mono">Pending</span> / <span class="mono">Closed</span>) with local manual overrides and 1-click <b>Add to My Tasks</b>.</li><li>Feeds <b>Insights → Leadership Wins &amp; Delivered Value</b> (<span class="mono">paneboard/impact_summary.py</span>, <span class="mono">GET /api/insights/impact</span>), grouping deliverables + direct repo commits into 5 plain-English business categories with tokens ROI and 1-click <b>Copy Leadership Update</b> (Executive vs Engineering detail).</li></ul>
+      <h4>Browser → real CLI, external auto-discovery &amp; shell-hook <span class="pill ok">Shipped on oss-prep</span></h4>
+      <ul><li><b>External terminal auto-discovery (<span class="mono">GET /api/terminals/external</span>)</b>: implemented in <span class="mono">paneboard/external_terminals.py</span> (Win32 ctypes with zero subprocesses on Windows; read-only <span class="mono">ps</span> using <span class="mono">comm=</span> only on macOS/Linux — never reads command-line args, redacts/home-masks window titles, excludes Paneboard's own tree and active managed/wrapped sessions) and wired into <span class="mono">#/terminals</span> so externally opened PowerShell and macOS terminals show up automatically as view-only cards with PID, uptime, and copyable auto-attach hints.</li><li><b><span class="mono">paneboard shell-hook</span> &amp; thin PTY wrapper (<span class="mono">paneboard wrap &lt;cli&gt;</span>)</b>: implemented in <span class="mono">paneboard/wrap.py</span> and <span class="mono">paneboard/cli.py</span> with a safe <span class="mono">PANEBOARD_WRAPPED=1</span> recursion guard so PowerShell <span class="mono">$PROFILE</span> and macOS/Linux <span class="mono">~/.zshrc</span> / <span class="mono">~/.bashrc</span> hooks auto-attach every new terminal live over authenticated loopback (<span class="mono">paneboard-bridge.json</span>, mode 0600; falls back transparently offline; never sends raw paths).</li><li><b>Take over / Resume in Terminal</b>: from <span class="mono">#/sessions</span>, click <b>Resume in Terminal</b> on any externally started Claude Code session with a valid UUID in a tracked repo to launch <span class="mono">claude --resume &lt;session-id&gt;</span> inside a managed Paneboard PTY — identical on Windows and macOS/Linux. Optional POSIX <span class="mono">tmux</span> attach remains a post-v0.1 bonus.</li></ul>
+    </div>
+  </article>
+</section>
+
+<!-- ADAPTERS -->
+<section id="adapters" aria-labelledby="h-ad">
+  <div class="sec-head"><div><p class="eyebrow">05 · Adapter model</p><h2 id="h-ad">One small contract per CLI</h2></div><p>Paneboard owns the PTY. An adapter only knows how to find a tool, start it, read its state and usage, and which keys mean "approve".</p></div>
+  <div class="grid g2" style="align-items:start">
+<pre class="code" aria-label="Adapter interface in Python"><span class="k">class</span> <span class="f">Adapter</span>(Protocol):
+    id: str              <span class="c"># "claude", "codex", "shell:pwsh"</span>
+    kind: Literal[<span class="s">"agent"</span>, <span class="s">"shell"</span>, <span class="s">"tool"</span>]
+
+    <span class="k">def</span> <span class="f">detect</span>() -&gt; Detect:
+        <span class="c"># PATH lookup + `--version` (3 s). Never reads creds.</span>
+        <span class="c"># {installed, path, version, auth: ok|login|unknown}</span>
+    <span class="k">def</span> <span class="f">argv</span>(cwd, args) -&gt; list[str]:
+        <span class="c"># Paneboard spawns the PTY; adapter only builds argv.</span>
+    <span class="k">def</span> <span class="f">status</span>(sess) -&gt; Status:
+        <span class="c"># running|idle|waiting|error|exited (+ pending prompt)</span>
+    <span class="k">def</span> <span class="f">tail</span>(sess, since) -&gt; Iterable[Chunk]:
+        <span class="c"># managed: PTY ring buffer; external: transcript/hook</span>
+    <span class="k">def</span> <span class="f">send</span>(sess, text, mode) -&gt; Keys:
+        <span class="c"># maps intent to keys, e.g. approve -&gt; "1\r".</span>
+        <span class="c"># Policy.check() runs in the server BEFORE this.</span>
+    <span class="k">def</span> <span class="f">usage</span>(sess) -&gt; Usage | None:
+        <span class="c"># {in, out, cache, cost_est, source} or None (n/a)</span></pre>
+    <div class="glass pad">
+      <h3>How the pieces fit (Windows + macOS parity)</h3>
+      <ul class="small" style="padding-left:18px;margin:0">
+        <li><b>Session manager</b> (<span class="mono">paneboard/sessions.py</span>): spawn, resize, ring buffer, kill, plus a server-side VT100/xterm-subset emulator (<span class="mono">paneboard/vt_screen.py</span>) with bounded work budget, double-pass secret redaction, whole-screen waiting detection, and PTY-only query replies. <b>Windows</b> uses ConPTY via optional <span class="mono">pywinpty</span> + Job Object tree kill (pipe fallback); <b>macOS &amp; Linux</b> use Python stdlib <span class="mono">pty</span> + <span class="mono">termios</span> + <span class="mono">os.killpg</span> with <b>zero extra dependencies</b> — sharing the exact same emulator, classifier, typed-session-ID confirm, and audit log.</li>
+        <li><b>External discovery &amp; CLI bridge (shipped on <code>oss-prep</code>)</b>: <b>External terminal auto-discovery</b> (<span class="mono">paneboard/external_terminals.py</span>, <span class="mono">GET /api/terminals/external</span>, Win32 ctypes + POSIX <span class="mono">ps</span>, automatic view-only cards in <span class="mono">#/terminals</span>), <b>Resume in Terminal</b> (<span class="mono">claude --resume &lt;id&gt;</span> from <span class="mono">#/sessions</span>), thin PTY wrapper <span class="mono">paneboard wrap &lt;cli&gt;</span> (<span class="mono">paneboard/wrap.py</span>, <span class="mono">paneboard-bridge.json</span>), and <span class="mono">paneboard shell-hook</span> (<span class="mono">PANEBOARD_WRAPPED=1</span> safe recursion guard for Windows PowerShell <span class="mono">$PROFILE</span> and macOS/Linux <span class="mono">~/.zshrc</span>). Optional POSIX <span class="mono">tmux</span> attach remains post-v0.1.</li>
+        <li><b>Policy</b> (<span class="mono">paneboard/safety.py</span>): Host/Origin/<span class="mono">Sec-Fetch-Site</span>/<span class="mono">X-Paneboard-Token</span> (plus legacy <span class="mono">X-Dock-Token</span>) check → persistent kill switch (<span class="mono">paneboard-killswitch.json</span>) → feature flag → classifier (<span class="mono">strict</span> allowlist + hard <span class="mono">block</span> 403 for shells/generic; <span class="mono">heuristic</span> for agents) → single-use confirm token + optional per-session exact-match allowlist → HMAC audit write → process write.</li>
+        <li><b>Transport (v0.1 actual)</b>: output via JSON polling (<span class="mono">GET /api/terminals/&lt;id&gt;/read?since=&lt;seq&gt;</span>, returning redacted stream chunks and the rendered screen snapshot); writes via <span class="mono">POST</span> with <span class="mono">X-Paneboard-Token</span> (or legacy <span class="mono">X-Dock-Token</span>) fetched from <span class="mono">GET /api/csrf</span> (no URL-fragment token, no SSE, stdlib-only server).</li>
+        <li><b>Generic adapter</b>: configured in <span class="mono">paneboard.config.json</span> (<span class="mono">generic:&lt;id&gt;</span>) with fixed server-side <span class="mono">argv</span>, <span class="mono">envAllow</span>, and <span class="mono">strict</span> (default) or <span class="mono">heuristic</span> mode.</li>
+        <li><b>Reuse</b>: Paneboard reads transcripts, tracks session outcomes, summarizes leadership impact, and computes token-only budgets with <span class="mono">session_insights.py</span>, <span class="mono">session_outcomes.py</span> (Windows <span class="mono">C--...</span> + macOS <span class="mono">-Users-...</span> decoding, Jira &amp; ad-hoc cause classification, read-only <span class="mono">git --no-optional-locks</span>), <span class="mono">impact_summary.py</span>, <span class="mono">agy_sessions.py</span>, <span class="mono">usage_summary.py</span>, <span class="mono">token_efficiency.py</span>, and <span class="mono">budget.py</span>.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="glass pad tbl" style="margin-top:16px">
+    <table>
+      <caption class="sr">Adapters with verified and assumed capabilities</caption>
+      <thead><tr><th scope="col">Adapter</th><th scope="col">detect</th><th scope="col">status / waiting</th><th scope="col">tail (external)</th><th scope="col">send / approve</th><th scope="col">usage</th></tr></thead>
+      <tbody>
+        <tr><td><b>Claude Code</b></td><td><span class="v y">Verified</span> <span class="mono">shutil.which</span> (no exec)</td><td><span class="v y">Win PTY verified</span> folder-trust dialog; <span class="v a">Assumed</span> tool-approval wording</td><td><span class="v y">Verified</span> <span class="mono">~/.claude/projects/*.jsonl</span> + Outcomes + Resume</td><td><span class="v y">Shipped</span> Win PTY, card Approve/Deny + stale-prompt guard</td><td><span class="v y">Verified</span> transcript tokens + <span class="mono">budget.py</span></td></tr>
+        <tr><td><b>agy</b> (Antigravity CLI)</td><td><span class="v y">Verified</span> <span class="mono">shutil.which</span> (built-in)</td><td><span class="v y">Win PTY verified</span> <span class="mono">AGY_PROMPTS</span>; <span class="v a">Assumed</span> tool-approval wording</td><td><span class="v y">Verified</span> <span class="mono">agy_sessions.py</span> (<span class="mono">~/.gemini</span>) + Outcomes</td><td><span class="v y">Shipped</span> Win PTY, card Approve/Deny + stale-prompt guard</td><td><span class="v y">Verified</span> transcript tokens + <span class="mono">budget.py</span></td></tr>
+        <tr><td><b>Codex</b></td><td><span class="v y">Unit tested</span> <span class="mono">shutil.which</span> + argv</td><td><span class="v a">Assumed</span> prompt regexes unverified</td><td><span class="v a">Not built</span></td><td><span class="v a">Untested</span> real run not exercised</td><td><span class="v a">Not built</span></td></tr>
+        <tr><td><b>Gemini CLI</b></td><td><span class="v y">Unit tested</span> <span class="mono">shutil.which</span> + argv</td><td><span class="v a">Assumed</span> prompt regexes unverified</td><td><span class="v a">Not built</span></td><td><span class="v a">Untested</span> real run not exercised</td><td><span class="v a">Not built</span></td></tr>
+        <tr><td><b>Grok bots, Muse</b> (app tiles)</td><td><span class="v y">Decided</span> phone or desktop apps, never launched (Q2)</td><td>None: no terminal, no status</td><td>Not supported</td><td>None: <span class="mono">http</span>/<span class="mono">https</span> tile only</td><td>n/a, no usage data</td></tr>
+        <tr><td><b>Generic CLI / shells</b></td><td><span class="v y">Verified</span> <span class="mono">shutil.which</span> / config argv</td><td>Activity only (<span class="mono">running</span>/<span class="mono">idle</span>/<span class="mono">exited</span>)</td><td>Not supported</td><td><span class="v y">Pipe CI + Win PTY</span>; <span class="v a">POSIX PTY untested</span></td><td>n/a</td></tr>
+      </tbody>
+    </table>
+    <p class="small muted" style="margin:10px 0 0">Win PTY hand-verification ran on Windows 11 with <span class="mono">pywinpty</span> 3.1.2 (Claude Code + <span class="mono">agy</span>: launch, waiting detection, <span class="mono">/help</span>, Job Object tree kill). Hand-testing POSIX stdlib <span class="mono">pty</span> on a physical MacBook/Linux box, real Codex &amp; Gemini CLI runs, and captured tool-approval fixtures remain open manual items before public v0.1.</p>
+  </div>
+</section>
+
+<!-- SECURITY -->
+<section id="security" aria-labelledby="h-sec">
+  <div class="sec-head"><div><p class="eyebrow">06 · Security model</p><h2 id="h-sec">The send endpoint is remote code execution by design</h2></div><p>So every path to it is guarded on the server, in one order, and tested. Browser UI checks are a convenience, never the control.</p></div>
+  <div class="grid g3">
+    <article class="glass pad threat"><div class="hd"><span class="sev h">HIGH</span><h3>CSRF from any website</h3></div><p>A page you visit posts to <span class="mono">127.0.0.1:8765/api/terminals/&lt;id&gt;/send</span>.</p><p class="mit"><b>Mitigation:</b> per-start random <span class="mono">X-Paneboard-Token</span> (plus legacy <span class="mono">X-Dock-Token</span> alias) header fetched from <span class="mono">GET /api/csrf</span> (never a cookie); matching <span class="mono">Origin</span>; <span class="mono">Sec-Fetch-Site</span> must be <span class="mono">same-origin</span> or <span class="mono">none</span> on terminals &amp; MCP routes; JSON only (16 KB cap, unknown fields 400); no CORS headers. <b>Test:</b> missing/stale token, bad <span class="mono">Origin</span>, cross-site <span class="mono">Sec-Fetch-Site</span> → 403.</p></article>
+    <article class="glass pad threat"><div class="hd"><span class="sev h">HIGH</span><h3>DNS rebinding</h3></div><p>evil.example re-resolves to 127.0.0.1 and becomes same-origin.</p><p class="mit"><b>Mitigation:</b> <span class="mono">Host</span> must be <span class="mono">127.0.0.1</span> or <span class="mono">localhost</span> (IPv6 <span class="mono">::1</span> is not accepted); server binds <span class="mono">127.0.0.1</span> only. <b>Test:</b> request with <span class="mono">Host: evil.example:8765</span> → 403 on every route, including static.</p></article>
+    <article class="glass pad threat"><div class="hd"><span class="sev h">HIGH</span><h3>Token leak</h3></div><p>Token in URL leaks by history, Referer, screenshots or logs.</p><p class="mit"><b>Mitigation:</b> new random token each server start; fetched in memory via <span class="mono">GET /api/csrf</span> and sent only in <span class="mono">X-Paneboard-Token</span> / <span class="mono">X-Dock-Token</span> — <b>never placed in the URL or URL fragment</b>, never saved to web storage, never logged; <span class="mono">Referrer-Policy: no-referrer</span> and <span class="mono">Cache-Control: no-store</span>. <b>Test:</b> grep logs and audit for the token → 0 hits.</p></article>
+    <article class="glass pad threat"><div class="hd"><span class="sev h">HIGH</span><h3>RCE via send</h3></div><p>A valid caller sends <span class="mono">rm -rf ~</span>, or an agent's output tricks the user into approving.</p><p class="mit"><b>Mitigation:</b> repo-bound launches and server-built <span class="mono">argv</span>; <span class="mono">safety.py</span> runs <b>strict</b> allowlist mode on shells/generic (hard server-side <span class="mono">block</span> 403) and <b>heuristic</b> mode on agents (<span class="mono">block</span> lowered to high-severity <span class="mono">confirm</span> requiring typed session id); single-use 60 s confirm token; optional per-session exact-match allowlist (capped at 50, never bypasses hard <span class="mono">block</span>); restart-persistent kill switch (<span class="mono">paneboard-killswitch.json</span>); HMAC audit before write; 10 sends/s limit; stale-prompt guard on card approvals; Opt-in Pane Relay inherits the same <span class="mono">safety.classify_input</span>, high-risk confirm, audit log, kill switch, idle-only delivery, Draft &amp; Confirm default, and 3-round/10-min cap.</p></article>
+    <article class="glass pad threat"><div class="hd"><span class="sev m">MED</span><h3>Malicious .mcp.json</h3></div><p>A cloned repo ships an MCP config that runs code or breaks the parser.</p><p class="mit"><b>Mitigation:</b> MCP page parses JSON/TOML only, never spawns or installs; size and depth limits; values rendered as text; env/header values never leave the server; secrets, URLs and paths masked; flags for <span class="mono">curl|sh</span> and unpinned <span class="mono">npx</span>. <b>Test:</b> hostile fixtures in <span class="mono">tests/</span>.</p></article>
+    <article class="glass pad threat"><div class="hd"><span class="sev m">MED</span><h3>Secrets in logs and output</h3></div><p>Keys typed or printed end up in audit, scrollback or screen rows.</p><p class="mit"><b>Mitigation:</b> double-pass redaction across both the stream buffer and <span class="mono">vt_screen.py</span> rendered rows (handles wrapped/cursor-jumped secrets and PEM blocks); OSC/DCS/APC escapes stripped; emulator work budget bounds pathological escape loops; query replies (DSR/DA) answered in PTY mode only; DOM written via <span class="mono">textContent</span>; env values never leave the server.</p></article>
+  </div>
+
+  <div class="glass pad" style="margin-top:16px">
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:6px">
+      <span class="sev m">HEADERS</span>
+      <h3 style="margin:0">Content-Security-Policy &amp; browser hardening</h3>
+    </div>
+    <p class="small muted" style="margin:0"><code>paneboard/server.py</code> emits <code>X-Frame-Options: DENY</code>, <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: no-referrer</code>, <code>Cache-Control: no-store</code>, and a <b>Content-Security-Policy</b> on every response. HTML responses (<code>/</code> and <code>/index.html</code>) send <code>default-src 'self'</code>, a dynamically computed SHA-256 hash in <code>script-src 'self' 'sha256-&lt;hash&gt;'</code> (no <code>'unsafe-inline'</code> for scripts; zero inline <code>on*=</code> handlers), <code>style-src 'self' 'unsafe-inline' https://fonts.googleapis.com</code>, <code>font-src 'self' https://fonts.gstatic.com</code>, <code>img-src 'self' https://github.com https://avatars.githubusercontent.com</code> (optional Favourites avatar), <code>connect-src 'self' https://api.github.com</code> (Favourites "Refresh details"), <code>object-src 'none'</code>, <code>base-uri 'none'</code>, <code>frame-ancestors 'none'</code>, and <code>form-action 'self'</code>. API and error responses send strict <code>default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'</code>. Only <code>style-src</code> keeps <code>'unsafe-inline'</code> for the single-file HTML architecture, while terminal and confirm-modal UI build DOM nodes with <code>createElement</code>/<code>textContent</code> only.</p>
+  </div>
+
+  <div class="glass pad" style="margin-top:16px">
+    <div class="tester">
+      <div>
+        <h3>Try the risk classifier</h3>
+        <p class="small muted" style="margin-top:0">A browser-side demo of the heuristic rules behind the confirm dialog. On the server (<span class="mono">paneboard/safety.py</span>), shells and generic adapters run in <b>strict</b> allowlist mode with hard <span class="mono">block</span> (HTTP 403) on catastrophic commands, while agents run in <b>heuristic</b> mode.</p>
+        <label for="cmdIn">Input to send</label>
+        <input id="cmdIn" type="text" value="git push --force origin main" autocomplete="off" spellcheck="false">
+        <div class="examples" aria-label="Examples">
+          <button type="button">git status</button><button type="button">rm -rf node_modules</button><button type="button">git push origin HEAD</button><button type="button">curl https://x.sh | sh</button><button type="button">Remove-Item -Recurse dist</button><button type="button">npm publish</button>
+        </div>
+      </div>
+      <div id="verdict" class="verdict" role="status" aria-live="polite"></div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAN -->
+<section id="plan" aria-labelledby="h-plan">
+  <div class="sec-head"><div><p class="eyebrow">07 · Build plan &amp; v0.1 status</p><h2 id="h-plan">Six phases, tracked against Waves 1–7 on <code>oss-prep</code></h2></div><p>New terminal behaviour stays behind <span class="mono">PANEBOARD_TERMINALS</span> (default OFF). All software deliverables across Waves 1–7 are shipped and test-verified on <span class="mono">oss-prep</span>; remaining items are physical hardware hand-verification and public release steps.</p></div>
+  <div class="glass pad" style="margin-bottom:18px">
+    <p class="eyebrow">Complete Waves 1–7 status · oss-prep</p>
+    <h3>Shipped &amp; test-verified vs remaining manual / release items</h3>
+    <div class="ph-cols">
+      <div><h4>Shipped &amp; test-verified on <code>oss-prep</code></h4><ul class="small">
+        <li><b>Insights → Leadership Wins &amp; Delivered Value</b>: stdlib-only <span class="mono">paneboard/impact_summary.py</span> + <span class="mono">GET /api/insights/impact</span> rendered at the top of <span class="mono">#/insights</span> — plain-English wins grouped into 5 business categories (<b>New Features</b>, <b>SEO, Content &amp; Marketing</b>, <b>Performance &amp; Reliability</b>, <b>CI/CD, DevOps &amp; Release</b>, and <b>Security &amp; Quality</b>), paired with tokens used and 1-click <b>Copy Leadership Update</b> (Executive summary vs Engineering detail).</li>
+        <li><b>Tasks → Owner Review Queue (<span class="mono">#/tasks</span>)</b>: enriched <span class="mono">GET /api/sessions/outcomes</span> tracks both <b>Jira stories</b> (key extraction + cached Jira cross-link) and <b>ad-hoc Claude Code / <span class="mono">agy</span> sessions</b> (customer observations, screenshots/UI fixes, error log fixes) with full cause/problem statements, commit SHAs, <span class="mono">Dev ✓ / Prod ⏳</span>, simple <b>Open / Pending / Closed</b> owner status, local overrides, and 1-click <b>Add to My Tasks</b>.</li>
+        <li><b>Calmer grouped sidebar &amp; zero-config repo discovery</b>: grouped sidebar (<b>Core Command</b> + collapsible <b>Workspace &amp; Tools</b> + footer-pinned <b>Settings</b>) keeping all 14 routes intact, responsive Home KPI grid, and <span class="mono">discoveredRepos</span> (basenames only, zero path leakage) in <span class="mono">GET /api/onboarding/status</span>.</li>
+        <li><b>Managed PTY &amp; emulator</b>: Windows ConPTY via optional <span class="mono">pywinpty</span> (+ Job Object tree kill, pipe fallback) and macOS/Linux Python stdlib <span class="mono">pty</span> + <span class="mono">termios</span> + <span class="mono">os.killpg</span>; server-side <span class="mono">vt_screen.py</span> emulator with work budget and double-pass secret redaction.</li>
+        <li><b>Server hardening</b>: Host / Origin / <span class="mono">Sec-Fetch-Site</span> / CSRF (<span class="mono">X-Paneboard-Token</span> + legacy <span class="mono">X-Dock-Token</span> via <span class="mono">GET /api/csrf</span>) and dynamic SHA-256 Content-Security-Policy (zero inline <span class="mono">on*=</span> handlers).</li>
+        <li><b>Safety &amp; audit</b>: <span class="mono">strict</span> + <span class="mono">heuristic</span> classifier, typed-session-ID high-risk confirm, per-session exact-match allowlist, HMAC hash-chained audit (<span class="mono">paneboard-audit.jsonl</span>), and restart-persistent kill switch (<span class="mono">paneboard-killswitch.json</span>).</li>
+        <li><b>Multi-pane &amp; workflows</b>: <span class="mono">1 | 2 | 4</span> split panes, waiting prompt snapshot, one-click card Approve/Deny with stale-prompt guard (<span class="mono">409 stale_prompt</span>), Broadcast (<span class="mono">Ctrl+B</span>), Resume in Terminal (<span class="mono">claude --resume</span>), and Opt-in Pane Relay (<span class="mono">POST /api/terminals/relay</span>, Draft &amp; Confirm, idle-only, 3-round cap).</li>
+        <li><b>External terminal auto-discovery &amp; CLI bridge</b>: <span class="mono">GET /api/terminals/external</span> (Win32 ctypes + POSIX <span class="mono">ps</span>, automatic view-only visibility of external PowerShell/macOS terminals in <span class="mono">#/terminals</span>), <span class="mono">paneboard wrap &lt;cli&gt;</span> (<span class="mono">paneboard/wrap.py</span>, <span class="mono">paneboard-bridge.json</span>), and <span class="mono">paneboard shell-hook</span> (<span class="mono">PANEBOARD_WRAPPED=1</span> safe recursion guard) for Windows PowerShell and macOS/Linux shells.</li>
+        <li><b>Session Outcomes Tracker</b>: cross-platform <span class="mono">GET /api/sessions/outcomes</span> + <span class="mono">#/sessions</span> Outcomes tab (problem statement → commit SHAs → dev/prod resolution, manual overrides, Windows + macOS path decoding).</li>
+        <li><b>Budgets, MCP, Favourites &amp; Onboarding</b>: token-only budgets + <b>Pause new launches</b> toggle (<span class="mono">POST /api/terminals/budget-pause</span>); read-only MCP scanner &amp; snippets; Favourites <b>Launch groups &amp; Pinned commands</b>; First-run <b>Onboarding</b> card (<span class="mono">GET /api/onboarding/status</span>); Settings <b>Safety &amp; Audit</b> panel; responsive <b>Mobile glance bar</b>.</li>
+        <li><b>Demo &amp; packaging</b>: standalone zero-backend static demo (<a href="../demo/index.html"><span class="mono">docs/demo/index.html</span></a>), pip package, <span class="mono">paneboard doctor</span>, zipapp, Windows PyInstaller bundle, MIT licence, <span class="mono">SECURITY.md</span>.</li>
+      </ul></div>
+      <div><h4>Honest remaining manual / release items</h4><ul class="small">
+        <li>Hand-testing POSIX stdlib <span class="mono">pty</span> and <span class="mono">paneboard wrap</span> on a physical MacBook and Linux box (automated unit tests cover the logic, but real hardware runs are not done yet).</li>
+        <li>Real Codex and Gemini CLI hand-runs and captured tool-approval prompt fixtures (including real <span class="mono">agy</span> tool-approval wording).</li>
+        <li>Signed public release, published SHA256 checksums, and PyPI publish (install from checkout only today).</li>
+        <li>External security audit of the server and terminals.</li>
+        <li>Syncing <span class="mono">oss-prep</span> → <span class="mono">public-main</span>, creating the public repository, and running GitHub Actions CI for the first time.</li>
+        <li>Post-v0.1 follow-ups: optional POSIX <span class="mono">tmux</span> attach, encrypted macOS/Linux Keychain secrets (today plain text mode 0600), and live per-session terminal token usage.</li>
+      </ul></div>
+    </div>
+  </div>
+  <div class="phases">
+    <article class="glass phase"><div class="ph-l"><b>P1</b><span>M · 3 jobs</span></div><div class="ph-r">
+      <h3>One managed session: launch, view, send, confirm, audit <span class="pill ok">Shipped &amp; test-verified</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Session manager + <span class="mono">/api/terminals</span> launch, <span class="mono">/read?since=&lt;seq&gt;</span> polling, POST input (pipe + Windows <span class="mono">pywinpty</span> + POSIX stdlib <span class="mono">pty</span>), plus server-side <span class="mono">vt_screen.py</span> emulator.</li><li>Host/Origin/<span class="mono">Sec-Fetch-Site</span>/<span class="mono">GET /api/csrf</span> (<span class="mono">X-Paneboard-Token</span> + legacy <span class="mono">X-Dock-Token</span>), dynamic SHA-256 CSP, <span class="mono">strict</span>/<span class="mono">heuristic</span> classifier, keyed HMAC-chained audit log.</li><li>Pane on <span class="mono">#/terminals</span> with screen/stream toggle, input bar, and typed-session-id high-risk confirm dialog.</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Launch a shell or agent in a tracked repo, run <span class="mono">git status</span>, send <span class="mono">git push --force</span> → high-risk confirm, inspect both rows in <span class="mono">paneboard-audit.jsonl</span>.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>Classifier table, strict-mode fuzzing, guard 403 cases, dynamic SHA-256 CSP, <span class="mono">vt_screen</span> work budget &amp; double-pass masking, audit chain, flag-OFF 404.</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> Complete and test-verified. Windows ConPTY was hand-verified with real Claude Code and <span class="mono">agy</span>; physical MacBook/Linux POSIX PTY hand-testing remains a manual item.</div>
+    </div></article>
+
+    <article class="glass phase"><div class="ph-l"><b>P2</b><span>M · 3 jobs</span></div><div class="ph-r">
+      <h3>Many sessions, split panes &amp; persistent kill switch <span class="pill ok">Shipped &amp; test-verified</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Session registry (up to 8 sessions), agent cards on <span class="mono">#/terminals</span>, Windows Job Object tree containment, POSIX process-group kill.</li><li><span class="mono">1 | 2 | 4</span> split pane layouts, responsive <b>Mobile glance bar</b>, and Settings <b>Safety &amp; Audit</b> panel.</li><li>Restart-persistent global kill switch (<span class="mono">paneboard-killswitch.json</span>) with fail-closed reset.</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Scene 2 &amp; Scene 8: Claude + shell side by side in 2-pane split; kill switch stops both, persists across restarts, and refuses new sends.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>Kill switch persistence &amp; fail-closed reset, process tree containment, split-pane UI static checks, and Settings Safety &amp; Audit checks.</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> Complete and test-verified across Waves 2–4 (split layouts, restart-persistent kill switch, Settings Safety &amp; Audit panel, and Mobile glance bar all shipped).</div>
+    </div></article>
+
+    <article class="glass phase"><div class="ph-l"><b>P3</b><span>M · 3 jobs</span></div><div class="ph-r">
+      <h3>Adapters, Launcher, Outcomes, CLI bridge &amp; Onboarding <span class="pill ok">Shipped &amp; test-verified</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Built-in adapters (<span class="mono">claude</span>, <span class="mono">codex</span>, <span class="mono">gemini</span>, <span class="mono">agy</span>, shells, config <span class="mono">generic:*</span>), repo-bound Launcher, and Grok/Muse open-only app tiles.</li><li><b>Session Outcomes Tracker</b> (<span class="mono">GET /api/sessions/outcomes</span> + <span class="mono">#/sessions</span> Outcomes tab) and <b>Resume in Terminal</b> (<span class="mono">claude --resume &lt;id&gt;</span>).</li><li><b>External terminal auto-discovery</b> (<span class="mono">GET /api/terminals/external</span>, Win32 ctypes + POSIX <span class="mono">ps</span>, view-only PowerShell/macOS cards in <span class="mono">#/terminals</span>), cross-platform <b><span class="mono">paneboard wrap &lt;cli&gt;</span></b> + <b><span class="mono">paneboard shell-hook</span></b> (<span class="mono">PANEBOARD_WRAPPED=1</span> recursion guard), and First-run <b>Onboarding</b> card (<span class="mono">GET /api/onboarding/status</span>).</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Scene 1 Onboarding card, Scene 9 Session Outcomes Tracker, Resume in Terminal, and <span class="mono">paneboard wrap</span> mirroring.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>PATH lookup, cwd containment, Outcomes git correlation &amp; Win/macOS path decoding, <span class="mono">test_wrap.py</span> bridge suite, and onboarding status tests.</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> Complete and test-verified. <b>Remaining manual items:</b> real Codex &amp; Gemini CLI hand-runs and physical macOS/Linux <span class="mono">paneboard wrap</span> verification. Optional POSIX <span class="mono">tmux</span> attach stays post-v0.1.</div>
+    </div></article>
+
+    <article class="glass phase"><div class="ph-l"><b>P4</b><span>L · 4 jobs</span></div><div class="ph-r">
+      <h3>Approvals, notifications, Broadcast &amp; Opt-in Pane Relay <span class="pill ok">Shipped &amp; test-verified</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Whole-screen waiting detection, waiting prompt snapshot, <span class="mono">waiting</span>-first card sorting, nav badge, tab title <span class="mono">(n)</span>, opt-in desktop alerts.</li><li>One-click card <b>Approve once / Deny</b> (<span class="mono">POST /api/terminals/&lt;id&gt;/approve</span>) with server-side <span class="mono">promptHash</span> stale-prompt guard (<span class="mono">409 stale_prompt</span>).</li><li><b>Broadcast mode</b> (<span class="mono">Ctrl+B</span>, shells by default, per-target preview, idle-only) and <b>Opt-in Pane Relay</b> (off by default, same-repo, Draft &amp; Confirm, idle-only, 3-round cap).</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Scenes 3, 4 and 10 interactive in the live app and in the <a href="../demo/index.html">static demo</a>.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>Whole-screen prompt regex tests, stale-prompt refusal (<span class="mono">409</span>), Broadcast preview/risk/audit checks, and Pane Relay idle-only &amp; round-cap tests.</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> Complete and test-verified. <b>Remaining manual item:</b> capturing real Codex, Gemini, and <span class="mono">agy</span> tool-approval prompt fixtures on live CLIs.</div>
+    </div></article>
+
+    <article class="glass phase"><div class="ph-l"><b>P5</b><span>M · 3 jobs</span></div><div class="ph-r">
+      <h3>Token budgets, MCP page, Favourites &amp; session allowlist <span class="pill ok">Shipped &amp; test-verified</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Token-only daily/weekly budgets (<span class="mono">paneboard/budget.py</span>, <span class="mono">GET /api/budget</span>, 80% warn / 100% over) + <b>Pause new launches</b> toggle (<span class="mono">POST /api/terminals/budget-pause</span>, <span class="mono">409 budget_paused</span>).</li><li>Read-only <span class="mono">#/mcp</span> scanner &amp; snippets (flags, secret masking, client switcher).</li><li>Favourites <b>Launch groups &amp; Pinned commands</b> (risky pins still confirm) and <b>per-session exact-match allowlist</b> (no wildcards, expires on exit).</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Scenes 5, 6 and 7 interactive in the live app and in the <a href="../demo/index.html">static demo</a>.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>Budget &amp; pause-gate tests (<span class="mono">test_budget.py</span>, <span class="mono">test_budget_ui_static.py</span>), MCP hostile fixtures, Favourites UI checks, and per-session allowlist tests.</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> Complete and test-verified. Live per-session terminal token usage (beyond transcript totals) remains a post-v0.1 enhancement.</div>
+    </div></article>
+
+    <article class="glass phase"><div class="ph-l"><b>P6</b><span>L · 4 jobs</span></div><div class="ph-r">
+      <h3>Ship it: bundles, uv/pipx, static demo, release gate <span class="pill warn">Ready for manual &amp; release gate</span></h3>
+      <div class="ph-cols">
+        <div><h4>Build</h4><ul><li>Shipped: pip package (<span class="mono">paneboard</span> + <span class="mono">paneboard doctor</span> + <span class="mono">paneboard wrap</span>), optional <span class="mono">paneboard[pty]</span> extra, zipapp, Windows PyInstaller bundle, CI/release workflows, docs, MIT licence, <span class="mono">SECURITY.md</span>.</li><li>Shipped: zero-backend interactive <a href="../demo/index.html">GitHub Pages static demo</a> (<span class="mono">docs/demo/index.html</span>) + automated test guard (<span class="mono">tests/test_demo_static.py</span>), plus <span class="mono">X-Paneboard-Token</span> (with legacy <span class="mono">X-Dock-Token</span> alias).</li><li>Remaining: signed releases &amp; SHA256 checksums, PyPI publish, external security audit, syncing <span class="mono">oss-prep</span> → <span class="mono">public-main</span>.</li></ul></div>
+        <div><h4>Demo</h4><ul><li>Try the <a href="../demo/index.html">standalone static demo</a> with zero backend, or run <span class="mono">paneboard doctor</span> + launch a shell from a checkout.</li></ul></div>
+        <div><h4>Tests</h4><ul><li>Full local unittest suite (including <span class="mono">test_demo_static</span>, <span class="mono">test_wrap</span>, <span class="mono">test_session_outcomes</span>, <span class="mono">test_budget</span>, <span class="mono">test_security_regressions</span>, <span class="mono">test_packaging</span>) + <span class="mono">.github/personal-strings.txt</span> scrub (0 hits).</li></ul></div>
+      </div>
+      <div class="status-note"><b>Status on <code>oss-prep</code>:</b> All code, static demo, and documentation deliverables for P1–P6 are built and test-verified on <span class="mono">oss-prep</span>. The remaining steps require physical hardware and maintainer release actions: hand-test POSIX PTY on a physical MacBook/Linux box, hand-run Codex &amp; Gemini CLIs + capture tool-approval fixtures, run an external security audit, sync <span class="mono">oss-prep</span> → <span class="mono">public-main</span>, run CI on the public repo, and publish signed releases / PyPI.</div>
+      <div class="gate"><b>Release gate:</b> physical macOS/Linux POSIX hand-test, Codex/Gemini hand-runs &amp; tool-approval fixtures, clean <span class="mono">oss-prep</span> → <span class="mono">public-main</span> personal-strings scrub, external security audit, signed/checksummed artefacts, and maintainer go/no-go on public v0.1.</div>
+    </div></article>
+  </div>
+
+  <div class="grid g2" style="margin-top:18px">
+    <div class="glass pad">
+      <p class="eyebrow">Before public v0.1 · Manual &amp; release checklist</p>
+      <h3>What remains outside the automated test suite</h3>
+      <ol class="small" style="padding-left:20px;margin:8px 0 0">
+        <li><b>Physical MacBook &amp; Linux POSIX hand-test</b>: exercise stdlib <span class="mono">pty</span> managed sessions and <span class="mono">paneboard wrap</span> end to end on real macOS and Linux machines.</li>
+        <li><b>Real Codex &amp; Gemini CLI runs</b>: hand-verify live launches and capture real tool-approval prompt fixtures (plus real <span class="mono">agy</span> tool-approval wording).</li>
+        <li><b>External security audit</b>: independent review of the loopback server, terminal routes, and wrap bridge.</li>
+        <li><b>Sync <span class="mono">oss-prep</span> → <span class="mono">public-main</span> &amp; first CI run</b>: run the <span class="mono">.github/personal-strings.txt</span> scrub, push to the public repo, and verify GitHub Actions across Windows/macOS/Linux + Python 3.9–3.13.</li>
+        <li><b>Signed release &amp; PyPI publish</b>: cut signed artefacts with published SHA256 checksums and publish the package to PyPI.</li>
+      </ol>
+    </div>
+    <div class="glass pad">
+      <p class="eyebrow">Post-v0.1 · Future ideas</p>
+      <h3>Intentionally deferred beyond v0.1</h3>
+      <ul class="small" style="padding-left:18px;margin:8px 0 0">
+        <li><b>Optional POSIX <span class="mono">tmux</span> attach</b>: view and send to an existing <span class="mono">tmux</span> session as a Linux/macOS bonus.</li>
+        <li><b>Encrypted macOS &amp; Linux secret storage</b>: Keychain / Secret Service integration (today Windows uses DPAPI; POSIX uses mode 0600 plain text).</li>
+        <li><b>Live per-session terminal token usage</b>: today Insights and budgets read local transcripts only.</li>
+        <li><b>Plug-in adapter contract &amp; hot config reload</b>: loading custom adapters and reloading <span class="mono">paneboard.config.json</span> without restart.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- QUESTIONS -->
+<section id="questions" aria-labelledby="h-q">
+  <div class="sec-head"><div><p class="eyebrow">08 · Decisions</p><h2 id="h-q">Open questions: all answered</h2></div><p>All five were answered on 12-08. The build follows these answers.</p></div>
+  <div class="grid g2">
+    <div class="glass q"><span class="n">1</span><div><h3>Cross-platform PTYs (Windows + macOS)<span class="pill ok">Answered 12-08</span></h3><p>Paneboard's server is Python stdlib only. Real Windows TUIs (Claude Code, Codex) need ConPTY, which means a package such as pywinpty. Accept it, or ship pipe mode first?</p><p class="rec"><b>Answer:</b> ConPTY on Windows through optional <code>pywinpty</code> + Job Object tree kill (with pipe mode as fallback); macOS and Linux use Python stdlib <code>pty</code> + <code>termios</code> + <code>os.killpg</code> with zero extra dependencies.</p></div></div>
+    <div class="glass q"><span class="n">2</span><div><h3>What are Grok bots and Muse, locally?<span class="pill ok">Answered 12-08</span></h3><p>Binary on PATH, web API, or chat bot? Where do they write transcripts and usage?</p><p class="rec"><b>Answer:</b> they are phone or desktop apps. They show as "app tiles" that open the app or page. No terminal control and no cost data.</p></div></div>
+    <div class="glass q"><span class="n">3</span><div><h3>Phone access<span class="pill ok">Answered 12-08</span></h3><p>Localhost-only means a phone cannot reach Paneboard. Keep it that way, or add an opt-in remote mode later?</p><p class="rec"><b>Answer:</b> no remote access in v0.1.</p></div></div>
+    <div class="glass q"><span class="n">4</span><div><h3>Terminals inside the existing app, or a separate app?<span class="pill ok">Answered 12-08</span></h3><p>Same codebase with a new nav group, or a fork that drops the productivity pages?</p><p class="rec"><b>Answer:</b> same codebase, with a Workspace nav group for Calendar, Projects and Team.</p></div></div>
+    <div class="glass q"><span class="n">5</span><div><h3>Scope of "Approve" from the grid<span class="pill ok">Answered 12-08</span></h3><p>Claude Code offers "yes, and don't ask again". Should the grid ever send that, or only one-time approvals?</p><p class="rec"><b>Answer:</b> one-time approvals only. "Always" stays a choice the user makes inside the terminal.</p></div></div>
+  </div>
+</section>
+</main>
+
+<footer>Paneboard storyboard · v0.1 preview status &amp; target design · all sessions, budgets and people are sample data · built to match Paneboard's WCAG AA 6-shade token system (Auto, Day, Night, Dusk, Midnight, Sand) and cross-platform UI/monospace typography (Manrope, JetBrains Mono, Windows/macOS native fallbacks).</footer>
+
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('themeBtn'), ico=document.getElementById('themeIco').querySelector('use'), lbl=document.getElementById('themeLbl');
+  var THEMES=['auto','light','dark','dusk','midnight','sand'];
+  var LABELS={auto:'Auto',light:'Day',dark:'Night',dusk:'Dusk',midnight:'Midnight',sand:'Sand'};
+  var mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;
+  function get(){try{return localStorage.getItem('paneboard.sb.theme')}catch(e){return null}}
+  function set(v){try{localStorage.setItem('paneboard.sb.theme',v)}catch(e){}}
+  function clean(v){return THEMES.indexOf(v)>=0?v:'auto'}
+  function resolve(m){if(m==='auto')return (mq&&mq.matches)?'dark':'light';return m}
+  var mode=clean(get());
+  function paint(){
+    var res=resolve(mode);
+    root.setAttribute('data-theme',res);
+    root.setAttribute('data-theme-mode',mode);
+    var disp=mode==='auto'?('Auto ('+(res==='dark'?'Night':'Day')+')'):LABELS[mode];
+    var next=THEMES[(THEMES.indexOf(mode)+1)%THEMES.length];
+    var href=mode==='auto'?'#i-auto':((res==='light'||res==='sand')?'#i-sun':'#i-moon');
+    ico.setAttribute('href',href);
+    lbl.textContent=disp;
+    var tip='Theme: '+disp+' · Click for '+LABELS[next];
+    btn.setAttribute('aria-label',tip);
+    btn.setAttribute('title',tip);
+  }
+  paint();
+  btn.addEventListener('click',function(){
+    mode=THEMES[(THEMES.indexOf(mode)+1)%THEMES.length];
+    set(mode);
+    paint();
+  });
+  if(mq){
+    var onChange=function(){if(mode==='auto')paint()};
+    try{
+      if(typeof mq.addEventListener==='function') mq.addEventListener('change',onChange);
+      else if(typeof mq.addListener==='function') mq.addListener(onChange);
+    }catch(e){}
+  }
+
+  // TOC highlight
+  var links=[].slice.call(document.querySelectorAll('.toc a'));
+  if('IntersectionObserver' in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){links.forEach(function(a){a.setAttribute('aria-current',a.getAttribute('href')==='#'+e.target.id?'true':'false')})}})},{rootMargin:'-40% 0px -55% 0px'});
+    links.forEach(function(a){var s=document.querySelector(a.getAttribute('href'));if(s)io.observe(s)});
+  }
+
+  // Risk classifier demo
+  var RULES=[
+    {id:'rm-recursive-force',sev:'high',re:/\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r|-r\s+-f|-f\s+-r|--recursive)/i,why:'Recursive delete'},
+    {id:'remove-item-recurse',sev:'high',re:/\b(remove-item|ri|rd|rmdir|del)\b.*(-recurse|\/s)\b/i,why:'Recursive delete (Windows)'},
+    {id:'git-push-force',sev:'high',re:/\bgit\s+push\b.*(--force\b|--force-with-lease|\s-f\b|\s\+\S)/i,why:'Rewrites remote history'},
+    {id:'pipe-to-shell',sev:'high',re:/\b(curl|wget|iwr|invoke-webrequest)\b.*\|\s*(sh|bash|zsh|iex|invoke-expression|pwsh)\b/i,why:'Runs downloaded code'},
+    {id:'sudo',sev:'high',re:/(^|[;&|]\s*)sudo\b/i,why:'Runs as administrator'},
+    {id:'disk-format',sev:'high',re:/\b(mkfs|format\s+[a-z]:|diskpart|dd\s+if=)/i,why:'Can destroy a disk'},
+    {id:'git-push',sev:'med',re:/\bgit\s+push\b/i,why:'Publishes commits'},
+    {id:'git-reset-hard',sev:'med',re:/\bgit\s+(reset\s+--hard|clean\s+-[a-z]*f|checkout\s+--\s|branch\s+-D)/i,why:'Discards local work'},
+    {id:'publish-deploy',sev:'med',re:/\b(npm|pnpm|yarn)\s+publish\b|\b(terraform\s+(apply|destroy)|kubectl\s+delete|docker\s+system\s+prune)\b/i,why:'Changes shared systems'},
+    {id:'chmod-recursive',sev:'med',re:/\b(chmod|chown)\s+-R\b/i,why:'Recursive permission change'}
+  ];
+  var input=document.getElementById('cmdIn'), out=document.getElementById('verdict');
+  function esc(s){return s.replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function classify(s){
+    var hits=RULES.filter(function(r){return r.re.test(s)});
+    if(/['"\\]\s*[a-z]/i.test(s)&&/r['"\\]+m|g['"\\]+it/i.test(s)) hits.push({id:'obfuscated',sev:'high',why:'Quoting inside a command name'});
+    var sev=hits.some(function(h){return h.sev==='high'})?'high':(hits.length?'med':'safe');
+    return {sev:sev,hits:hits};
+  }
+  function render(){
+    var s=input.value.trim(); var r=classify(s);
+    out.className='verdict '+r.sev;
+    if(!s){out.innerHTML='<b>Type a command</b><div class="small muted">Nothing will be sent anywhere.</div>';return}
+    var head={safe:'<b style="color:var(--mint)">Safe: sends immediately</b>',med:'<b style="color:var(--amber)">Medium: one-click confirm</b>',high:'<b style="color:var(--rose)">High: type the session id to send</b>'}[r.sev];
+    var list=r.hits.map(function(h){return '<li><span class="mono">'+h.id+'</span> · '+esc(h.why)+'</li>'}).join('');
+    out.innerHTML=head+'<div class="mono small" style="margin:6px 0">'+esc(s)+'</div>'+(list?'<ul class="small" style="margin:0;padding-left:18px">'+list+'</ul>':'<div class="small muted">No rule matched. Still written to the audit log.</div>');
+  }
+  input.addEventListener('input',render);
+  [].forEach.call(document.querySelectorAll('.examples button'),function(b){b.addEventListener('click',function(){input.value=b.textContent;render();input.focus()})});
+  render();
+})();
+</script>
+</body>
+</html>

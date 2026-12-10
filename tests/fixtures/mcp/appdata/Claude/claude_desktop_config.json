@@ -1,0 +1,1 @@
+{"mcpServers": {"desk": {"command": "node", "args": ["server.js"], "env": {"DESK_SECRET": "FAKE-DESKTOP-ENV"}}}}

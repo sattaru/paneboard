@@ -1,0 +1,28 @@
+__pycache__/
+*.pyc
+*.cache.json
+*.cache
+calendars.local.json
+*.local.json
+*.tmp
+dock-data.local.json
+dock-data.local.json.bak*
+dock.log
+dock.log.*
+jira.local.json
+toolbox.cache.local.json
+paneboard.config.json
+dock.config.json
+
+# local-only tool config
+.impeccable/
+
+# build outputs (scripts/build_zipapp.py, scripts/build_exe.py)
+build/
+dist/
+*.pyz
+*.exe
+SHA256SUMS
+*.egg-info/
+# PyInstaller writes other spec files next to the sources; the committed one is scripts/paneboard.spec
+/*.spec

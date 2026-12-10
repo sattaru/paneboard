@@ -1,0 +1,106 @@
+{
+  "version": 1,
+  "servers": [
+    {
+      "id": "memory",
+      "name": "Memory",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/memory",
+      "transport": "stdio",
+      "stdio": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-memory"]},
+      "secrets": [],
+      "risk": "low",
+      "note": "Knowledge-graph memory kept in a local file.",
+      "verifiedAt": "2026-12-08",
+      "verified": true,
+      "source": "https://raw.githubusercontent.com/modelcontextprotocol/servers/main/src/memory/README.md"
+    },
+    {
+      "id": "filesystem",
+      "name": "Filesystem",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/filesystem",
+      "transport": "stdio",
+      "stdio": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "<PATH>"]},
+      "secrets": [],
+      "risk": "high",
+      "note": "Reads and writes files under the directory you give. Replace <PATH> with one folder you accept to expose.",
+      "verifiedAt": "2026-12-08",
+      "verified": true,
+      "source": "https://raw.githubusercontent.com/modelcontextprotocol/servers/main/src/filesystem/README.md"
+    },
+    {
+      "id": "fetch",
+      "name": "Fetch",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/fetch",
+      "transport": "stdio",
+      "stdio": {"command": "uvx", "args": ["mcp-server-fetch"]},
+      "secrets": [],
+      "risk": "medium",
+      "note": "Fetches web pages from your machine. Page text can carry prompt injection.",
+      "verifiedAt": "2026-12-08",
+      "verified": true,
+      "source": "https://raw.githubusercontent.com/modelcontextprotocol/servers/main/src/fetch/README.md"
+    },
+    {
+      "id": "playwright",
+      "name": "Playwright",
+      "repo": "https://github.com/microsoft/playwright-mcp",
+      "transport": "stdio",
+      "stdio": {"command": "npx", "args": ["@playwright/mcp@latest"]},
+      "secrets": [],
+      "risk": "high",
+      "note": "Drives a real browser. Uses the unpinned @latest tag.",
+      "verifiedAt": "2026-12-08",
+      "verified": true,
+      "source": "https://raw.githubusercontent.com/microsoft/playwright-mcp/main/README.md"
+    },
+    {
+      "id": "github",
+      "name": "GitHub (hosted)",
+      "repo": "https://github.com/github/github-mcp-server",
+      "transport": "http",
+      "http": {"url": "https://api.githubcopilot.com/mcp/"},
+      "secrets": ["GITHUB_PERSONAL_ACCESS_TOKEN"],
+      "risk": "high",
+      "note": "Hosted server. The first secret is sent as a Bearer token. Use a fine-grained token with least scope.",
+      "verifiedAt": "2026-12-08",
+      "verified": true,
+      "source": "https://raw.githubusercontent.com/github/github-mcp-server/main/README.md"
+    },
+    {
+      "id": "git",
+      "name": "Git",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/git",
+      "transport": "stdio",
+      "stdio": {"command": "uvx", "args": ["mcp-server-git"]},
+      "secrets": [],
+      "risk": "medium",
+      "note": "Check before publishing: command not verified this session.",
+      "verifiedAt": "2026-12-08",
+      "verified": false
+    },
+    {
+      "id": "sequential-thinking",
+      "name": "Sequential Thinking",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/sequentialthinking",
+      "transport": "stdio",
+      "stdio": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-sequential-thinking"]},
+      "secrets": [],
+      "risk": "low",
+      "note": "Check before publishing: package name not verified this session.",
+      "verifiedAt": "2026-12-08",
+      "verified": false
+    },
+    {
+      "id": "time",
+      "name": "Time",
+      "repo": "https://github.com/modelcontextprotocol/servers/tree/main/src/time",
+      "transport": "stdio",
+      "stdio": {"command": "uvx", "args": ["mcp-server-time"]},
+      "secrets": [],
+      "risk": "low",
+      "note": "Check before publishing: command not verified this session.",
+      "verifiedAt": "2026-12-08",
+      "verified": false
+    }
+  ]
+}

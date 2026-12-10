@@ -1,0 +1,171 @@
+name: release
+
+# Builds the no-Python downloads and prepares a DRAFT GitHub release. Nothing is published automatically:
+# a person reviews the draft, then publishes it by hand.
+#
+# What this workflow does NOT do (on purpose, for now):
+#   - Code signing and notarization. The Windows .exe is not Authenticode-signed, so SmartScreen will warn
+#     ("Windows protected your PC"). The macOS binary is not signed or notarized, so Gatekeeper will block the
+#     first launch until the user removes the quarantine flag (see docs/install.md).
+#   - PyPI publish. That is a separate job and needs a trusted-publishing (OIDC) setup on pypi.org first.
+#   - Reproducible PyInstaller bundles. Only the zipapp is built to be byte-repeatable.
+#   - SBOM or provenance attestations.
+# Linux and macOS bundles are built and smoke-tested only here, in CI.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag for the draft, for example v0.1.0 (the tag is created only when you publish the draft)'
+        required: true
+        type: string
+
+# Read-only by default; only the release job below gets contents: write.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # Runs first. A tag push must equal "v" + paneboard.__version__ exactly. A manual run (workflow_dispatch) is a
+  # dry run: it builds and tests everything but never creates a release.
+  check-tag:
+    name: check tag matches version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      # Event fields reach the shell only through env vars, never by pasting ${{ }} into the script text.
+      REF_TYPE: ${{ github.ref_type }}
+      REF_NAME: ${{ github.ref_name }}
+      EVENT_NAME: ${{ github.event_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check the tag against paneboard.__version__
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "::notice::DRY RUN (workflow_dispatch): tag check skipped, no release will be created."
+            exit 0
+          fi
+          if [ "$REF_TYPE" != "tag" ]; then echo "::error::not a tag"; exit 1; fi
+          if ! printf '%s' "$REF_NAME" | grep -Eq '^v[0-9][A-Za-z0-9._-]{0,60}$'; then
+            echo "::error::tag must look like v0.1.0"; exit 1
+          fi
+          VERSION=$(sed -nE "s/^__version__[[:space:]]*=[[:space:]]*['\"]([^'\"]+)['\"].*/\1/p" paneboard/__init__.py | head -n 1)
+          if [ -z "$VERSION" ]; then echo "::error::cannot read __version__ from paneboard/__init__.py"; exit 1; fi
+          if [ "$REF_NAME" != "v$VERSION" ]; then
+            echo "::error::tag $REF_NAME does not match paneboard.__version__ ($VERSION); expected v$VERSION"; exit 1
+          fi
+          echo "tag $REF_NAME matches version $VERSION"
+
+  zipapp:
+    name: zipapp
+    needs: [check-tag]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      # Actions are pinned to major tags; pin to SHA before release.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build paneboard.pyz
+        run: python scripts/build_zipapp.py --out dist
+      - name: Smoke test
+        run: python scripts/smoke_test.py -- python dist/paneboard.pyz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-zipapp
+          path: dist/paneboard.pyz
+          if-no-files-found: error
+
+  bundle:
+    name: bundle (${{ matrix.label }})
+    needs: [check-tag]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, label: windows-x86_64 }
+          - { os: ubuntu-latest, label: linux-x86_64 }
+          - { os: macos-latest, label: macos-arm64 }
+          # Intel Macs still exist in the field and macos-latest is Apple silicon. This label is the GitHub-hosted
+          # Intel runner at the time of writing; check it still exists before tagging (macos-13 was retired).
+          - { os: macos-15-intel, label: macos-x86_64 }
+    steps:
+      # pin to SHA before release
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the one-folder bundle
+        shell: bash
+        run: python scripts/build_exe.py --out dist --work "$RUNNER_TEMP/pbwork"
+      - name: Smoke test the extracted bundle (--version, doctor, start, GET, stop)
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/unzipped"
+          if command -v unzip >/dev/null 2>&1; then unzip -q dist/paneboard-*.zip -d "$RUNNER_TEMP/unzipped"; else python -m zipfile -e dist/paneboard-*.zip "$RUNNER_TEMP/unzipped"; fi
+          if [ -f "$RUNNER_TEMP/unzipped/paneboard/paneboard.exe" ]; then BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard.exe"; else BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard"; fi
+          chmod +x "$BIN"  # belt and braces if python -m zipfile was used
+          python scripts/smoke_test.py -- "$BIN"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-bundle-${{ matrix.label }}
+          path: dist/paneboard-*.zip
+          if-no-files-found: error
+
+  release:
+    name: draft release
+    needs: [check-tag, zipapp, bundle]
+    # Dry runs (workflow_dispatch) build and test only; a release is created from tag pushes only.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # the only job that can write to the repository (it creates the draft release)
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Event fields reach the shell only through env vars, never by pasting ${{ }} into the script text.
+      INPUT_TAG: ${{ inputs.tag }}
+      REF_TYPE: ${{ github.ref_type }}
+      REF_NAME: ${{ github.ref_name }}
+      TARGET_SHA: ${{ github.sha }}
+    steps:
+      # pin to SHA before release
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release-files
+      - name: Checksums
+        working-directory: release-files
+        run: |
+          ls -l
+          sha256sum -- * > SHA256SUMS
+          cat SHA256SUMS
+      - name: Create the draft release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$REF_TYPE" = "tag" ]; then TAG="$REF_NAME"; else TAG="$INPUT_TAG"; fi
+          if ! printf '%s' "$TAG" | grep -Eq '^v[0-9][A-Za-z0-9._-]{0,60}$'; then
+            echo "::error::tag must look like v0.1.0"; exit 1
+          fi
+          gh release create "$TAG" release-files/* \
+            --repo "$GITHUB_REPOSITORY" --draft --target "$TARGET_SHA" \
+            --title "Paneboard $TAG" \
+            --notes "Draft. Binaries are unsigned (SmartScreen / Gatekeeper warn). Verify SHA256SUMS; see docs/install.md."
