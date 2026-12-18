@@ -13,6 +13,7 @@ jira.local.json
 toolbox.cache.local.json
 paneboard.config.json
 dock.config.json
+paneboard-bridge.json
 
 # local-only tool config
 .impeccable/

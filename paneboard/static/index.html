@@ -15,6 +15,8 @@
   --line:rgba(255,255,255,.12); --line-2:rgba(255,255,255,.22);
   --text:#f0f3fa; --muted:#adb6cc; --faint:#8994ad;
   --accent:#82a2ff; --accent-ink:#071029; --mint:#5eead4; --amber:#ffbe73; --rose:#ff8599; --violet:#c8a8ff;
+  --rp0:#7ca8ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff7b9c; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
   --shadow:0 10px 40px rgba(0,0,0,.38);
   --blob1:rgba(130,162,255,.22); --blob2:rgba(94,234,212,.13); --blob3:rgba(200,168,255,.15);
   --radius:20px; --sbw:248px;
@@ -28,6 +30,8 @@
   --line:rgba(20,30,60,.14); --line-2:rgba(20,30,60,.26);
   --text:#13192b; --muted:#3f4866; --faint:#535d7d;
   --accent:#314fd0; --accent-ink:#ffffff; --mint:#086e62; --amber:#944d04; --rose:#b8233c; --violet:#6239b5;
+  --rp0:#2649c7; --rp1:#0a6b5f; --rp2:#994c00; --rp3:#b52246; --rp4:#6536b5;
+  --rp5:#16702d; --rp6:#09678f; --rp7:#a12268; --rp8:#7d5b00; --rp9:#ad3f15;
   --shadow:0 10px 30px rgba(40,55,100,.12);
   --blob1:rgba(49,79,208,.15); --blob2:rgba(8,110,98,.11); --blob3:rgba(98,57,181,.11);
   color-scheme:light;
@@ -38,6 +42,8 @@
   --line:rgba(235,220,255,.13); --line-2:rgba(235,220,255,.24);
   --text:#f3effa; --muted:#beb4d4; --faint:#a499c2;
   --accent:#b794ff; --accent-ink:#160c2e; --mint:#6be5cf; --amber:#ffc078; --rose:#ff8aa3; --violet:#d9b6ff;
+  --rp0:#7ca8ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff7b9c; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
   --shadow:0 10px 40px rgba(8,4,18,.44);
   --blob1:rgba(183,148,255,.21); --blob2:rgba(255,192,120,.12); --blob3:rgba(255,138,163,.13);
   color-scheme:dark;
@@ -48,6 +54,8 @@
   --line:rgba(255,255,255,.14); --line-2:rgba(255,255,255,.26);
   --text:#f7f9ff; --muted:#b5bfd4; --faint:#8f9bb3;
   --accent:#82a8ff; --accent-ink:#040b1f; --mint:#5ef0d8; --amber:#ffc275; --rose:#ff859b; --violet:#ccaaff;
+  --rp0:#7ca8ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff7b9c; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
   --shadow:0 12px 44px rgba(0,0,0,.62);
   --blob1:rgba(130,168,255,.15); --blob2:rgba(94,240,216,.09); --blob3:rgba(204,170,255,.10);
   color-scheme:dark;
@@ -58,6 +66,8 @@
   --line:rgba(58,45,30,.14); --line-2:rgba(58,45,30,.26);
   --text:#231f1a; --muted:#544b40; --faint:#675d50;
   --accent:#a64121; --accent-ink:#fffdf9; --mint:#126b5e; --amber:#8a4b05; --rose:#b0283d; --violet:#5f3e9e;
+  --rp0:#2649c7; --rp1:#0a6b5f; --rp2:#994c00; --rp3:#b52246; --rp4:#6536b5;
+  --rp5:#16702d; --rp6:#09678f; --rp7:#a12268; --rp8:#7d5b00; --rp9:#ad3f15;
   --shadow:0 10px 30px rgba(60,46,28,.11);
   --blob1:rgba(166,65,33,.13); --blob2:rgba(18,107,94,.11); --blob3:rgba(95,62,158,.10);
   color-scheme:light;
@@ -495,6 +505,14 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ss-chip b{flex:none;color:var(--violet)}
 .ss-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);min-width:0}
 @media (max-width:640px){.ss-turn{max-width:100%}.ss-sel{flex:1 1 100%}}
+/* repo & project color tags (deterministic per repo/project; theme-adaptive tokens only) */
+.rp-tag,.oc-meta-chip.rp-tag{--rc:var(--muted);display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;border:1px solid color-mix(in srgb,var(--rc) 42%,transparent);background:color-mix(in srgb,var(--rc) 13%,transparent);color:var(--rc);max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.rp-tag::before{content:"";width:7px;height:7px;border-radius:50%;flex:none;background:var(--rc)}
+.rp-tag.rp-sm,.oc-meta-chip.rp-tag.rp-sm{font-size:11.5px;padding:1px 7px;gap:5px}
+.rp-tag.rp-sm::before{width:6px;height:6px}
+.rp-tag.rp-muted,.oc-meta-chip.rp-tag.rp-muted{--rc:var(--muted);background:var(--glass-2);border-color:var(--line);color:var(--muted)}
+.rp-0{--rc:var(--rp0)}.rp-1{--rc:var(--rp1)}.rp-2{--rc:var(--rp2)}.rp-3{--rc:var(--rp3)}.rp-4{--rc:var(--rp4)}
+.rp-5{--rc:var(--rp5)}.rp-6{--rc:var(--rp6)}.rp-7{--rc:var(--rp7)}.rp-8{--rc:var(--rp8)}.rp-9{--rc:var(--rp9)}
 /* sessions: outcomes tracker (tokens only, no blur/animation on cards) */
 .ss-subtabs button{min-height:36px}
 .oc-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px}
@@ -680,6 +698,53 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tm-ext-snip-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted)}
 .ss-res{margin-left:6px;vertical-align:middle}
 @media (max-width:899px){.tm-panes-2,.tm-panes-4{grid-template-columns:minmax(0,1fr)}}
+/* live view: always a dark stage, whatever the theme */
+.lv{grid-column:1/-1;background:radial-gradient(ellipse at 50% 30%,#1d1230,#070a14 70%);color:#dfe6ff;border:1px solid var(--line);border-radius:18px;padding:14px;font-family:ui-monospace,Consolas,monospace}
+.lv-stats{display:flex;flex-wrap:wrap;gap:12px 18px;justify-content:center;align-items:stretch;padding:4px 0 12px}
+.lv-stats .lv-metric,.lv-stats .lv-stat{text-align:center;padding:6px 12px;border-radius:10px;min-width:78px}
+.lv-stats b{display:block;font-size:22px;line-height:1.15}.lv-stats span{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#9ba7cc}
+.lv-stats .lv-stat{background:#ffffff07;border:1px solid #ffffff1c;color:inherit;font:inherit;cursor:pointer;transition:background .15s,border-color .15s,transform .15s,box-shadow .15s}
+.lv-stats .lv-stat:hover{background:#ffffff14;border-color:color-mix(in srgb,var(--c,#4fd8ff) 65%,transparent);transform:translateY(-1px)}
+.lv-stats .lv-stat[aria-pressed="true"]{background:color-mix(in srgb,var(--c,#4fd8ff) 20%,#0a0d1a);border-color:var(--c,#4fd8ff);box-shadow:0 0 0 1px color-mix(in srgb,var(--c,#4fd8ff) 45%,transparent),0 0 18px color-mix(in srgb,var(--c,#4fd8ff) 28%,transparent)}
+.lv-stats .lv-stat[aria-pressed="true"] span{color:#eef2ff}
+.lv-fbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;padding-bottom:8px;border-bottom:1px solid #ffffff18}
+.lv-fbar b{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c,#dfe6ff)}
+.lv-main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px}
+.lv-stage{position:relative;height:66vh;min-height:440px;overflow:hidden;border-radius:12px}.lv-stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.lv-zoom{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:4px;background:#0a0d1acc;border:1px solid #4fd8ff40;border-radius:10px;padding:4px 6px;backdrop-filter:blur(8px)}
+.lv-zoom button{background:none;border:1px solid #ffffff22;color:#dfe6ff;border-radius:6px;min-width:26px;height:26px;padding:0 7px;font:inherit;font-size:12px;cursor:pointer}
+.lv-zoom button:hover{border-color:#4fd8ff88;background:#ffffff14}
+.lv-zoom .lv-zlbl{min-width:46px;font-size:11px;color:#b8c4e8}
+.lv-zhint{position:absolute;bottom:8px;left:10px;z-index:2;font-size:10px;color:#9ba7cc;pointer-events:none;background:#0a0d1acc;padding:3px 8px;border-radius:6px}
+.lv-side{max-height:66vh;min-height:440px;overflow:auto;border:1px solid #ff5d6c55;background:#0a0d1acc;border-radius:12px;padding:10px;font-size:12px}
+.lv-side h3{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:#9ba7cc;margin:8px 0 6px}
+.lv-h{font-size:14px;margin:10px 0;border-left:3px solid var(--c,#4fd8ff);padding-left:8px;overflow-wrap:anywhere}
+.lv-side dt{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8f9ac0;margin-top:8px}.lv-side dd{margin:2px 0;overflow-wrap:anywhere}.lv-side a.btn{margin-top:0}.lv-side .btn:not(.primary){color:#dfe6ff}
+.lv-entry{margin-bottom:8px}
+.lv-item{display:block;width:100%;text-align:left;font:inherit;border-width:0 0 0 3px;cursor:pointer;border-left:3px solid var(--c);background:#ffffff0a;padding:8px 10px;border-radius:4px;color:inherit;text-decoration:none;overflow-wrap:anywhere}
+.lv-item:hover{background:#ffffff14}
+.lv-item span{display:block;color:#9ba7cc;font-size:10.5px;margin:2px 0}.lv-item em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-style:normal}
+.lv-rdot{display:inline-block;width:7px;height:7px;border-radius:50%;vertical-align:middle;margin-right:5px;background:var(--rc,#4fd8ff)}
+.lv-pct{display:flex;align-items:center;gap:6px;margin:4px 0 2px;font-size:10px;color:#b8c4e8}
+.lv-bar{flex:1;height:4px;background:#ffffff18;border-radius:99px;overflow:hidden}.lv-bar i{display:block;height:100%;border-radius:99px;background:var(--c,#4fd8ff)}
+.lv-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.lv-entry .lv-acts{padding-left:6px}
+.lv-reply{margin-top:6px;padding:8px;border-radius:8px;background:#0e1429cc;border:1px solid #ffffff1c;display:grid;gap:6px}
+.lv-qchips{display:flex;flex-wrap:wrap;gap:5px}
+.lv-qchip{background:#ffffff0d;border:1px solid #ffffff22;color:#cfd9f8;border-radius:99px;padding:2px 8px;font:inherit;font-size:10.5px;cursor:pointer}
+.lv-qchip:hover{background:#4fd8ff22;border-color:#4fd8ff88;color:#fff}
+.lv-rrow{display:flex;gap:6px;align-items:flex-end}
+.lv-in{flex:1;min-width:0;resize:vertical;min-height:42px;max-height:140px;padding:6px 8px;border-radius:7px;background:#070a14;border:1px solid #ffffff28;color:#eef3ff;font:inherit;font-size:11.5px;line-height:1.4}
+.lv-in:focus{outline:none;border-color:#4fd8ff}
+.lv-rst{font-size:11px;line-height:1.35;padding:5px 7px;border-radius:6px;background:#ffffff0a;color:#b8c4e8;overflow-wrap:anywhere}
+.lv-rst.run{border-left:2px solid #4fd8ff;color:#9de8ff}
+.lv-rst.ok{border-left:2px solid #5eead4;color:#bdf7ea}
+.lv-rst.err{border-left:2px solid #ff5d6c;color:#ff9ba4}
+.lv-cards{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.lv-card{background:#0c1022aa;color:inherit;font:inherit;cursor:pointer;border:1px solid color-mix(in srgb,var(--rc,#4fd8ff) 45%,transparent);border-radius:8px;padding:6px 12px;font-size:11px;text-align:left;transition:border-color .15s,background .15s}
+.lv-card:hover,.lv-card[aria-pressed="true"]{background:color-mix(in srgb,var(--rc,#4fd8ff) 18%,#0c1022);border-color:var(--rc,#4fd8ff)}
+.lv-card b{display:flex;align-items:center;gap:6px;color:var(--rc,#eef2ff)}.lv-card b i{width:7px;height:7px;border-radius:50%;flex:none;background:var(--rc,#4fd8ff)}.lv-card span{color:#9ba7cc;display:block;margin-top:2px}
+@media (max-width:900px){.lv-main{grid-template-columns:1fr}.lv-side{min-height:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
 .fv-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .fv-av{width:48px;height:48px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--glass-2);border:1px solid var(--line);font-weight:800;color:var(--accent);object-fit:cover}
@@ -688,6 +753,30 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .fv-card.pin{border-color:var(--accent)}
 .fv-card .frow{margin-top:auto}
 .fv-card h3 a{color:inherit}
+/* repo insights analyzer (tokens only, read-only) */
+.ra-form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
+.ra-in{flex:1 1 280px;min-width:0;padding:9px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);color:var(--text);font-family:var(--mono);font-size:12.5px}
+.ra-in:focus{outline:none;border-color:var(--accent)}
+.ra-recent{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 12px}
+.ra-chip{background:var(--glass);border:1px solid var(--line);color:var(--muted);border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;cursor:pointer;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ra-chip:hover{border-color:var(--accent);color:var(--text)}
+.ra-meta{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 12px}
+.ra-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 14px}
+.ra-kpi{padding:10px 12px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);min-width:0}
+.ra-kpi b{display:block;font-size:20px;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--c,var(--text))}
+.ra-kpi span{display:block;margin-top:2px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.ra-kpi small{display:block;margin-top:2px;font-size:11px;color:var(--faint)}
+.ra-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:14px 0}
+.ra-panel{padding:12px 14px;border-radius:14px;background:var(--bg2);border:1px solid var(--line);min-width:0}
+.ra-panel h3{margin:0 0 10px;font-size:13px;font-weight:800;letter-spacing:.02em;color:var(--muted);text-transform:uppercase}
+.ra-au{display:inline-flex;align-items:center;gap:7px;font-weight:700}
+.ra-diff-add{color:var(--mint);font-family:var(--mono);font-size:12px;font-weight:700}
+.ra-diff-del{color:var(--rose);font-family:var(--mono);font-size:12px;font-weight:700}
+.ra-list{list-style:none;margin:0;padding:0;display:grid;gap:6px;max-height:360px;overflow:auto}
+.ra-li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 9px;border-radius:10px;background:var(--glass);border:1px solid var(--line);font-size:12.5px}
+.ra-li-subj{flex:1 1 220px;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.ra-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--c,var(--muted)) 45%,transparent);background:color-mix(in srgb,var(--c,var(--muted)) 14%,transparent);color:var(--c,var(--muted))}
+.ra-badge.ok{--c:var(--mint)}.ra-badge.warn{--c:var(--amber)}.ra-badge.err{--c:var(--rose)}.ra-badge.info{--c:var(--accent)}.ra-badge.violet{--c:var(--violet)}
 /* team members */
 .p-meeting{--c:var(--accent)}
 .av.sm{width:22px;height:22px;font-size:11px;flex:none}
@@ -986,6 +1075,33 @@ a.tmi-jira-k{text-decoration:underline}
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/*RP-PURE-START*/
+const RP_SLOTS=10;
+function rpColorKey(raw){
+  const s=String(raw==null?'':raw).trim().replace(/\\/g,'/');
+  if(!s)return '';
+  const parts=s.split('/').filter(p=>p&&!p.endsWith(':'));
+  if(!parts.length)return '';
+  for(let i=0;i<parts.length;i++){
+    const low=parts[i].toLowerCase();
+    if((low==='_wt'||low==='.worktrees'||low==='worktrees')&&i>0)return parts[i-1].toLowerCase();
+  }
+  const leaf=parts[parts.length-1].toLowerCase();
+  if(leaf==='unknown'||leaf==='none'||leaf==='no repo'||leaf==='(no repo)')return '';
+  return leaf;
+}
+function rpColorSlot(raw){
+  const k=rpColorKey(raw);
+  if(!k)return -1;
+  let h=2166136261;
+  for(let i=0;i<k.length;i++){h^=k.charCodeAt(i);h=Math.imul(h,16777619)>>>0}
+  return h%RP_SLOTS;
+}
+function rpToneClass(raw){
+  const i=rpColorSlot(raw);
+  return i<0?'rp-tag rp-muted':'rp-tag rp-'+i;
+}
+/*RP-PURE-END*/
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
@@ -1455,7 +1571,7 @@ function orqCard(item,tags,tasks,idx){
     (ef.override?'<span class="oc-ov-badge" title="Manual override (auto: '+esc((ORQ_ST[ef.auto]||ORQ_ST.open).label)+')">Override</span>':'')+
     '<span class="imp-cause-pill '+esc(cm.type)+'">'+esc(cm.label)+'</span>'+
     badge+
-    (item.repo?'<span class="oc-meta-chip" title="Repository">'+esc(item.repo)+'</span>':'')+
+    (item.repo?'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(item.repo):'')+'" title="Repository">'+esc(item.repo)+'</span>':'')+
     (item.branch?'<span class="oc-meta-chip oc-branch" title="Branch">'+esc(item.branch)+'</span>':'')+
     (rel?'<span class="oc-ts" title="'+esc(ts)+'">'+esc(rel)+'</span>':'')+
     '</div>'+
@@ -1566,7 +1682,7 @@ function vInsights(){
   const counts=liveProjects().map(p=>({p,n:S.tasks.filter(t=>t.project===p.id).length})).filter(x=>x.n);{const np=liveTasks().filter(t=>!S.projects.some(p=>p.id===t.project)).length;if(np)counts.push({p:proj(''),n:np})}const tot=counts.reduce((a,x)=>a+x.n,0)||1,R=60,C=2*Math.PI*R;let off=0;
   const donut='<svg viewBox="0 0 160 160" role="img" aria-label="Tasks by project: '+counts.map(x=>x.p.name+' '+x.n).join(', ')+'"><g transform="rotate(-90 80 80)">'+counts.map(x=>{const len=x.n/tot*C,s='<circle cx="80" cy="80" r="'+R+'" fill="none" stroke="'+x.p.color+'" stroke-width="22" stroke-dasharray="'+Math.max(0,len-2).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>';off+=len;return s}).join('')+'</g><text x="80" y="78" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">'+tot+'</text><text x="80" y="96" text-anchor="middle" style="font-size:10px">tasks</text></svg>';
   const done=liveTasks().filter(t=>t.done).length;
-  return '<h2 class="sr">Insights</h2><div class="grid">'+impSection()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
+  return '<h2 class="sr">Insights</h2><div class="grid">'+raSection()+impSection()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
    '<section class="card s5" aria-labelledby="hBp"><h2 id="hBp">Tasks by project</h2><div class="donutwrap">'+donut+'<ul class="list" style="flex:1;min-width:130px">'+counts.map(x=>'<li class="row" style="padding:4px 0"><i class="dot" style="--c:'+x.p.color+'"></i><div class="t"><b>'+esc(x.p.name)+'</b></div><span class="small muted">'+x.n+'</span></li>').join('')+'</ul></div></section>'+
    '<div class="chips"><div class="chip" style="--c:var(--mint)"><span class="ico">'+ic('check')+'</span><div><b>'+Math.round(done/Math.max(1,liveTasks().length)*100)+'%</b><span>Completion rate</span></div></div>'+
    '<div class="chip" style="--c:var(--accent)"><span class="ico">'+ic('clock')+'</span><div><b>'+(L.reduce((a,b)=>a+b,0)/L.length).toFixed(1)+'h</b><span>Average focus per week</span></div></div>'+
@@ -1711,7 +1827,7 @@ function oiWorktreeBody(){
   if(!list.length)return chips+oiState(q||OI.wt!=='all'?'No matches':'No worktrees','Nothing to show for this filter.');
   const ab=i=>i.ahead===null&&i.behind===null?'n/a':(i.upstream?'':'no upstream: ')+'+'+(i.ahead||0)+(i.behind!==null&&i.behind!==undefined?' / -'+i.behind:'');
   return chips+'<div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">Repo</th><th scope="col">Branch</th><th scope="col">Dirty files</th><th scope="col">Ahead / behind</th><th scope="col">Last commit</th><th scope="col">Class</th></tr></thead><tbody>'+
-   list.map(i=>'<tr><td data-l="Repo">'+esc(i.repo)+'</td><td data-l="Branch"><span class="br">'+esc(i.branch||'(detached)')+'</span><br><code class="muted">'+esc(i.path.replace(/^.*\/_wt\//,'_wt/'))+'</code></td><td data-l="Dirty">'+(i.dirty||0)+'</td><td data-l="Ahead/behind">'+esc(ab(i))+'</td>'+
+   list.map(i=>'<tr><td data-l="Repo"><span class="'+rpToneClass(i.repo)+'">'+esc(i.repo)+'</span></td><td data-l="Branch"><span class="br">'+esc(i.branch||'(detached)')+'</span><br><code class="muted">'+esc(i.path.replace(/^.*\/_wt\//,'_wt/'))+'</code></td><td data-l="Dirty">'+(i.dirty||0)+'</td><td data-l="Ahead/behind">'+esc(ab(i))+'</td>'+
     '<td data-l="Last">'+esc(i.lastSubject||'')+'<br><span class="muted small">'+esc(i.lastRelative||'')+'</span></td><td data-l="Class"><span class="cls '+esc(i.classification)+'">'+esc(i.classification)+'</span></td></tr>').join('')+'</tbody></table></div>';
 }
 function oiPanel(){
@@ -1874,9 +1990,9 @@ function ssBody(){
   if(!all.length)return ssState('No sessions found','No transcripts were found in the Claude projects folder'+(ssTotals(SS.list).hasSource?' or the agy folders.':'.'));
   if(!rows.length)return ssState('No matches','No session matches that filter. Clear the filter, pick All projects or switch the source.');
   return '<div class="tblwrap ss-rows"><table class="tbl ss-tbl"><thead><tr><th scope="col">First prompt</th><th scope="col">Project</th><th scope="col">Branch</th><th scope="col">Last activity</th><th scope="col">Size</th></tr></thead><tbody>'+
-   rows.map(s=>{const k=ssSrc(s),h=ssHref(s),agy=ssIsAgy(k);return '<tr data-href="'+esc(h)+'"><td data-l="Prompt">'+ssBadge(s)+' <a class="ss-title" href="'+esc(h)+'">'+esc(s.firstPrompt||s.title||'(no prompt text)')+'</a>'+ssResumeBtn(s,false)+
+   rows.map(s=>{const k=ssSrc(s),h=ssHref(s),agy=ssIsAgy(k),pRaw=agy?(s.project||'unknown'):ssShort(s),pLbl=agy?(s.project||'unknown'):ssShort(s).replace(/^.*\/(?=[^/]+\/[^/]+$)/,'');return '<tr data-href="'+esc(h)+'"><td data-l="Prompt">'+ssBadge(s)+' <a class="ss-title" href="'+esc(h)+'">'+esc(s.firstPrompt||s.title||'(no prompt text)')+'</a>'+ssResumeBtn(s,false)+
     (s.title&&s.firstPrompt?'<span class="muted small ss-sub">'+esc(s.title)+'</span>':'')+'</td>'+
-    '<td data-l="Project"><span title="'+esc(ssShort(s))+'">'+esc(agy?(s.project||'unknown'):ssShort(s).replace(/^.*\/(?=[^/]+\/[^/]+$)/,''))+'</span></td>'+
+    '<td data-l="Project"><span class="'+rpToneClass(pRaw)+'" title="'+esc(ssShort(s))+'">'+esc(pLbl)+'</span></td>'+
     '<td data-l="Branch"><span class="br small">'+esc(s.gitBranch||'')+'</span></td>'+
     '<td data-l="Last"><span title="'+esc(s.lastActivity)+'">'+esc(ssRel(s.lastActivity))+'</span>'+(s.active?' <span class="cls ss-live" title="Written to in the last 2 minutes"><i aria-hidden="true"></i>active now</span>':'')+'</td>'+
     '<td data-l="Size">'+esc(ssSize(s.sizeBytes||0))+(s.messageCount?'<span class="muted small"> · ~'+esc(s.messageCount)+' msgs</span>':'')+'</td></tr>'}).join('')+'</tbody></table></div>';
@@ -1936,7 +2052,7 @@ function ssDetailView(r){
      '<div class="ss-acts">'+ssResumeBtn(s,true)+'<button class="btn sm" data-act="ssCopy" data-v="'+esc(s.id)+'" data-m="Session id copied">'+ic('check')+'Copy session id</button>'+
      '<button class="btn sm" data-act="ssCopy" data-v="'+esc(cmd)+'" data-m="Command copied">'+ic('check')+'Copy command</button>'+
      '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Paneboard only shows this. It does not run claude.</div></div>';
-    inner='<div class="ss-meta muted small">'+ssBadge({source:r.source})+' '+esc(agy?(s.project||'unknown'):ssShort(s))+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
+    inner='<div class="ss-meta muted small">'+ssBadge({source:r.source})+' <span class="'+rpToneClass(agy?(s.project||'unknown'):ssShort(s))+' rp-sm">'+esc(agy?(s.project||'unknown'):ssShort(s))+'</span>'+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
      (from>0||d.truncated?'<div class="ss-more">'+(from>0?'<button class="btn sm" data-act="ssMore">Show earlier ('+from+' more loaded)</button>':'')+
         (d.truncated&&from===0?'<span class="muted small">Showing the last '+turns.length+' of '+d.totalTurns+' turns. Earlier turns are not loaded.</span>':'')+'</div>':'')+
      (turns.length?'<div class="ss-turns" role="log" aria-label="Transcript">'+turns.slice(from).map(x=>ssTurn(x,agy?'agy':'Claude')).join('')+'</div>':ssState('Empty transcript','This session has no user or assistant messages yet.'));
@@ -2097,7 +2213,7 @@ function ocCard(item,tags,idx){
   const opts=OC_TAGS.map(o=>'<option value="'+esc(o[0])+'"'+(ef.override===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('');
   return '<article class="oc-card oc-c-'+esc(st.cls)+'">'+
     '<div class="oc-top">'+ssBadge({source:sk})+
-    (item.repo?'<span class="oc-meta-chip" title="Repository">'+esc(item.repo)+'</span>':'')+
+    (item.repo?'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(item.repo):'')+'" title="Repository">'+esc(item.repo)+'</span>':'')+
     (item.branch?'<span class="oc-meta-chip oc-branch" title="Branch">'+esc(item.branch)+'</span>':'')+
     (rel?'<span class="oc-ts" title="'+esc(ts)+'">'+esc(rel)+'</span>':'')+
     '<span class="oc-status-wrap"><span class="oc-pill oc-st-'+esc(st.cls)+'"><span aria-hidden="true">'+st.icon+'</span> '+esc(st.label)+'</span>'+
@@ -2432,7 +2548,7 @@ function impWinHtml(it){
     (showCause?'<p class="imp-item-cause">'+esc(cause)+'</p>':'')+
     '<div class="imp-item-meta">'+
     (causeLbl?'<span class="imp-cause-pill '+esc(causeTone)+'">'+esc(causeLbl)+'</span>':'')+
-    (it&&it.repo?'<span class="oc-meta-chip" title="Repository">'+esc(it.repo)+'</span>':'')+
+    (it&&it.repo?'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(it.repo):'')+'" title="Repository">'+esc(it.repo)+'</span>':'')+
     commits.slice(0,4).map(sha=>'<button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(sha)+'" data-m="Commit SHA copied" aria-label="Copy commit SHA '+esc(sha)+'">'+esc(String(sha).slice(0,10))+'</button>').join('')+
     '</div></li>';
 }
@@ -2497,7 +2613,7 @@ function impTop10Html(d){
         '<div class="imp-top10-meta">'+
         '<span class="imp-stage '+esc(stageTone)+'">'+esc(it.stageLabel||'In progress')+'</span>'+
         (it.category?'<span class="oc-meta-chip">'+esc(it.category)+'</span>':'')+
-        (it.repo?'<span class="oc-meta-chip" title="Repository">'+esc(it.repo)+'</span>':'')+
+        (it.repo?'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(it.repo):'')+'" title="Repository">'+esc(it.repo)+'</span>':'')+
         '</div></div></li>';
     }).join('')+'</ol></div>';
 }
@@ -2622,6 +2738,109 @@ function impSection(){
   return '<section class="card s12 imp-card" aria-labelledby="hImp"><div class="ins-head"><h2 id="hImp">Leadership Wins &amp; Delivered Value'+(IMP.loading&&IMP.d?'<span class="sub">Updating\u2026</span>':'')+'</h2>'+rng+'</div>'+
     '<p class="ins-note">Plain-English business impact paired with token usage from your local sessions and git commits. Read-only and local.</p>'+inner+'</section>';
 }
+
+/* ---------- Insights: On-demand Repo Insights (local repo path, parent folder, or GitHub URL / owner/repo) ---------- */
+const RA={target:'',days:30,d:null,loading:false,err:'',seq:0,recent:[]};
+try{
+  const rr=JSON.parse(localStorage.getItem('paneboard.raRecent')||'[]');
+  if(Array.isArray(rr))RA.recent=rr.filter(x=>typeof x==='string'&&x.trim()).slice(0,6);
+}catch(e){}
+function raSaveRecent(t){
+  t=String(t||'').trim();if(!t)return;
+  RA.recent=[t].concat(RA.recent.filter(x=>x.toLowerCase()!==t.toLowerCase())).slice(0,6);
+  try{localStorage.setItem('paneboard.raRecent',JSON.stringify(RA.recent))}catch(e){}
+}
+function raAnalyze(targetOverride){
+  const t=String(targetOverride!=null?targetOverride:RA.target).trim();
+  if(!t){RA.err='Enter a local repo path, folder, or GitHub URL / owner/repo.';renderSoon();return Promise.resolve()}
+  RA.target=t;const seq=++RA.seq;
+  RA.loading=true;RA.err='';
+  if(route()==='insights')renderSoon();
+  return calWrite('POST','/api/insights/repo-analyze',{target:t,days:RA.days},false,35000).catch(tmFail).then(r=>{
+    if(seq!==RA.seq)return;
+    if(r.ok&&r.j&&r.j.summary){RA.d=r.j;RA.err='';raSaveRecent(t)}
+    else{RA.err=(r.j&&r.j.message)||tmMsg(r,'analyzing repository')}
+  }).finally(()=>{if(seq===RA.seq){RA.loading=false;if(route()==='insights')renderSoon()}});
+}
+function raToneCls(t){return t==='mint'?'ok':t==='rose'?'err':t==='amber'?'warn':t==='violet'?'violet':t==='accent'?'info':''}
+function raBodyHtml(d){
+  const s=d.summary||{},contribs=d.contributors||[],cats=d.categories||[],hot=d.hotspots||[],wk=d.weekly||[],cms=d.commits||[],prs=d.prs||[],chks=d.checks||[];
+  const reposHtml=(d.repos||[]).map(r=>'<span class="'+rpToneClass(r.name)+'">'+esc(r.name)+' <span style="opacity:.75">('+esc(r.branch)+')</span></span>').join('');
+  const meta='<div class="ra-meta">'+reposHtml+
+    (d.githubSlug?'<span class="oc-meta-chip">'+esc(d.githubSlug)+'</span>':'')+
+    '<span class="oc-meta-chip">'+(d.sourceMode==='github'?'GitHub API':'Local git')+' · '+(d.days?('Last '+d.days+'d'):'All time')+'</span></div>';
+  const netSign=(s.netLines||0)>=0?'+':'';
+  const chkVal=s.checksTotal?(s.checksPassed+'/'+s.checksTotal+' pass'):'Local only';
+  const chkTone=s.checksFailed?'var(--rose)':s.checksTotal?'var(--mint)':'var(--muted)';
+  const kpis='<div class="ra-kpis">'+
+    '<div class="ra-kpi" style="--c:var(--accent)"><b>'+esc(s.commits||0)+'</b><span>Check-ins</span><small>'+esc(s.inMain||0)+' on main</small></div>'+
+    '<div class="ra-kpi" style="--c:var(--violet)"><b>'+esc(s.contributors||0)+'</b><span>Contributors</span><small>'+esc(s.filesTouched||0)+' files touched</small></div>'+
+    '<div class="ra-kpi" style="--c:var(--mint)"><b>'+esc(s.featuresCount||0)+' / '+esc(s.fixesCount||0)+'</b><span>Features / Fixes</span><small>Value breakdown</small></div>'+
+    '<div class="ra-kpi"><b><span class="ra-diff-add">+'+esc(insNum(s.linesAdded||0))+'</span> <span class="ra-diff-del">-'+esc(insNum(s.linesDeleted||0))+'</span></b><span>Lines changed</span><small>Net '+esc(netSign+insNum(s.netLines||0))+'</small></div>'+
+    '<div class="ra-kpi" style="--c:'+chkTone+'"><b>'+esc(chkVal)+'</b><span>CI Checks</span><small>'+(s.prsMerged||s.prsOpen?(esc(s.prsMerged)+' merged · '+esc(s.prsOpen)+' open PRs'):'GitHub checks')+'</small></div>'+
+    '</div>';
+  const contribTbl=contribs.length?'<div class="ra-panel"><h3>Contributors — Who Made Check-ins</h3><div class="tblwrap"><table class="tbl"><thead><tr><th scope="col">Contributor</th><th scope="col">Commits</th><th scope="col">On main</th><th scope="col">Lines</th><th scope="col">Files</th><th scope="col">Active days</th><th scope="col">Top focus</th></tr></thead><tbody>'+
+    contribs.map(c=>{
+      const col=typeof nameColor==='function'?nameColor(c.name):'var(--accent)';
+      const focus=(c.topCategories||[]).map(tc=>'<span class="ra-badge '+raToneCls(tc.tone)+'">'+esc(tc.label)+' '+esc(tc.count)+'</span>').join(' ');
+      return '<tr><td data-l="Contributor"><span class="ra-au"><i class="dot" style="--c:'+esc(col)+'"></i>'+esc(c.name)+'</span></td>'+
+        '<td data-l="Commits"><b>'+esc(c.commits)+'</b> <span class="muted small">('+esc(c.sharePct)+'%)</span></td>'+
+        '<td data-l="On main">'+esc(c.inMain)+'</td>'+
+        '<td data-l="Lines"><span class="ra-diff-add">+'+esc(insNum(c.add))+'</span> <span class="ra-diff-del">-'+esc(insNum(c.del))+'</span></td>'+
+        '<td data-l="Files">'+esc(c.filesTouched)+'</td>'+
+        '<td data-l="Active days">'+esc(c.activeDays)+'</td>'+
+        '<td data-l="Focus">'+focus+'</td></tr>';
+    }).join('')+'</tbody></table></div></div>':'';
+  const catPanel='<div class="ra-panel"><h3>Value Features &amp; Work Mix</h3>'+(cats.length?insHBars(cats.map(c=>({n:c.label,v:c.count,pct:c.pct})),r=>r.v+' ('+r.pct+'%)'):'<p class="muted small">No commits in this window.</p>')+'</div>';
+  const hotPanel='<div class="ra-panel"><h3>Hotspot Files &amp; Weekly Cadence</h3>'+
+    (hot.length?insHBars(hot.slice(0,7).map(h=>({n:h.file.replace(/^.*\/(?=[^/]+\/[^/]+$)/,''),v:h.commits})),r=>r.v+' commits'):'<p class="muted small">No file stats (GitHub API fallback).</p>')+
+    (wk.length?'<div style="margin-top:10px">'+insCols(wk.map(x=>x.commits),wk.map(x=>x.week.slice(5)),'Commits per week')+'</div>':'')+
+    '</div>';
+  let ghPanel='';
+  if(prs.length||chks.length){
+    const prHtml=prs.length?'<div class="ra-panel"><h3>Pull Requests ('+esc(prs.length)+')</h3><ul class="ra-list">'+prs.map(p=>'<li class="ra-li"><span class="ra-badge '+(p.state==='MERGED'?'violet':p.state==='OPEN'?'ok':'')+'">#'+esc(p.number)+' '+esc(p.state)+'</span><span class="ra-li-subj">'+esc(p.title)+'</span><span class="muted small">'+esc(p.author)+(p.base?' → '+esc(p.base):'')+'</span></li>').join('')+'</ul></div>':'';
+    const chkHtml=chks.length?'<div class="ra-panel"><h3>CI Workflow Checks ('+esc(chks.length)+')</h3><ul class="ra-list">'+chks.map(c=>'<li class="ra-li"><span class="ra-badge '+(c.conclusion==='success'?'ok':c.conclusion==='failure'?'err':'warn')+'">'+esc(c.conclusion||c.status)+'</span><span class="ra-li-subj"><b>'+esc(c.name)+'</b> · '+esc(c.title)+'</span><span class="muted small">'+esc(c.branch)+'</span></li>').join('')+'</ul></div>':'';
+    ghPanel='<div class="ra-grid">'+prHtml+chkHtml+'</div>';
+  }
+  const cmHtml=cms.length?'<div class="ra-panel"><h3>Recent Value Check-ins ('+esc(cms.length)+')</h3><ul class="ra-list">'+cms.map(c=>'<li class="ra-li">'+
+    '<button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(c.sha)+'" data-m="Commit SHA copied">'+esc(c.sha)+'</button>'+
+    '<span class="ra-badge '+(c.inMain?'ok':'warn')+'">'+(c.inMain?'Main':'Branch')+'</span>'+
+    '<span class="ra-badge '+raToneCls(c.categoryTone)+'">'+esc(c.categoryLabel)+'</span>'+
+    ((d.repos||[]).length>1?'<span class="'+rpToneClass(c.repo)+' rp-sm">'+esc(c.repo)+'</span>':'')+
+    '<span class="ra-li-subj">'+esc(c.subject)+'</span>'+
+    '<span class="muted small">'+esc(c.author)+' · '+esc(c.date)+'</span>'+
+    (c.add||c.del?'<span><span class="ra-diff-add">+'+esc(c.add)+'</span> <span class="ra-diff-del">-'+esc(c.del)+'</span></span>':'')+
+    '</li>').join('')+'</ul></div>':'';
+  return meta+kpis+contribTbl+'<div class="ra-grid">'+catPanel+hotPanel+'</div>'+ghPanel+cmHtml;
+}
+function raSection(){
+  const rng='<div class="tabs" role="group" aria-label="Repo analyzer range" style="margin-left:auto">'+
+    [[7,'7d'],[14,'14d'],[30,'30d'],[90,'90d'],[0,'All']].map(([n,lbl])=>'<button type="button" data-ra="days" data-n="'+n+'" aria-pressed="'+(RA.days===n)+'">'+lbl+'</button>').join('')+'</div>';
+  const form='<form id="raForm" class="ra-form" autocomplete="off"><label class="sr" for="raTarget">Repository path, folder, or GitHub URL</label>'+
+    '<input id="raTarget" type="text" class="ra-in" maxlength="500" spellcheck="false" placeholder="Paste repo path, parent folder, or GitHub URL (owner/repo)..." value="'+esc(RA.target)+'">'+
+    '<button type="submit" class="btn primary"'+(RA.loading?' disabled':'')+'>'+(RA.loading?'Analyzing…':'Analyze repo')+'</button></form>';
+  const rec=RA.recent.length?'<div class="ra-recent" aria-label="Recent repositories"><span class="muted small">Recent:</span>'+
+    RA.recent.map(r=>'<button type="button" class="ra-chip" data-ra="pick" data-v="'+esc(r)+'" title="'+esc(r)+'">'+esc(r.replace(/^.*[/\\](?=[^/\\]+[/\\]?$)/,''))+'</button>').join('')+'</div>':'';
+  let body='';
+  if(RA.err)body='<div class="state err" role="alert"><b>Could not analyze repository</b>'+esc(RA.err)+'</div>';
+  else if(RA.loading&&!RA.d)body='<div class="state" role="status"><b><span class="spin" aria-hidden="true"></span>Analyzing repository</b>Reading local git history, contributors, value categories, and GitHub checks (read-only).</div>';
+  else if(RA.d)body=raBodyHtml(RA.d);
+  return '<section class="card s12 ra-card" aria-labelledby="hRa"><div class="ins-head"><h2 id="hRa">Repo Insights — Check-ins, Value Features &amp; Metrics</h2>'+rng+'</div>'+
+    '<p class="ins-note">Inspect any local repo path, parent folder of repos, or GitHub URL / <code>owner/repo</code> on demand. 100% read-only.</p>'+
+    form+rec+body+'</section>';
+}
+document.addEventListener('submit',e=>{
+  if(e.target&&e.target.id==='raForm'){e.preventDefault();const inp=$('#raTarget');raAnalyze(inp?inp.value:RA.target)}
+});
+document.addEventListener('input',e=>{
+  if(e.target&&e.target.id==='raTarget')RA.target=e.target.value;
+});
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-ra]');if(!b)return;
+  const a=b.dataset.ra;
+  if(a==='days'){RA.days=+b.dataset.n||0;if(RA.target)raAnalyze(RA.target);else renderSoon()}
+  else if(a==='pick'){RA.target=b.dataset.v||'';raAnalyze(RA.target)}
+});
 
 /* ---------- Insights: Usage (weekly / monthly, local activity) and Token efficiency (local estimates) ---------- */
 /*USG-PURE-START*/
@@ -3011,7 +3230,7 @@ const ROUTES={home:['Home',vHome,'home'],tasks:['Tasks',vTasks,'tasks'],mywork:[
 ROUTES['open-items']=['Open items',vOpen,'inbox'];
 ROUTES.sessions=['Sessions',vSessions,'chat'];
 ROUTES.toolbox=['Toolbox',vToolbox,'tool'];
-const NAV_CORE=['home','terminals','sessions','tasks','insights'];
+const NAV_CORE=['home','live','terminals','sessions','tasks','insights'];
 const NAV_TOOLS=['mywork','open-items','favorites','mcp','projects','calendar','toolbox','team'];
 const NAV_FOOT=['settings'];
 let navToolsOpen=true;
@@ -3053,7 +3272,7 @@ function render(keepFocus){
   $('#view').innerHTML=ROUTES[route()][1]();
   timerUI();
   if(fk){const el=$('[data-fk="'+fk+'"]');el&&el.focus()}
-  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='tmiQ'){const el=$('#'+selId);el&&el.focus()}
+  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='tmiQ'||selId==='raTarget'){const el=$('#'+selId);el&&el.focus()}
 }
 window.addEventListener('hashchange',()=>{{const r=route();if((r==='calendar'&&Date.now()-CAL.at>6e4)||(r==='home'&&Date.now()-CAL.at>3e5))calLoad()}render();$('#view').focus({preventScroll:true});window.scrollTo(0,0)});
 
@@ -3332,7 +3551,7 @@ function tmGridHtml(){
   return h+'<div class="tm-grid">'+list.map(s=>{
     const stt=tmSessStatus(s),x=TM_ST[stt]||['\u25CB',String(stt||'unknown')],nm=s.name||s.adapter||'terminal',age=tmAge(s.created),tl=tmTail(s),wait=stt==='waiting',ph=String(s.promptHash||''),wp=wait&&s.waitingPrompt?String(s.waitingPrompt):'';
     return '<article class="tm-card tm-c-'+esc(TM_ST[stt]?stt:'idle')+'" aria-label="'+esc(nm)+', '+esc(x[1])+'"><div class="tm-ch"><b>'+esc(nm)+'</b>'+tmChip(stt)+'</div>'+
-      '<p class="muted small">'+(s.repo?esc(tmRepoName(s.repo)):'no repo')+(age?' &middot; '+esc(age):'')+'</p>'+
+      '<p class="muted small">'+(s.repo?'<span class="'+(typeof rpToneClass==='function'?rpToneClass(tmRepoName(s.repo))+' rp-sm':'')+'">'+esc(tmRepoName(s.repo))+'</span>':'no repo')+(age?' &middot; '+esc(age):'')+'</p>'+
       (wp?'<pre class="tm-wprompt" aria-label="Waiting prompt">'+esc(wp)+'</pre>':'')+
       '<pre class="tm-tail" aria-label="Last output">'+esc(tl||'(no output yet)')+'</pre>'+
       '<div class="frow"><button type="button" class="btn sm" data-tm="sel" data-sid="'+esc(s.id)+'">Open</button>'+
@@ -3414,12 +3633,12 @@ function tmTabsHtml(){
   if(!TM.sessions.length)return '<p class="empty">No terminals yet</p>';
   return '<div class="tm-tabs" role="group" aria-label="Terminal sessions">'+TM.sessions.map(s=>{
     const stt=tmSessStatus(s),x=TM_ST[stt]||['\u25CB',String(stt||'unknown')],nm=s.name||s.adapter||'terminal';
-    return '<button type="button" data-tm="sel" data-sid="'+esc(s.id)+'" aria-pressed="'+(TM.sel===s.id)+'" aria-label="'+esc(nm)+', '+esc(tmRepoName(s.repo))+', '+esc(x[1])+'"><span aria-hidden="true">'+x[0]+'</span> '+esc(nm)+(s.repo?' <span class="muted">&middot; '+esc(tmRepoName(s.repo))+'</span>':'')+' <span class="tm-mini">'+esc(x[1])+'</span></button>'}).join('')+'</div>';
+    return '<button type="button" data-tm="sel" data-sid="'+esc(s.id)+'" aria-pressed="'+(TM.sel===s.id)+'" aria-label="'+esc(nm)+', '+esc(tmRepoName(s.repo))+', '+esc(x[1])+'"><span aria-hidden="true">'+x[0]+'</span> '+esc(nm)+(s.repo?' <span class="'+(typeof rpToneClass==='function'?rpToneClass(tmRepoName(s.repo))+' rp-sm':'muted')+'">'+esc(tmRepoName(s.repo))+'</span>':'')+' <span class="tm-mini">'+esc(x[1])+'</span></button>'}).join('')+'</div>';
 }
 function tmCtlHtml(){
   const s=TM.sessions.find(x=>x.id===TM.sel),b=TM.sel&&TM.buf[TM.sel];if(!s)return '';
   const stt=tmSessStatus(s),done=stt==='exited';
-  return '<div class="tm-hdr"><b>'+esc(s.name||s.adapter||'terminal')+'</b>'+(s.repo?'<span class="muted small">&middot; '+esc(tmRepoName(s.repo))+'</span>':'')+tmChip(stt)+(done&&(b&&b.exit!=null||s.exit_code!=null)?'<span class="muted small">exit code '+esc(b&&b.exit!=null?b.exit:s.exit_code)+'</span>':'')+
+  return '<div class="tm-hdr"><b>'+esc(s.name||s.adapter||'terminal')+'</b>'+(s.repo?'<span class="'+(typeof rpToneClass==='function'?rpToneClass(tmRepoName(s.repo))+' rp-sm':'muted small')+'">'+esc(tmRepoName(s.repo))+'</span>':'')+tmChip(stt)+(done&&(b&&b.exit!=null||s.exit_code!=null)?'<span class="muted small">exit code '+esc(b&&b.exit!=null?b.exit:s.exit_code)+'</span>':'')+
     (TM.netErr?'<span class="ferr" role="status">'+esc(TM.netErr)+'</span>':'')+
     '<span class="tm-sp"></span>'+(done?'':'<button type="button" class="btn sm danger" data-tm="kill" data-sid="'+esc(s.id)+'">'+(TM.killArm===s.id?'Confirm kill':'Kill')+'</button>')+'</div>'+
     (b&&b.trunc?'<p class="muted small tm-trunc" role="status">Older output was dropped by the server buffer. This view starts later than the session did.</p>':'');
@@ -3502,7 +3721,7 @@ function tmPanesHtml(){
     const stt=tmSessStatus(s),nm=s.name||s.adapter||'terminal',off=stt==='exited'||trip,b=TM.buf[sid],pv=TM.paneView[sid]||'screen';
     const scr=b&&b.scr&&pv!=='stream';
     return '<article class="tm-pane'+(TM.sel===sid?' tm-pane-act':'')+'" data-pane-sid="'+esc(sid)+'" aria-label="'+esc(nm)+'">'+
-      '<div class="tm-ph"><b>'+esc(nm)+'</b>'+(s.repo?'<span class="muted small">&middot; '+esc(tmRepoName(s.repo))+'</span>':'')+tmChip(stt)+'<span class="tm-sp"></span>'+
+      '<div class="tm-ph"><b>'+esc(nm)+'</b>'+(s.repo?'<span class="'+(typeof rpToneClass==='function'?rpToneClass(tmRepoName(s.repo))+' rp-sm':'muted small')+'">'+esc(tmRepoName(s.repo))+'</span>':'')+tmChip(stt)+'<span class="tm-sp"></span>'+
       '<button type="button" class="btn sm" data-tm="paneView" data-sid="'+esc(sid)+'" aria-pressed="'+(pv==='stream')+'"'+(b&&b.scr?'':' hidden')+'>'+(scr?'Stream':'Screen')+'</button>'+
       '<button type="button" class="btn sm" data-tm="paneClose" data-sid="'+esc(sid)+'" aria-label="Close '+esc(nm)+' pane">&times;</button></div>'+
       '<div class="tm-outw"><pre class="tm-out tm-pout" data-psid="'+esc(sid)+'" tabindex="0" role="log" aria-label="Terminal output" aria-live="off"></pre></div>'+
@@ -3881,6 +4100,21 @@ function tmResumeClaude(sid,repoId){
       bpOnPaused(r.j,'claude',repoId,{resume_sid:rsid});
       if(route()==='terminals')tmPatch();else location.hash='#/terminals';
     }else toast(tmMsg(r,'resuming in terminal'),4500);
+  });
+}
+function tmLaunchInRepo(adapter,repoId){
+  if(!(TM.st&&TM.st.enabled)||!adapter||!repoId)return Promise.resolve();
+  return tmPost('/api/terminals',{adapter,repo:repoId,opts:{}},20000).then(r=>{
+    if(r.ok&&r.j&&r.j.session){
+      const s=r.j.session;
+      TM.sessions=TM.sessions.filter(x=>x.id!==s.id).concat([s]);
+      tmFocusPane(s.id);tmBuf(s.id).launched=true;TM.stick=true;
+      toast('Opened '+adapter+' in terminal');tmLive('Opened '+adapter+' in terminal');
+      if(route()==='terminals')render();else location.hash='#/terminals';
+    }else if(r.status===409&&r.j&&r.j.error==='budget_paused'&&typeof bpOnPaused==='function'){
+      bpOnPaused(r.j,adapter,repoId,{});
+      if(route()==='terminals')tmPatch();else location.hash='#/terminals';
+    }else toast(tmMsg(r,'opening terminal'),4500);
   });
 }
 document.addEventListener('click',e=>{
@@ -4669,7 +4903,7 @@ function teamCardHtml(m,delArmId,relFn){
       :'<button type="button" class="btn sm ib danger" data-act="mdAsk" data-id="'+esc(m.manualId)+'" data-fk="mda'+esc(m.manualId)+'" aria-label="Delete member '+esc(m.name)+'">Delete</button>';
     crudHtml='<div class="tmi-crud"><button type="button" class="btn sm ib" data-act="editMem" data-id="'+esc(m.manualId)+'" data-fk="me'+esc(m.manualId)+'" aria-label="Edit member '+esc(m.name)+'">Edit</button>'+del+'</div>';
   }
-  const reposHtml=m.repos.length?'<div class="tmi-repos" aria-label="Active repositories">'+m.repos.map(r=>'<span class="oc-meta-chip" title="Repository">'+esc(r)+'</span>').join('')+'</div>':'';
+  const reposHtml=m.repos.length?'<div class="tmi-repos" aria-label="Active repositories">'+m.repos.map(r=>'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(r):'')+'" title="Repository">'+esc(r)+'</span>').join('')+'</div>':'';
   const inDevPend=(m.inDev||0)+(m.pendingMerge||0);
   const jiraCnt=Math.max(m.jiraIssues.length,m.jiraKeys.length);
   const metricsHtml='<div class="tmi-metrics" aria-label="Delivery metrics">'+
@@ -4713,7 +4947,7 @@ function teamCardHtml(m,delArmId,relFn){
       const tone=teamStageTone(w);
       return '<li class="tmi-win"><div class="tmi-win-top"><span class="tmi-win-title">'+esc(w.title)+'</span><span class="imp-stage '+esc(tone)+'">'+esc(w.stageLabel)+'</span></div>'+
         '<div class="tmi-win-meta">'+
-        (w.repo?'<span class="oc-meta-chip" title="Repository">'+esc(w.repo)+'</span>':'')+
+        (w.repo?'<span class="oc-meta-chip'+(typeof rpToneClass==='function'?' '+rpToneClass(w.repo):'')+'" title="Repository">'+esc(w.repo)+'</span>':'')+
         (w.sha?'<button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(w.sha)+'" data-m="Commit SHA copied" aria-label="Copy commit SHA '+esc(w.sha)+'">'+esc(w.sha.slice(0,10))+'</button>':'')+
         (w.jiraKey?'<span class="imp-cause-pill jira">'+esc(w.jiraKey)+'</span>':'')+
         (w.category?'<span class="oc-meta-chip">'+esc(w.category)+'</span>':'')+
@@ -5706,18 +5940,42 @@ function lgSaveSnapshot(){
   S.launchGroups=(S.launchGroups||[]).concat([snap]);
   W4.lgSnapName='';save();render();toast('Saved launch group "'+snap.name+'"');
 }
+/* Launch all asks before every pane: resolves 'open', 'skip' or 'stop'. */
+function lgAsk(g,it,i){
+  return new Promise(done=>{
+    const st=TM.st||{},a=(st.adapters||[]).find(x=>x.id===it.adapter),r=(st.repos||[]).find(x=>x.id===it.repo);
+    const prev=document.activeElement,ov=document.createElement('div');ov.className='tm-ov';
+    const box=document.createElement('div');box.className='tm-modal';box.setAttribute('role','alertdialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','lgAskT');box.setAttribute('aria-describedby','lgAskD');
+    const h=document.createElement('h2');h.id='lgAskT';h.textContent='Open pane '+(i+1)+' of '+g.items.length+'?';
+    const d=document.createElement('p');d.id='lgAskD';d.textContent=((a&&a.name)||it.adapter)+' in '+((r&&r.name)||it.repo)+' (launch group "'+g.name+'")';
+    const row=document.createElement('div');row.className='frow';
+    const btn=(text,cls,val)=>{const b=document.createElement('button');b.type='button';b.className=cls;b.textContent=text;b.addEventListener('click',()=>close(val));row.appendChild(b);return b};
+    const open=btn('Open','btn primary','open');btn('Skip','btn','skip');btn('Stop','btn','stop');
+    const close=val=>{document.removeEventListener('keydown',key,true);ov.remove();if(prev&&prev.focus&&document.contains(prev))prev.focus();done(val)};
+    const key=e=>{
+      if(e.key==='Escape'){e.preventDefault();e.stopPropagation();close('stop');return}
+      if(e.key==='Tab'){const f=[...row.children],n=f.indexOf(document.activeElement);e.preventDefault();f[n<0?0:(n+(e.shiftKey?-1:1)+f.length)%f.length].focus()}
+    };
+    document.addEventListener('keydown',key,true);
+    box.append(h,d,row);ov.appendChild(box);document.body.appendChild(ov);
+    open.focus();
+  });
+}
 function lgLaunch(id){
   const g=(S.launchGroups||[]).find(x=>x.id===id);if(!g)return Promise.resolve('missing');
   if(!(TM.st&&TM.st.enabled)){toast('Terminals are off');return Promise.resolve('disabled')}
   if(TM.st.killSwitch&&TM.st.killSwitch.tripped){toast('Kill switch is on; reset it to launch.');return Promise.resolve('killswitch')}
   if(W4.lgBusy)return Promise.resolve('busy');
   W4.lgBusy=true;renderSoon();
-  let launched=[],skipped=0,pausedHit=false;
+  let launched=[],skipped=0,declined=0,pausedHit=false,stopped=false;
   let chain=Promise.resolve();
-  for(const it of g.items){
+  g.items.forEach((it,i)=>{
     chain=chain.then(()=>{
-      if(pausedHit)return;
+      if(pausedHit||stopped)return;
       if(!w4ItemAvail(it)){skipped++;return}
+      return lgAsk(g,it,i).then(ans=>{
+      if(ans==='stop'){stopped=true;return}
+      if(ans!=='open'){declined++;return}
       return tmPost('/api/terminals',{adapter:it.adapter,repo:it.repo},20000).then(r=>{
         if(r.ok&&r.j&&r.j.session){
           const s=r.j.session;
@@ -5728,8 +5986,9 @@ function lgLaunch(id){
           pausedHit=true;bpOnPaused(r.j,it.adapter,it.repo);
         }else{skipped++}
       });
+      });
     });
-  }
+  });
   return chain.finally(()=>{
     W4.lgBusy=false;
     if(launched.length){
@@ -5737,10 +5996,12 @@ function lgLaunch(id){
       TM.sel=launched[0];
       TM.panes=launched.slice(0,TM.layout);
       TM.stick=true;
-      toast(skipped?'Launched '+launched.length+' of '+g.items.length+' panes ('+skipped+' skipped)':'Launched '+launched.length+' pane'+(launched.length===1?'':'s')+' ('+g.name+')',4000);
+      toast(launched.length<g.items.length?'Launched '+launched.length+' of '+g.items.length+' panes ('+(g.items.length-launched.length)+' skipped)':'Launched '+launched.length+' pane'+(launched.length===1?'':'s')+' ('+g.name+')',4000);
       if(route()==='terminals')render();else location.hash='#/terminals';
     }else if(pausedHit){
       if(route()==='terminals')tmPatch();else location.hash='#/terminals';
+    }else if(stopped||declined){
+      toast('No panes opened');render();
     }else{
       toast('Could not launch any panes in "'+g.name+'" ('+skipped+' unavailable)',4000);
       if(route()==='favorites')render();
@@ -5915,6 +6176,534 @@ document.addEventListener('close',e=>{
   if((syncPending||SY.pend)&&e.target&&e.target.tagName==='DIALOG'&&!$$('dialog[open]').length)setTimeout(syncApply,0);
 },true);
 window.Paneboard=window.Dock={state:()=>S,timer:T,tick:timerTick,sync:()=>SY};
+/* ---------- Live: every recent session & connected terminal as a node orbiting its repo. Server text is esc()'d or drawn as canvas text. ---------- */
+ICON.live='<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>';
+ROUTES.live=['Live',vLive,'live'];
+const LV={sel:'',term:'',repo:'',filter:'',d:null,err:'',at:0,busy:false,raf:0,timer:0,hits:[],hover:null,z:1,px:0,py:0,drag:null,dragged:false,drafts:{},sending:{},replyErr:{}};
+const LV_COL={working:'#4fd8ff',needs_you:'#ff5d6c',unfinished:'#ffbe4d',dormant:'#6b7490'};
+const LV_NAME={working:'Working',needs_you:'Needs you',unfinished:'Unfinished',dormant:'Dormant'};
+const LV_REPO_PAL=['#7ca8ff','#4fe3c8','#ffb86b','#ff7b9c','#c69cff','#6ee787','#56ccf2','#f48fb1','#f5d565','#ff9671'];
+function lvRepoCol(name,isLocal){
+  if(isLocal||name==='local terminals')return '#5eead4';
+  const slot=typeof rpColorSlot==='function'?rpColorSlot(name):-1;
+  return slot>=0?LV_REPO_PAL[slot%LV_REPO_PAL.length]:'#8fa4d8';
+}
+function lvNum(n){return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?(n/1000).toFixed(1)+'k':String(n||0)}
+function lvAge(s){return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h ago'}
+function lvUp(s){return s<60?s+'s up':s<3600?Math.floor(s/60)+'m up':Math.floor(s/3600)+'h up'}
+function lvTermCol(t){return t.status==='needs_you'?'#ff5d6c':t.status==='unfinished'?'#ffbe4d':t.status==='dormant'?'#6b7490':t.kind==='external'?(t.procKind==='agent'?'#5eead4':'#7aa7c7'):'#5eead4'}
+function lvTermKind(t){return t.kind==='wrapped'?'Wrapped terminal':t.kind==='managed'?'Managed terminal':t.procKind==='agent'?'External agent':'External shell'}
+function lvHref(s){return s.source==='claude'?'#/sessions/'+encodeURIComponent(s.dir)+'/'+s.id:'#/sessions/'+encodeURIComponent(s.source==='agy'?s.agySource:s.source)+'/'+encodeURIComponent(s.repo)+'/'+s.id}
+function lvRepos(){
+  const m=new Map();
+  const get=name=>{let r=m.get(name);if(!r)m.set(name,r={name,repoId:'',list:[],terms:[],calls:0,tokens:0,working:0,need:0,unfin:0,local:name==='local terminals',col:lvRepoCol(name,name==='local terminals')});return r};
+  ((LV.d&&LV.d.sessions)||[]).forEach(s=>{const r=get(s.repo);if(s.repoId&&!r.repoId)r.repoId=s.repoId;r.list.push(s);r.calls+=s.calls;r.tokens+=s.tokens;if(s.status==='working')r.working++;if(s.status==='needs_you')r.need++;if(s.status==='unfinished')r.unfin++});
+  ((LV.d&&LV.d.terminals)||[]).forEach(t=>{const r=get(t.repo||'local terminals');r.terms.push(t);if(t.status==='working')r.working++;if(t.status==='needs_you')r.need++;if(t.status==='unfinished')r.unfin++});
+  return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working)-(a.need+a.unfin+a.working)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,12);
+}
+function lvMatchesFilter(kind,v){
+  if(!LV.filter)return true;
+  if(LV.filter==='terminals')return kind==='t';
+  if(kind==='t')return v.kind!=='external'&&v.status===LV.filter;
+  return v.status===LV.filter;
+}
+function lvRepoMatchesFilter(r){
+  if(!LV.filter)return true;
+  if(LV.filter==='terminals')return r.terms.length>0;
+  return r.list.some(s=>s.status===LV.filter)||r.terms.some(t=>t.kind!=='external'&&t.status===LV.filter);
+}
+function lvTermOn(){return typeof TM!=='undefined'&&!!(TM.st&&TM.st.enabled)}
+function lvRepoIdFor(s){
+  if(!s)return '';
+  if(s.repoId)return String(s.repoId);
+  if(typeof TM!=='undefined'&&TM.st&&Array.isArray(TM.st.repos)){
+    const rid=ssResumeRepo(s,TM.st.repos);if(rid)return rid;
+    const rn=String(s.repo||'').toLowerCase(),m=TM.st.repos.find(r=>r&&r.name&&String(r.name).toLowerCase()===rn);
+    if(m)return String(m.id);
+  }
+  return '';
+}
+function lvPct(s){
+  if(typeof s.progress!=='number')return '';
+  const p=Math.max(0,Math.min(100,Math.round(s.progress)));
+  return '<div class="lv-pct" style="--c:'+LV_COL[s.status]+'"><span>'+p+'%'+(s.stage?' · '+esc(s.stage):'')+'</span><span class="lv-bar"><i style="width:'+p+'%"></i></span></div>';
+}
+function lvSessionActs(s,compact){
+  const rid=lvRepoIdFor(s),on=lvTermOn(),isCl=s.source==='claude'&&SS_UUID.test(String(s.id||''));
+  const btns=[];
+  if(on&&isCl&&rid)btns.push('<button type="button" class="btn sm primary" data-lv="resume" data-sid="'+esc(s.id)+'" data-repo="'+esc(rid)+'">Resume in Terminal</button>');
+  if(on&&rid)btns.push('<button type="button" class="btn sm" data-lv="openTerm" data-ad="'+(s.source==='agy'?'agy':'shell')+'" data-repo="'+esc(rid)+'">'+(compact?'Folder Terminal':'New Terminal in Folder')+'</button>');
+  if(!compact&&isCl)btns.push('<button type="button" class="btn sm" data-lv="copyCmd" data-cmd="'+esc('claude --resume '+s.id)+'">Copy Resume Cmd</button>');
+  if(!compact)btns.push('<a class="btn sm'+(btns.length?'':' primary')+'" href="'+esc(lvHref(s))+'">Open full transcript</a>');
+  return btns.length?'<div class="lv-acts">'+btns.join('')+'</div>':'';
+}
+function lvStats(){
+  const d=LV.d||{sessions:[],terminals:[]},ss=d.sessions||[],ts=d.terminals||[];
+  const n=k=>ss.filter(s=>s.status===k).length+(k==='dormant'?0:ts.filter(t=>t.kind!=='external'&&t.status===k).length);
+  const fBtn=(st,v,l,c)=>{const on=LV.filter===st;return '<button type="button" class="lv-stat" data-lv="filter" data-st="'+esc(st)+'" aria-pressed="'+on+'" title="'+(on?'Clear '+l+' filter':'Filter by '+l)+'" style="--c:'+c+'"><b style="color:'+c+'">'+v+'</b><span>'+esc(l)+'</span></button>'};
+  const metric=(v,l,c)=>'<div class="lv-metric"><b'+(c?' style="color:'+c+'"':'')+'>'+v+'</b><span>'+esc(l)+'</span></div>';
+  return Object.keys(LV_COL).map(k=>fBtn(k,n(k),LV_NAME[k],LV_COL[k])).join('')+
+    fBtn('terminals',ts.length,'Terminals','#5eead4')+
+    metric(lvNum(d.callsPerMin),'Calls / min')+
+    metric(lvNum(d.tokensPerMin),'Tokens / min','#f08bff')+
+    metric(lvNum(d.files),'Files touched');
+}
+function lvReplyState(sid){
+  const m=LV.d&&LV.d.replies;
+  return (m&&typeof m==='object'&&m[sid])||null;
+}
+function lvReplyBox(s,showQuick){
+  if(!s)return '';
+  const isCl=s.source==='claude'&&SS_UUID.test(String(s.id||''));
+  if(!isCl){
+    return s.status==='needs_you'?'<div class="lv-rst">Browser reply works for Claude Code sessions and managed terminals. Open this workspace in agy to reply.</div>':'';
+  }
+  if(LV.d&&LV.d.canReply===false){
+    return '<div class="lv-rst err">Claude Code CLI (<code>claude</code>) was not found on PATH.</div>';
+  }
+  const id=String(s.id),key='s:'+id,rs=lvReplyState(id);
+  const running=!!LV.sending[key]||(rs&&rs.status==='running');
+  const draft=LV.drafts[key]||'';
+  const errMsg=LV.replyErr[key]||(rs&&rs.status==='error'?rs.error:'');
+  const qChips=showQuick?'<div class="lv-qchips" role="group" aria-label="Quick replies">'+
+    ['Yes, proceed','Go ahead','Explain first'].map(q=>'<button type="button" class="lv-qchip" data-lv="qfill" data-kind="s" data-id="'+esc(id)+'" data-v="'+esc(q)+'"'+(running?' disabled':'')+'>'+esc(q)+'</button>').join('')+'</div>':'';
+  let stHtml='';
+  if(running)stHtml='<div class="lv-rst run" role="status"><span class="spin" aria-hidden="true"></span>Sending to Claude…'+(rs&&rs.sent?' <em>'+esc(rs.sent)+'</em>':'')+'</div>';
+  else if(errMsg)stHtml='<div class="lv-rst err" role="alert">'+esc(errMsg)+'</div>';
+  else if(rs&&rs.status==='done')stHtml='<div class="lv-rst ok" role="status">Reply delivered'+(rs.reply?': '+esc(rs.reply):'')+'</div>';
+  return '<div class="lv-reply" data-lv-box="1">'+qChips+
+    '<div class="lv-rrow"><label class="sr" for="lvIn-'+esc(id)+'">Send reply or command to '+esc(s.title)+'</label>'+
+    '<textarea id="lvIn-'+esc(id)+'" class="lv-in" rows="2" maxlength="8000" data-lv-in="s" data-id="'+esc(id)+'" placeholder="Reply or send command from browser (Enter to send)..."'+(running?' disabled':'')+'>'+esc(draft)+'</textarea>'+
+    '<button type="button" class="btn sm primary" data-lv="sendReply" data-kind="s" data-id="'+esc(id)+'"'+(running?' disabled':'')+'>'+(running?'Sending…':'Send')+'</button></div>'+stHtml+'</div>';
+}
+function lvTermReplyBox(t){
+  if(!t||t.kind==='external'||!lvTermOn())return '';
+  const id=String(t.id),key='t:'+id,busy=!!LV.sending[key],draft=LV.drafts[key]||'',errMsg=LV.replyErr[key]||'';
+  const waitActs=t.status==='needs_you'?'<div class="lv-qchips">'+
+    '<button type="button" class="btn sm primary" data-lv="termApprove" data-id="'+esc(id)+'"'+(busy?' disabled':'')+'>Approve once</button>'+
+    '<button type="button" class="btn sm" data-lv="termDeny" data-id="'+esc(id)+'"'+(busy?' disabled':'')+'>Deny</button></div>':'';
+  return '<div class="lv-reply" data-lv-box="1">'+waitActs+
+    '<div class="lv-rrow"><label class="sr" for="lvTIn-'+esc(id)+'">Send command to '+esc(t.label)+'</label>'+
+    '<textarea id="lvTIn-'+esc(id)+'" class="lv-in" rows="2" maxlength="8000" data-lv-in="t" data-id="'+esc(id)+'" placeholder="Type command for terminal (Enter to send)..."'+(busy?' disabled':'')+'>'+esc(draft)+'</textarea>'+
+    '<button type="button" class="btn sm primary" data-lv="sendReply" data-kind="t" data-id="'+esc(id)+'"'+(busy?' disabled':'')+'>'+(busy?'Sending…':'Send')+'</button></div>'+
+    (errMsg?'<div class="lv-rst err" role="alert">'+esc(errMsg)+'</div>':'')+'</div>';
+}
+function lvDetail(s){
+  const row=(k,v)=>v?'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>':'';
+  const rc=lvRepoCol(s.repo,false);
+  return '<button type="button" class="btn sm" data-lv="back">Back</button><h2 class="lv-h" style="--c:'+LV_COL[s.status]+'">'+esc(s.title)+'</h2>'+lvPct(s)+lvReplyBox(s,s.status==='needs_you'||s.status==='unfinished')+lvSessionActs(s,false)+'<dl>'+
+    row('Status',LV_NAME[s.status]+', '+lvAge(s.age))+'<dt>Project folder</dt><dd><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+'</dd>'+row('Branch',s.branch)+row('Source',s.source)+row('Running tool',s.status==='dormant'?'':s.tool)+
+    row('Last minute',s.calls+' calls, '+lvNum(s.tokens)+' tokens')+row('Subagents',s.subagents?String(s.subagents):'')+row('Asked',s.prompt)+row('Latest reply',s.note)+
+    row('Recent files ('+s.files+')',(s.fileNames||[]).join(', '))+'</dl>';
+}
+function lvTermDetail(t){
+  const row=(k,v)=>v?'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>':'';
+  return '<button type="button" class="btn sm" data-lv="back">Back</button><h2 class="lv-h" style="--c:'+lvTermCol(t)+'">'+esc(t.label)+'</h2>'+lvTermReplyBox(t)+'<div class="lv-acts"><a class="btn sm primary" href="#/terminals">Open Terminals</a></div><dl>'+
+    row('Type',lvTermKind(t))+row('Status',t.rawStatus||t.status)+row('Adapter',t.adapter)+row('Project folder',t.repo==='local terminals'?'':t.repo)+
+    row('PID',t.pid?String(t.pid):'')+row('Uptime',lvUp(t.age))+row(t.kind==='external'?'Window title':'Waiting prompt',t.note)+
+    row('Exit code',t.exitCode==null?'':String(t.exitCode))+'</dl>';
+}
+function lvItem(s,showActs){
+  const k=s.status,rc=lvRepoCol(s.repo,false);
+  const inlineReply=(k==='needs_you'||LV.filter==='needs_you')&&s.source==='claude';
+  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="s" data-id="'+esc(s.id)+'" style="--c:'+LV_COL[k]+'"><b>'+esc(s.title)+'</b><span><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+' · '+lvAge(s.age)+(s.tool&&k!=='dormant'?' · '+esc(s.tool):'')+'</span>'+lvPct(s)+(s.note&&k!=='dormant'?'<em>'+esc(s.note)+'</em>':'')+'</button>'+(inlineReply?lvReplyBox(s,true):'')+(showActs?lvSessionActs(s,true):'')+'</div>';
+}
+function lvTermItem(t){
+  const rc=lvRepoCol(t.repo||'local terminals',!t.repo||t.repo==='local terminals');
+  const inlineReply=t.kind!=='external'&&t.status==='needs_you'&&lvTermOn();
+  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="t" data-id="'+esc(t.id)+'" style="--c:'+lvTermCol(t)+'"><b>'+esc(t.label)+'</b><span>'+esc(lvTermKind(t))+(t.repo&&t.repo!=='local terminals'?' · <i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(t.repo):'')+(t.pid?' · PID '+t.pid:'')+' · '+lvUp(t.age)+'</span>'+(t.note?'<em>'+esc(t.note)+'</em>':'')+'</button>'+(inlineReply?lvTermReplyBox(t):'')+'</div>';
+}
+function lvSide(){
+  if(LV.d){
+    const ss=LV.d.sessions||[],ts=LV.d.terminals||[];
+    const s=LV.sel&&ss.find(x=>x.id===LV.sel);if(s)return lvDetail(s);
+    const tm=LV.term&&ts.find(x=>x.id===LV.term);if(tm)return lvTermDetail(tm);
+    if(LV.repo){
+      const hub=lvRepos().find(r=>r.name===LV.repo);
+      const rid=hub?lvRepoIdFor({repo:hub.name,repoId:hub.repoId}):'';
+      const hubCol=lvRepoCol(LV.repo,LV.repo==='local terminals');
+      const hubActs=(lvTermOn()&&rid)?'<div class="lv-acts"><button type="button" class="btn sm primary" data-lv="openTerm" data-ad="claude" data-repo="'+esc(rid)+'">New Claude</button><button type="button" class="btn sm" data-lv="openTerm" data-ad="shell" data-repo="'+esc(rid)+'">New Shell</button></div>':'';
+      const hs=ss.filter(x=>x.repo===LV.repo).map(x=>lvItem(x,x.status==='needs_you'||x.status==='unfinished')).join('');
+      const ht=ts.filter(x=>(x.repo||'local terminals')===LV.repo).map(lvTermItem).join('');
+      return '<button type="button" class="btn sm" data-lv="back">Back</button><h2 class="lv-h" style="--c:'+hubCol+'">'+esc(LV.repo)+'</h2>'+hubActs+
+        (ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht?'<h3>Sessions</h3>':'')+hs:'');
+    }
+    if(LV.filter){
+      const fk=LV.filter;
+      const fc=fk==='terminals'?'#5eead4':(LV_COL[fk]||'#4fd8ff');
+      const fl=fk==='terminals'?'Terminals':(LV_NAME[fk]||fk);
+      const hdr='<div class="lv-fbar" style="--c:'+fc+'"><b>'+esc(fl)+'</b><button type="button" class="btn sm" data-lv="clearFilter">Show all</button></div>';
+      if(fk==='terminals'){
+        return hdr+(ts.length?ts.map(lvTermItem).join(''):'<p>No connected terminals detected.</p>');
+      }
+      const ms=ss.filter(x=>x.status===fk),mt=fk==='dormant'?[]:ts.filter(t=>t.kind!=='external'&&t.status===fk);
+      const showA=fk==='needs_you'||fk==='unfinished'||fk==='working';
+      const body=ms.map(x=>lvItem(x,showA)).join('')+mt.map(lvTermItem).join('');
+      return hdr+(body||'<p>No '+esc(fl.toLowerCase())+' sessions right now.</p>');
+    }
+  }
+  if(LV.err)return '<p role="alert">'+esc(LV.err)+'</p>';
+  if(!LV.d)return '<p>Loading sessions...</p>';
+  const ss=LV.d.sessions||[],ts=LV.d.terminals||[];
+  const list=k=>ss.filter(s=>s.status===k).map(s=>lvItem(s,k==='needs_you'||k==='unfinished')).join('')+ts.filter(t=>t.kind!=='external'&&t.status===k).map(lvTermItem).join('');
+  const attn=['needs_you','unfinished','working'].map(k=>{const h=list(k);return h?'<h3>'+LV_NAME[k]+'</h3>'+h:''}).join('');
+  const terms=ts.length?'<h3>Connected terminals ('+ts.length+')</h3>'+ts.map(lvTermItem).join(''):'';
+  return (attn+terms)||'<p>Nothing is running or waiting on you.</p>';
+}
+function lvCards(){
+  return lvRepos().map(r=>{
+    const sub=r.terms.length&&r.list.length?(r.list.length+' sess · '+r.terms.length+' term'+(r.need+r.unfin?' · '+(r.need+r.unfin)+' to resume':r.working?' · '+r.working+' active':'')):
+      r.terms.length?(r.terms.length+(r.terms.length===1?' terminal':' terminals')+(r.working?' · '+r.working+' active':'')):
+      (r.need+r.unfin?((r.need+r.unfin)+' to resume · '+r.list.length+' sess'):(r.calls+'/min · '+lvNum(r.tokens)+' tok · '+r.working+' working'));
+    return '<button type="button" class="lv-card" data-lv="r" data-id="'+esc(r.name)+'" aria-pressed="'+(LV.repo===r.name)+'" style="--rc:'+r.col+'"><b><i aria-hidden="true"></i>'+esc(r.name)+'</b><span>'+esc(sub)+'</span></button>';
+  }).join('');
+}
+function vLive(){
+  if(location.protocol==='file:')return '<section class="card s12"><p>Run the server to see live sessions.</p></section>';
+  lvStart();
+  return '<section class="lv" aria-label="Live sessions"><div class="lv-stats" id="lvStats">'+lvStats()+'</div>'+
+    '<div class="lv-main"><div class="lv-stage"><canvas id="lvCanvas" role="img" aria-label="Map of sessions and connected terminals grouped by repo. The same items are listed beside it."></canvas>'+
+    '<div class="lv-zoom" role="group" aria-label="Map zoom controls">'+
+      '<button type="button" data-lv="zout" aria-label="Zoom out" title="Zoom out">−</button>'+
+      '<button type="button" class="lv-zlbl" id="lvZoomLbl" data-lv="zreset" aria-label="Reset zoom" title="Reset zoom and pan">'+Math.round(LV.z*100)+'%</button>'+
+      '<button type="button" data-lv="zin" aria-label="Zoom in" title="Zoom in">+</button>'+
+    '</div><div class="lv-zhint">Click Working / Needs you / Unfinished to filter · Scroll to zoom · Drag to pan · Double-click star to focus</div></div>'+
+    '<aside class="lv-side" id="lvSide" aria-label="Attention and details">'+lvSide()+'</aside></div><div class="lv-cards" id="lvCards">'+lvCards()+'</div></section>';
+}
+function lvSyncZoomLbl(){const el=$('#lvZoomLbl');if(el)el.textContent=Math.round(LV.z*100)+'%'}
+function lvZoomAt(factor,sx,sy){
+  const cv=$('#lvCanvas'),w=cv?cv.clientWidth:0,h=cv?cv.clientHeight:0;
+  const cx=w/2,cy=h/2,px=sx==null?cx:sx,py=sy==null?cy:sy;
+  const oldZ=LV.z,newZ=Math.max(.55,Math.min(3.2,oldZ*factor));
+  if(Math.abs(newZ-oldZ)<1e-4)return;
+  const k=newZ/oldZ;
+  LV.px=(px-cx)*(1-k)+LV.px*k;
+  LV.py=(py-cy)*(1-k)+LV.py*k;
+  LV.z=newZ;
+  lvSyncZoomLbl();
+  if(lvStill())lvDraw(performance.now());
+}
+function lvResetView(){LV.z=1;LV.px=0;LV.py=0;lvSyncZoomLbl();if(lvStill())lvDraw(performance.now())}
+function lvFocusWorld(wx,wy,targetZ){
+  const cv=$('#lvCanvas');if(!cv)return;
+  const cx=cv.clientWidth/2,cy=cv.clientHeight/2,z=Math.max(.55,Math.min(3.2,targetZ||1.85));
+  LV.z=z;LV.px=(cx-wx)*z;LV.py=(cy-wy)*z;
+  lvSyncZoomLbl();
+  if(lvStill())lvDraw(performance.now());
+}
+function lvPatch(){
+  [['#lvStats',lvStats],['#lvSide',lvSide],['#lvCards',lvCards]].forEach(([q,f])=>{
+    const el=$(q);if(!el)return;
+    const h=f();if(el._h===h)return;
+    const ae=document.activeElement,inEl=ae&&el.contains(ae);
+    const inp=inEl&&ae.dataset&&ae.dataset.lvIn?{kind:ae.dataset.lvIn,id:ae.dataset.id||'',val:ae.value,ss:ae.selectionStart,se:ae.selectionEnd}:null;
+    const scTop=el.scrollTop;
+    el._h=h;el.innerHTML=h;
+    el.scrollTop=scTop;
+    if(inp){
+      const n=el.querySelector('[data-lv-in="'+CSS.escape(inp.kind)+'"][data-id="'+CSS.escape(inp.id)+'"]');
+      if(n&&!n.disabled){n.value=inp.val;n.focus();try{if(inp.ss!=null)n.setSelectionRange(inp.ss,inp.se)}catch(e){}}
+    }
+  });
+}
+function lvFetch(){
+  if(LV.busy)return;LV.busy=true;
+  fetch('/api/live',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(j=>{LV.d=j;LV.err='';LV.at=Date.now()})
+    .catch(()=>{LV.err='Cannot reach the Paneboard server.'}).finally(()=>{LV.busy=false;lvPatch();if(lvStill())lvDraw(performance.now())});
+}
+function lvStill(){return matchMedia('(prefers-reduced-motion:reduce)').matches}
+function lvStart(){
+  if(typeof TM!=='undefined'&&!TM.st&&typeof tmReq==='function'){tmReq('/api/terminals/status').then(r=>{if(r.ok&&r.j&&typeof r.j.enabled==='boolean'){TM.st=r.j;lvPatch()}}).catch(()=>{})}
+  if(!LV.timer){LV.timer=setInterval(()=>{if(route()!=='live'){clearInterval(LV.timer);cancelAnimationFrame(LV.raf);LV.timer=LV.raf=0}else if(!document.hidden)lvFetch()},3000);setTimeout(lvFetch,0)}
+  if(!LV.raf)LV.raf=requestAnimationFrame(lvFrame);
+}
+function lvFrame(t){
+  if(route()!=='live'){LV.raf=0;return}
+  if(!lvStill())lvDraw(t);
+  LV.raf=requestAnimationFrame(lvFrame);
+}
+function lvNodeAngle(j,n,i,moving,T){
+  if(moving)return -Math.PI/2+j*2*Math.PI/Math.max(1,n)+T*.22;
+  if(n===1)return -Math.PI/2+((i%3)-1)*.32;
+  if(n===2)return j===0?-3*Math.PI/4:-Math.PI/4;
+  return -Math.PI/2+j*2*Math.PI/n;
+}
+function lvDraw(t){
+  const cv=$('#lvCanvas');if(!cv)return;
+  const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;if(!w||!h)return;
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const cx=w/2,cy=h/2,T=lvStill()?0:t/1000,Z=LV.z,detail=Z>=1.35,deep=Z>=1.85,far=Z<.8;
+  const dot=(x,y,r,c,a)=>{g.globalAlpha=a==null?1:a;g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.globalAlpha=1};
+  const sq=(x,y,r,c,a)=>{g.globalAlpha=a==null?1:a;g.fillStyle=c;g.fillRect(x-r,y-r,r*2,r*2);g.globalAlpha=1};
+  const ring=(x,y,rx,ry,c,a,dash)=>{g.globalAlpha=a;g.strokeStyle=c;g.lineWidth=1/Math.max(1,Z*.75);if(dash)g.setLineDash(dash);g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.stroke();if(dash)g.setLineDash([]);g.globalAlpha=1};
+  const rrect=(x,y,rw,rh,rad)=>{const rr=Math.min(rad,rw/2,rh/2);g.beginPath();g.moveTo(x+rr,y);g.lineTo(x+rw-rr,y);g.quadraticCurveTo(x+rw,y,x+rw,y+rr);g.lineTo(x+rw,y+rh-rr);g.quadraticCurveTo(x+rw,y+rh,x+rw-rr,y+rh);g.lineTo(x+rr,y+rh);g.quadraticCurveTo(x,y+rh,x,y+rh-rr);g.lineTo(x,y+rr);g.quadraticCurveTo(x,y,x+rr,y);g.closePath()};
+  const toScr=(wx,wy)=>({x:cx+LV.px+(wx-cx)*Z,y:cy+LV.py+(wy-cy)*Z});
+  for(let i=0;i<140;i++)dot(((i*7919.3+LV.px*.15)%w+w)%w,((i*3571.7+LV.py*.15)%h+h)%h,(i%9?.6:1.2),'#cfd8ff',.25+.2*Math.sin(T+i));
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  for(let i=1;i<=6;i++)ring(cx,cy,w*.085*i,h*.085*i,'#6f86c9',.11);
+  const repos=lvRepos();LV.hits=[];
+  if(LV.d&&!repos.length){g.fillStyle='#aab4d4';g.font='14px ui-monospace,Consolas,monospace';g.textAlign='center';g.fillText('No sessions or terminals active in the last 24 hours',cx,cy)}
+  const sc=repos.length<=3?1:repos.length<=6?.82:.68;
+  const ringX=Math.min(w*.34,Math.max(84,w/2-116*sc-28)),ringY=Math.min(h*.32,Math.max(70,h/2-88*sc-32));
+  const hubLabels=[],nodeLabels=[];
+  repos.forEach((r,i)=>{
+    const a=-Math.PI/2+i*2*Math.PI/repos.length,one=repos.length===1;
+    const x=one?cx:cx+Math.cos(a)*ringX,y=one?cy:cy+Math.sin(a)*ringY;
+    const hubCol=r.col||lvRepoCol(r.name,r.local);
+    const rMatch=lvRepoMatchesFilter(r),rDim=LV.filter&&!rMatch;
+    const rAlpha=rDim?.2:1;
+    ring(x,y,58*sc,34*sc,hubCol,.34*rAlpha,r.local?[4,4]:null);ring(x,y,94*sc,56*sc,hubCol,.15*rAlpha);
+    const busy=r.working>0||(r.local&&r.terms.length>0),pulse=busy?3*Math.sin(T*3):0;
+    const hs=toScr(x,y);
+    LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:18*Math.max(.85,Math.min(1.5,Z)),repo:r.name});
+    dot(x,y,(24+pulse)*Math.max(.8,sc),hubCol,.16*rAlpha);
+    dot(x,y,13*Math.max(.82,sc),hubCol,(busy?1:.62)*rAlpha);
+    if(!busy&&!rDim)dot(x,y,6*Math.max(.82,sc),'#0b1020',.45);
+    if(LV.repo===r.name)ring(x,y,20*Math.max(.82,sc),20*Math.max(.82,sc),hubCol,.9);
+    const sub=r.local?(r.terms.length+' detected'):r.working?(r.working+' working · '+lvNum(r.tokens)+' tok/min'):r.need+r.unfin?((r.need+r.unfin)+' to resume'):r.terms.length?(r.terms.length+' term'):'idle';
+    const sub2=detail&&!r.local?(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':'')):'';
+    hubLabels.push({sx:hs.x,sy:hs.y+22*Math.max(.85,sc)*Math.min(1.3,Z),title:r.name.toUpperCase().slice(0,22),sub,sub2,col:hubCol,alpha:rDim?.32:1});
+    const nodes=r.list.slice(0,8).map(s=>({kind:'s',v:s})).concat(r.terms.slice(0,8).map(tm=>({kind:'t',v:tm})));
+    const termSeen=new Set();
+    nodes.forEach((node,j)=>{
+      const n=nodes.length;
+      if(node.kind==='t'){
+        const tm=node.v,c=lvTermCol(tm),active=tm.status==='working'||tm.status==='needs_you';
+        const nMatch=lvMatchesFilter('t',tm),nAlpha=LV.filter&&!nMatch?.16:1;
+        const b=lvNodeAngle(j,n,i,active,T),rx=106*sc,ry=70*sc;
+        const sx=x+Math.cos(b)*rx,sy=y+Math.sin(b)*ry;
+        g.globalAlpha=(tm.kind==='external'?.3:.45)*nAlpha;g.strokeStyle=c;g.beginPath();g.moveTo(x,y);g.lineTo(sx,sy);g.stroke();g.globalAlpha=1;
+        sq(sx,sy,10,c,.2*nAlpha);sq(sx,sy,5.5,c,.95*nAlpha);
+        g.globalAlpha=nAlpha;g.strokeStyle='#070a14';g.lineWidth=1.2;g.strokeRect(sx-5.5,sy-5.5,11,11);g.globalAlpha=1;
+        const ts=toScr(sx,sy);
+        if(nMatch&&(!far||active)){
+          const key=tm.label.toLowerCase();
+          const showLbl=detail||!r.local||r.terms.length<=4||!termSeen.has(key);
+          termSeen.add(key);
+          if(showLbl){
+            const cnt=r.local&&!detail&&r.terms.length>4?r.terms.filter(x=>x.label.toLowerCase()===key).length:1;
+            const rawLbl=tm.label.length>18?tm.label.slice(0,17)+'…':tm.label;
+            const lbl=cnt>1?rawLbl+' ×'+cnt:rawLbl;
+            const meta=detail?(lvTermKind(tm)+(tm.pid?' · PID '+tm.pid:'')+' · '+lvUp(tm.age)):'';
+            nodeLabels.push({sx:ts.x,sy:ts.y,ang:b,pad:13,text:lbl,meta,col:c,textCol:'#d8f5ee',dim:false});
+          }
+        }
+        LV.hits.push({x:ts.x,y:ts.y,wx:sx,wy:sy,r:14*Math.max(.85,Math.min(1.5,Z)),t:tm});
+        return;
+      }
+      const s=node.v,live=s.status!=='dormant';
+      const nMatch=lvMatchesFilter('s',s),nAlpha=LV.filter&&!nMatch?.16:1;
+      const b=lvNodeAngle(j,n,i,s.status==='working',T),rx=(live?108:124)*sc,ry=(live?72:84)*sc;
+      const sx=x+Math.cos(b)*rx,sy=y+Math.sin(b)*ry,c=LV_COL[s.status];
+      const ss=toScr(sx,sy);
+      if(!live){
+        dot(sx,sy,detail?4.5:3.5,c,(detail?.9:.78)*nAlpha);
+        if(LV.filter==='dormant'&&nMatch)ring(sx,sy,11,11,c,.75);
+        if((detail||LV.filter==='dormant')&&nMatch){
+          const dl=s.title.length>22?s.title.slice(0,21)+'…':s.title;
+          nodeLabels.push({sx:ss.x,sy:ss.y,ang:b,pad:11,text:dl,meta:deep&&s.branch?s.branch.slice(0,24):'',col:c,textCol:'#b7c2df',dim:true});
+        }
+        LV.hits.push({x:ss.x,y:ss.y,wx:sx,wy:sy,r:14*Math.max(.85,Math.min(1.5,Z)),s});
+        return;
+      }
+      g.globalAlpha=.38*nAlpha;g.strokeStyle=c;g.beginPath();g.moveTo(x,y);g.lineTo(sx,sy);g.stroke();g.globalAlpha=1;
+      if(s.status==='working'&&nMatch)for(let k=0;k<3;k++){const f=(T*.6+k/3)%1;dot(x+(sx-x)*f,y+(sy-y)*f,1.8,c,.9)}
+      const rays=Math.min(24,s.subagents*4+(s.status==='working'?8:0));
+      for(let k=0;k<rays;k++){const e=k*2*Math.PI/rays+T*.5,len=13+3*Math.sin(T*4+k);g.globalAlpha=.55*nAlpha;g.strokeStyle=c;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx+Math.cos(e)*len,sy+Math.sin(e)*len);g.stroke();g.globalAlpha=1;dot(sx+Math.cos(e)*len,sy+Math.sin(e)*len,1.3,c,nAlpha)}
+      dot(sx,sy,13+(s.status==='needs_you'?3*Math.sin(T*4):0),c,.24*nAlpha);dot(sx,sy,7,c,nAlpha);
+      if(LV.filter&&nMatch)ring(sx,sy,15,15,c,.8);
+      if(nMatch&&(!far||s.status==='needs_you'||s.status==='working')){
+        const pctTag=(typeof s.progress==='number'&&(s.status==='needs_you'||s.status==='unfinished'))?' · '+s.progress+'%':'';
+        const baseTitle=s.title.length>(detail?30:22)?s.title.slice(0,(detail?29:21))+'…':s.title;
+        const meta=detail?[s.stage||LV_NAME[s.status],s.branch?s.branch.slice(0,18):'',s.tool?s.tool.slice(0,16):''].filter(Boolean).join(' · '):'';
+        nodeLabels.push({sx:ss.x,sy:ss.y,ang:b,pad:rays?22:15,text:baseTitle+pctTag,meta,col:c,textCol:'#eef3ff',dim:false});
+      }
+      LV.hits.push({x:ss.x,y:ss.y,wx:sx,wy:sy,r:14*Math.max(.85,Math.min(1.5,Z)),s});
+    });
+  });
+  g.restore();
+  /* Pass 2: crisp screen-space pill labels on top of all stars & orbits with 2D collision avoidance */
+  const placed=[];
+  const hitsRect=rc=>placed.some(p=>rc.x<p.x+p.w+4&&rc.x+rc.w+4>p.x&&rc.y<p.y+p.h+3&&rc.y+rc.h+3>p.y);
+  hubLabels.forEach(hl=>{
+    g.font='bold 11.5px ui-monospace,Consolas,monospace';
+    const tw=g.measureText(hl.title).width+14;
+    g.font='10px ui-monospace,Consolas,monospace';
+    const sw=g.measureText(hl.sub).width;
+    const s2w=hl.sub2?g.measureText(hl.sub2).width:0;
+    const bw=Math.max(tw,sw,s2w)+16,bh=hl.sub2?43:31;
+    const bx=Math.max(6,Math.min(w-bw-6,hl.sx-bw/2));
+    const by=Math.max(6,Math.min(h-bh-6,hl.sy));
+    const rc={x:bx,y:by,w:bw,h:bh};
+    placed.push(rc);
+    g.save();g.globalAlpha=hl.alpha;
+    rrect(bx,by,bw,bh,7);g.fillStyle='rgba(7,10,20,0.88)';g.fill();
+    g.strokeStyle=hl.col;g.globalAlpha=hl.alpha*.65;g.lineWidth=1;g.stroke();
+    g.globalAlpha=hl.alpha;
+    dot(bx+10,by+10.5,3,hl.col,hl.alpha);
+    g.fillStyle='#f4f7ff';g.font='bold 11.5px ui-monospace,Consolas,monospace';g.textAlign='center';
+    g.fillText(hl.title,bx+bw/2+5,by+14);
+    g.fillStyle='#a8b4d6';g.font='10px ui-monospace,Consolas,monospace';
+    g.fillText(hl.sub,bx+bw/2,by+26);
+    if(hl.sub2){g.fillStyle='#7f8db5';g.font='9px ui-monospace,Consolas,monospace';g.fillText(hl.sub2,bx+bw/2,by+38)}
+    g.restore();
+  });
+  nodeLabels.forEach(nl=>{
+    const f1=nl.dim?'9.5px ui-monospace,Consolas,monospace':'10.5px ui-monospace,Consolas,monospace';
+    g.font=f1;const tw=g.measureText(nl.text).width;
+    g.font='8.5px ui-monospace,Consolas,monospace';const mw=nl.meta?g.measureText(nl.meta).width:0;
+    const bw=Math.max(tw,mw)+16,bh=nl.meta?30:19;
+    const sinA=Math.sin(nl.ang),cosA=Math.cos(nl.ang);
+    let baseX,baseY,dirY;
+    if(sinA>.32){baseX=nl.sx-bw/2;baseY=nl.sy+nl.pad;dirY=1}
+    else if(sinA<-.32){baseX=nl.sx-bw/2;baseY=nl.sy-nl.pad-bh;dirY=-1}
+    else if(cosA>=0){baseX=nl.sx+nl.pad;baseY=nl.sy-bh/2;dirY=-1}
+    else{baseX=nl.sx-nl.pad-bw;baseY=nl.sy-bh/2;dirY=-1}
+    const clamp=(x,y)=>({x:Math.max(6,Math.min(w-bw-6,x)),y:Math.max(6,Math.min(h-bh-6,y)),w:bw,h:bh});
+    const tries=[[0,0],[0,dirY*22],[0,-dirY*22],[0,dirY*44],[0,-dirY*44],[cosA>=0?34:-34,0],[cosA>=0?-34:34,0],[0,dirY*66]];
+    let chosen=null;
+    for(const [dx,dy] of tries){const c=clamp(baseX+dx,baseY+dy);if(!hitsRect(c)){chosen=c;break}}
+    if(!chosen)return;
+    placed.push(chosen);
+    const cxBox=chosen.x+chosen.w/2,cyBox=chosen.y+chosen.h/2;
+    if(Math.hypot(cxBox-nl.sx,cyBox-nl.sy)>nl.pad+bh*.85){
+      g.save();g.globalAlpha=.42;g.strokeStyle=nl.col;g.lineWidth=1;g.beginPath();g.moveTo(nl.sx,nl.sy);g.lineTo(cxBox,cyBox);g.stroke();g.restore();
+    }
+    g.save();
+    rrect(chosen.x,chosen.y,chosen.w,chosen.h,6);g.fillStyle='rgba(7,10,20,0.86)';g.fill();
+    g.strokeStyle=nl.col;g.globalAlpha=.48;g.lineWidth=1;g.stroke();
+    g.globalAlpha=1;
+    g.fillStyle=nl.textCol;g.font=f1;g.textAlign='center';
+    g.fillText(nl.text,cxBox,chosen.y+13);
+    if(nl.meta){g.fillStyle=nl.col;g.font='8.5px ui-monospace,Consolas,monospace';g.fillText(nl.meta,cxBox,chosen.y+24)}
+    g.restore();
+  });
+}
+function lvHit(e){const cv=e.target;if(!cv||cv.id!=='lvCanvas')return null;const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;return LV.hits.find(p=>Math.hypot(p.x-x,p.y-y)<(p.r||14))||null}
+document.addEventListener('wheel',e=>{
+  if(route()!=='live'||!e.target||e.target.id!=='lvCanvas')return;
+  e.preventDefault();
+  const b=e.target.getBoundingClientRect();
+  lvZoomAt(e.deltaY<0?1.15:1/1.15,e.clientX-b.left,e.clientY-b.top);
+},{passive:false});
+document.addEventListener('mousedown',e=>{
+  if(route()!=='live'||e.button!==0||!e.target||e.target.id!=='lvCanvas')return;
+  LV.drag={sx:e.clientX,sy:e.clientY,px:LV.px,py:LV.py};LV.dragged=false;
+});
+document.addEventListener('mousemove',e=>{
+  if(LV.drag){
+    const dx=e.clientX-LV.drag.sx,dy=e.clientY-LV.drag.sy;
+    if(Math.hypot(dx,dy)>4)LV.dragged=true;
+    if(LV.dragged){LV.px=LV.drag.px+dx;LV.py=LV.drag.py+dy;const cv=$('#lvCanvas');if(cv)cv.style.cursor='grabbing';if(lvStill())lvDraw(performance.now());return}
+  }
+  if(e.target&&e.target.id==='lvCanvas'){const p=lvHit(e);e.target.style.cursor=p?'pointer':'grab';e.target.title=!p?'':p.repo?p.repo+' (double-click to zoom)':p.t?(p.t.label+' ('+lvTermKind(p.t)+', '+lvUp(p.t.age)+')'):p.s.title+' ('+LV_NAME[p.s.status]+(typeof p.s.progress==='number'?', '+p.s.progress+'%':'')+', '+lvAge(p.s.age)+')'}
+});
+document.addEventListener('mouseup',()=>{if(LV.drag){LV.drag=null;const cv=$('#lvCanvas');if(cv)cv.style.cursor='grab'}});
+document.addEventListener('dblclick',e=>{
+  if(route()!=='live'||!e.target||e.target.id!=='lvCanvas')return;
+  const p=lvHit(e);
+  if(p&&p.wx!=null){lvFocusWorld(p.wx,p.wy,LV.z<1.7?1.85:2.4);if(p.repo)lvShow('',p.repo,'')}
+  else lvResetView();
+});
+function lvShow(sel,repo,term){LV.sel=sel||'';LV.repo=repo||'';LV.term=term||'';lvPatch();const el=$('#lvSide');if(el)el.scrollTop=0;if(lvStill())lvDraw(performance.now())}
+function lvToggleFilter(st){
+  LV.filter=LV.filter===st?'':st;
+  LV.sel='';LV.repo='';LV.term='';
+  lvPatch();const el=$('#lvSide');if(el)el.scrollTop=0;
+  if(lvStill())lvDraw(performance.now());
+}
+function lvSendReply(kind,id,rawText,token){
+  if(!id)return Promise.resolve();
+  const key=kind+':'+id;
+  const text=String(rawText!=null?rawText:(LV.drafts[key]||'')).trim();
+  if(!text){LV.replyErr[key]='Enter a reply or command first.';lvPatch();return Promise.resolve()}
+  LV.sending[key]=true;LV.replyErr[key]='';lvPatch();
+  if(kind==='t'){
+    const body=tmTokBody({text,enter:true},token);
+    return tmPost('/api/terminals/'+encodeURIComponent(id)+'/send',body,20000).then(r=>{
+      const j=r.j||{};
+      if(r.ok&&j.needs_confirm&&typeof tmConfirmOpen==='function'){
+        tmConfirmOpen({sid:id,text,enter:true,token:j.token,level:j.level||'confirm',severity:j.severity||'medium',reasons:Array.isArray(j.reasons)?j.reasons:[],preview:j.preview!=null?j.preview:text,expires_in:j.expires_in,allowOption:false,onConfirm:tok=>lvSendReply('t',id,text,tok),onRetry:()=>lvSendReply('t',id,text,'')});
+        return;
+      }
+      if(r.ok&&j.sent){LV.drafts[key]='';toast('Command sent to terminal');setTimeout(lvFetch,500)}
+      else{LV.replyErr[key]=tmMsg(r,'sending command');toast(LV.replyErr[key],4000)}
+    }).finally(()=>{delete LV.sending[key];lvPatch()});
+  }
+  const body=Object.assign({sessionId:id,text},token?{confirm_token:token}:{});
+  return calWrite('POST','/api/live/reply',body,false,25000).catch(tmFail).then(r=>{
+    const j=r.j||{};
+    if(r.ok&&j.needs_confirm&&typeof tmConfirmOpen==='function'){
+      tmConfirmOpen({sid:id,text,enter:true,token:j.token,level:j.level||'confirm',severity:j.severity||'medium',reasons:Array.isArray(j.reasons)?j.reasons:[],preview:j.preview!=null?j.preview:text,expires_in:j.expires_in,allowOption:false,onConfirm:tok=>lvSendReply('s',id,text,tok),onRetry:()=>lvSendReply('s',id,text,'')});
+      return;
+    }
+    if(r.ok&&j.ok){
+      LV.drafts[key]='';LV.replyErr[key]='';
+      toast('Reply sent to Claude');
+      setTimeout(lvFetch,400);
+      setTimeout(lvFetch,1800);
+    }else{
+      const reasons=Array.isArray(j.reasons)&&j.reasons.length?' ('+j.reasons.join('; ')+')':'';
+      LV.replyErr[key]=(j.message||tmMsg(r,'sending reply'))+reasons;
+      toast(LV.replyErr[key],4500);
+    }
+  }).finally(()=>{delete LV.sending[key];lvPatch()});
+}
+function lvTermApprove(id,action){
+  if(!id||!lvTermOn())return Promise.resolve();
+  const key='t:'+id;LV.sending[key]=true;LV.replyErr[key]='';lvPatch();
+  return tmPost('/api/terminals/'+encodeURIComponent(id)+'/approve',{action},15000).then(r=>{
+    const j=r.j||{};
+    if(r.ok&&(j.ok||j.sent)){toast(action==='approve'?'Approved once':'Denied');setTimeout(lvFetch,500)}
+    else{LV.replyErr[key]=tmMsg(r,action==='approve'?'approving prompt':'denying prompt');toast(LV.replyErr[key],4000)}
+  }).finally(()=>{delete LV.sending[key];lvPatch()});
+}
+document.addEventListener('input',e=>{
+  if(route()!=='live')return;
+  const t=e.target;
+  if(t&&t.dataset&&t.dataset.lvIn&&t.dataset.id){LV.drafts[t.dataset.lvIn+':'+t.dataset.id]=t.value}
+});
+document.addEventListener('keydown',e=>{
+  if(route()!=='live')return;
+  const t=e.target;
+  if(t&&t.dataset&&t.dataset.lvIn&&t.dataset.id&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){
+    e.preventDefault();
+    lvSendReply(t.dataset.lvIn,t.dataset.id,t.value,'');
+  }
+});
+document.addEventListener('click',e=>{
+  if(route()!=='live')return;
+  if(LV.dragged){LV.dragged=false;return}
+  const p=lvHit(e);if(p){lvShow(p.s?p.s.id:'',p.repo||'',p.t?p.t.id:'');return}
+  const b=e.target.closest&&e.target.closest('[data-lv]');if(!b)return;
+  const act=b.dataset.lv;
+  if(act==='zin')lvZoomAt(1.25);
+  else if(act==='zout')lvZoomAt(1/1.25);
+  else if(act==='zreset')lvResetView();
+  else if(act==='filter')lvToggleFilter(b.dataset.st||'');
+  else if(act==='clearFilter')lvToggleFilter(LV.filter);
+  else if(act==='sendReply'){
+    const kind=b.dataset.kind||'s',id=b.dataset.id||'';
+    const inp=document.querySelector('[data-lv-in="'+CSS.escape(kind)+'"][data-id="'+CSS.escape(id)+'"]');
+    lvSendReply(kind,id,inp?inp.value:(LV.drafts[kind+':'+id]||''),'');
+  }else if(act==='qfill'){
+    const kind=b.dataset.kind||'s',id=b.dataset.id||'',val=b.dataset.v||'';
+    LV.drafts[kind+':'+id]=val;
+    const inp=document.querySelector('[data-lv-in="'+CSS.escape(kind)+'"][data-id="'+CSS.escape(id)+'"]');
+    if(inp){inp.value=val;inp.focus();try{inp.setSelectionRange(val.length,val.length)}catch(err){}}
+  }else if(act==='termApprove')lvTermApprove(b.dataset.id||'','approve');
+  else if(act==='termDeny')lvTermApprove(b.dataset.id||'','deny');
+  else if(act==='back')lvShow('',(LV.sel||LV.term)?LV.repo:'','');
+  else if(act==='s')lvShow(b.dataset.id,LV.repo,'');
+  else if(act==='t')lvShow('',LV.repo,b.dataset.id);
+  else if(act==='resume'){if(typeof tmResumeClaude==='function')tmResumeClaude(b.dataset.sid||'',b.dataset.repo||'')}
+  else if(act==='openTerm'){if(typeof tmLaunchInRepo==='function')tmLaunchInRepo(b.dataset.ad||'shell',b.dataset.repo||'')}
+  else if(act==='copyCmd'){const cmd=b.dataset.cmd||'';if(cmd&&navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(cmd).then(()=>toast('Command copied')).catch(()=>toast('Copy failed'));else toast('Copy unavailable')}
+  else lvShow('',b.dataset.id,'');
+});
+
 syncInit().then(boot);
 })();
 </script>

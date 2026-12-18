@@ -2223,7 +2223,8 @@ class SessionManager:
     def _relay_commit_draft(self, cwd):
         try:
             p = subprocess.run(["git", "--no-optional-locks", "-C", cwd, "log", "-1", "--format=%h%x1f%s"],
-                               capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace")
+                               capture_output=True, text=True, timeout=5, encoding="utf-8", errors="replace",
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         except (OSError, subprocess.SubprocessError):
             raise SessionError("git_error", "Could not read latest commit for this repository.", 400)
         out = (p.stdout or "").strip()

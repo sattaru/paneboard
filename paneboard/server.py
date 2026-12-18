@@ -30,6 +30,8 @@ from . import config
 from . import ics
 from . import impact_summary
 from . import jira_feed
+from . import live
+from . import repo_insights
 from . import session_insights
 from . import session_outcomes
 from . import team_insights
@@ -290,7 +292,8 @@ def git(path, *args):
     """Read-only git. --no-optional-locks stops status from refreshing the index."""
     p = subprocess.run(["git", "--no-optional-locks", "-C", path, *args],
                        capture_output=True, text=True, timeout=GIT_TIMEOUT,
-                       encoding="utf-8", errors="replace")
+                       encoding="utf-8", errors="replace",
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return p.returncode, p.stdout.strip()
 
 
@@ -902,6 +905,127 @@ team = team_insights.TeamInsights(
     ttl=team_insights.DEFAULT_TTL,
 )
 sessions_cache = SWR(scan_sessions)
+def _live_terminal_rows():
+    """Return managed and wrapped terminal summaries (basenames only, never raw paths) for /api/live."""
+    if not TERMINALS_ENABLED:
+        return []
+    with _term_lock:
+        mgr = _term["mgr"]
+        wrapped = set(_term_wrapped_pids)
+    if mgr is None:
+        return []
+    rows = []
+    for info in mgr.list():
+        cwd = info.get("cwd") or ""
+        repo_name = os.path.basename(os.path.normpath(cwd)) if cwd else ""
+        sid = info.get("id") or ""
+        adapter = str(info.get("adapter") or "")
+        st = info.get("status")
+        rows.append({
+            "id": sid,
+            "adapter": adapter,
+            "name": info.get("label") or adapter or "Terminal",
+            "repoName": repo_name,
+            "status": st,
+            "exit_code": info.get("exit_code"),
+            "created": info.get("started"),
+            "waitingPrompt": (info.get("waiting_prompt") or "") if st == "waiting" else "",
+            "pid": info.get("pid"),
+            "wrapped": sid in wrapped or adapter.startswith("wrap"),
+        })
+    return rows
+
+
+def _live_external_rows():
+    """Return read-only external terminal items for /api/live (cached 5s, never reads CLI args)."""
+    from . import external_terminals as _ext  # noqa: PLC0415
+    return _ext.discover(exclude_pids=_active_terminal_pids()).get("items", [])
+
+
+def _live_outcome_map():
+    """Non-blocking peek of in-memory session outcomes cache (zero disk/git I/O, never waits on warmup)."""
+    out = {}
+    try:
+        if not outcomes._lock.acquire(blocking=False):
+            return out
+        try:
+            entries = sorted(outcomes._resp_cache.values(), key=lambda x: x[0], reverse=True)
+        finally:
+            outcomes._lock.release()
+        for _ts, payload in entries:
+            for it in (payload.get("items") or []):
+                if not isinstance(it, dict):
+                    continue
+                raw_id = str(it.get("sessionId") or str(it.get("id") or "").rsplit(":", 1)[-1] or "")
+                if not raw_id or raw_id in out:
+                    continue
+                st = str(it.get("status") or it.get("resolution") or "")
+                commits = it.get("commits") or []
+                out[raw_id] = {"status": st, "commits": len(commits) if isinstance(commits, list) else 0}
+    except Exception:  # noqa: BLE001
+        pass
+    return out
+
+
+def _live_repo_matcher(cwd, repo_name):
+    """Map a session cwd or repo name to a tracked term_repos() id (r<hash>); never returns raw paths."""
+    try:
+        repos = term_repos()
+        if cwd and os.path.isdir(cwd):
+            norm = os.path.normcase(os.path.realpath(cwd))
+            for r in repos:
+                if os.path.normcase(os.path.realpath(r["_path"])) == norm:
+                    return r["id"]
+        target = str(repo_name or "").strip().lower()
+        if target:
+            for r in repos:
+                if str(r.get("name") or "").strip().lower() == target:
+                    return r["id"]
+    except Exception:  # noqa: BLE001
+        pass
+    return ""
+
+
+def _live_kill_tripped():
+    if not TERMINALS_ENABLED:
+        return False
+    with _term_lock:
+        mgr = _term["mgr"]
+    if mgr is None:
+        return False
+    try:
+        return bool(mgr.kill_switch.is_tripped())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _live_invalidate():
+    try:
+        with live_cache.lock:
+            live_cache.at = 0.0
+            live_cache.data = None
+    except Exception:  # noqa: BLE001
+        pass
+
+
+live_replies = live.LiveReplyManager(
+    PROJECTS_ROOT,
+    safe_text,
+    on_change=_live_invalidate,
+    kill_check=_live_kill_tripped,
+)
+live_feed = live.LiveFeed(
+    PROJECTS_ROOT,
+    lambda: agy_sess.list_rows(),
+    safe_text,
+    _live_terminal_rows,
+    _live_external_rows,
+    _live_outcome_map,
+    _live_repo_matcher,
+    reply_states=live_replies.states,
+    can_reply=live_replies.available,
+)
+live_cache = SWR(live_feed.snapshot, ttl=2)
 
 
 def _cached_jira_issues():
@@ -1799,6 +1923,12 @@ class Handler(SimpleHTTPRequestHandler):
             body = json.dumps(get_items(q.get("refresh", ["0"])[0] in ("1", "true"))).encode("utf-8")
             self._raw(200, body)
             return
+        if u.path == "/api/live":
+            try:
+                self._json(200, live_cache.get())
+            except Exception as e:  # noqa: BLE001
+                self._json(500, {"error": clip("%s: %s" % (type(e).__name__, e), 200)})
+            return
         if u.path == "/api/sessions":
             try:
                 body = json.dumps(sessions_cache.get(parse_qs(u.query).get("refresh", ["0"])[0] in ("1", "true"))).encode("utf-8")
@@ -2570,6 +2700,10 @@ class Handler(SimpleHTTPRequestHandler):
             route = ("jira_refresh", None)
         elif path == "/api/insights/impact/ai-summary" and method == "POST":
             route = ("impact_ai", None)
+        elif path == "/api/insights/repo-analyze" and method == "POST":
+            route = ("repo_analyze", None)
+        elif path == "/api/live/reply" and method == "POST":
+            route = ("live_reply", None)
         elif path == "/api/calendars" and method == "POST":
             route = ("add", None)
         elif path == "/api/calendars/refresh" and method == "POST":
@@ -2583,7 +2717,7 @@ class Handler(SimpleHTTPRequestHandler):
         sfs_ok = self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
         if not self._origin_ok() or not sfs_ok or not self._csrf_ok():
             # drain a small unread body so the client reads the 403 instead of a connection reset (Windows)
-            self._drain(TERM_MAX_BODY if route[0] == "term" else MAX_BODY)
+            self._drain(TERM_MAX_BODY if route[0] in ("term", "live_reply") else MAX_BODY)
             if not self._origin_ok() or not sfs_ok:
                 self._json(403, {"error": "forbidden", "message": "Cross-site request refused."})
             else:
@@ -2594,7 +2728,7 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             n = -1
         if n < 0 or n > (MAX_STATE_BODY if route[0] == "state" else MAX_JIRA_BODY if route[0] == "jira_set"
-                         else TERM_MAX_BODY if route[0] == "term" else MAX_BODY):
+                         else TERM_MAX_BODY if route[0] in ("term", "live_reply") else MAX_BODY):
             left = n if 0 < n <= 16 * 1024 * 1024 else 0  # drain so the client gets the 413 instead of a reset
             while left > 0:
                 chunk = self.rfile.read(min(65536, left))
@@ -2619,6 +2753,29 @@ class Handler(SimpleHTTPRequestHandler):
             kind, fid = route
             if kind == "term":
                 self._term_post(fid, body)
+                return
+            if kind == "live_reply":
+                try:
+                    res = live_replies.submit(
+                        body.get("sessionId") or body.get("id"),
+                        body.get("text"),
+                        confirm_token=body.get("confirm_token"),
+                    )
+                    self._json(200 if res.get("needs_confirm") else 202, res)
+                except live.LiveReplyError as e:
+                    out = {"error": e.code, "message": e.message}
+                    if e.extra:
+                        out.update(e.extra)
+                    self._json(e.status, out)
+                return
+            if kind == "repo_analyze":
+                target = body.get("target")
+                days = body.get("days", 30)
+                try:
+                    res = repo_insights.analyze(target, days=days, known_repos=REPOS)
+                    self._json(200, res)
+                except repo_insights.RepoInsightsError as e:
+                    self._json(e.status, {"error": e.code, "message": e.message})
                 return
             if kind == "state":
                 try:

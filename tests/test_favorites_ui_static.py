@@ -274,6 +274,7 @@ class Wave4FavoritesSafetyMobileStatic(unittest.TestCase):
             + "function tmSetLayout(n){layouts.push(n);TM.layout=n}"
             + "function bpOnPaused(j,ad,rp){pausedCalls.push({j,ad,rp})}"
             + "var postImpl=(p,b)=>Promise.resolve({ok:true,status:201,j:{session:{id:'s_'+b.adapter,adapter:b.adapter,repo:b.repo,status:'running'}}});"
+            + "var answers=[],asked=[];function lgAsk(g,it,i){asked.push(it.adapter);return Promise.resolve(answers.shift()||'open')}"
             + "function tmPost(p,b,ms){posts.push({p,b,ms});return postImpl(p,b)}"
             + "function tmSendNow(sid,cmd,enter,tok){sends.push({sid,cmd,enter,tok});return Promise.resolve('ok')}"
             + "\n"
@@ -335,6 +336,14 @@ class Wave4FavoritesSafetyMobileStatic(unittest.TestCase):
   TM.st.killSwitch.tripped=true;posts=[];
   chk((await lgLaunch('g_fe'))==='killswitch'&&posts.length===0,'kill switch blocks launch group');
   TM.st.killSwitch.tripped=false;
+
+  // 5b. every pane is asked for: skip leaves it closed, stop ends the run
+  posts=[];asked=[];answers=['skip','open'];
+  await lgLaunch('g_fe');
+  chk(asked.join(',')==='claude,shell:pwsh'&&posts.length===1&&posts[0].b.adapter==='shell:pwsh','skip opens only the accepted pane');
+  posts=[];asked=[];answers=['stop'];
+  await lgLaunch('g_fe');
+  chk(asked.length===1&&posts.length===0,'stop opens nothing further');
 
   // 6. pcRun routes straight through tmSendNow(sid, cmd, true, '') (empty token, never pre-approved)
   S.pinnedCommands=pcs;sends=[];
