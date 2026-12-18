@@ -133,8 +133,43 @@ class LiveUiStaticTest(unittest.TestCase):
         self.assertIn("function lvReplyBox(", self.html)
         self.assertIn("function lvSendReply(", self.html)
         self.assertIn('data-lv="sendReply"', self.html)
-        self.assertIn('data-lv="qfill"', self.html)
+        self.assertIn('data-lv="qsend"', self.html)
+        self.assertIn("Go do it", self.html)
         self.assertIn("tmConfirmOpen(", self.html)
+
+    def test_mute_archive_planets_and_sessions_controls(self):
+        for tok in ("paneboard.lvHidden", "function lvHideRepo(", "function lvUnhideRepo(",
+                    "function lvHideSess(", "function lvMutedSide(", 'data-lv="hideRepo"',
+                    'data-lv="hideSess"', 'data-lv="restoreAll"', "Mute planet",
+                    "function lvAskBox(", "Needs your answer",
+                    "const LV_THEMES={", "function lvTheme()", "lv-card-bar",
+                    "total work"):
+            self.assertIn(tok, self.html, tok)
+
+    def test_extract_questions_and_suggestions(self):
+        # 1. Structured AskUserQuestion
+        qs, sugs = live.extract_questions(
+            {"ask_questions": [{"question": "Deploy to prod now?", "options": ["Deploy now", "Wait 24h"]}], "text": ""},
+            lambda s, n: str(s)[:n],
+        )
+        self.assertEqual(qs, ["Deploy to prod now?"])
+        self.assertEqual(sugs, ["Deploy now", "Wait 24h"])
+
+        # 2. Plain text numbered waiting list + quoted reply cue
+        txt = (
+            '**Before prod, I need your answers** 1. **Price check:** may I compare calendar prices? '
+            '2. **Timing:** Do you want to wait or port now? Reply "go with that" or change any of it.'
+        )
+        qs2, sugs2 = live.extract_questions({"ask_questions": [], "text": txt}, lambda s, n: str(s)[:n])
+        self.assertGreaterEqual(len(qs2), 2)
+        self.assertIn("go with that", sugs2)
+
+        # 3. Direct question sentence
+        qs3, _ = live.extract_questions(
+            {"ask_questions": [], "text": "Cleanup done. Should I check the deploys now?"},
+            lambda s, n: str(s)[:n],
+        )
+        self.assertEqual(qs3, ["Should I check the deploys now?"])
 
 
 class LiveReplyManagerTest(unittest.TestCase):

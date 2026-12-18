@@ -67,8 +67,9 @@ def parse_tail(path, size):
         lines = fh.read(TAIL_BYTES).split(b"\n")
     if off:
         lines = lines[1:]  # first line is cut
-    out = {"branch": "", "cwd": "", "title": "", "prompt": "", "calls": [], "tokens": {}, "files": set(), "last": "", "text": ""}
+    out = {"branch": "", "cwd": "", "title": "", "prompt": "", "calls": [], "tokens": {}, "files": set(), "last": "", "text": "", "ask_questions": []}
     pending = {}  # tool_use id -> tool name, until its result shows up
+    ask_pending = {}  # tool_use id -> list of structured AskUserQuestion dicts
     for raw in lines:
         try:
             o = json.loads(raw)
@@ -92,14 +93,18 @@ def parse_tail(path, size):
         if kind == "user":
             results = [b for b in blocks if b.get("type") == "tool_result"]
             for b in results:
-                pending.pop(b.get("tool_use_id"), None)
+                tid = b.get("tool_use_id")
+                pending.pop(tid, None)
+                ask_pending.pop(tid, None)
             if text.startswith("[Request interrupted"):
                 pending.clear()
+                ask_pending.clear()
                 out["last"] = "interrupted"
             elif results:
                 out["last"] = "tool_result"
             elif text and not text.startswith("<"):
                 pending.clear()
+                ask_pending.clear()
                 out["last"], out["prompt"] = "prompt", text
             continue
         ts = _ts(o.get("timestamp"))
@@ -117,15 +122,121 @@ def parse_tail(path, size):
                 out["files"].update(inp[k] for k in FILE_KEYS if isinstance(inp.get(k), str))
                 if b.get("name") == "AskUserQuestion":
                     qs = inp.get("questions")
-                    if isinstance(qs, list) and qs and isinstance(qs[0], dict):
-                        text = text or str(qs[0].get("question") or "")
+                    if isinstance(qs, list) and qs:
+                        parsed_qs = []
+                        for qobj in qs[:4]:
+                            if not isinstance(qobj, dict):
+                                continue
+                            qtxt = str(qobj.get("question") or "").strip()
+                            opts = []
+                            for op in (qobj.get("options") or [])[:5]:
+                                if isinstance(op, dict) and op.get("label"):
+                                    opts.append(str(op.get("label")).strip())
+                            if qtxt:
+                                parsed_qs.append({"question": qtxt, "options": opts})
+                        if parsed_qs:
+                            ask_pending[b.get("id")] = parsed_qs
+                            text = text or parsed_qs[0]["question"]
             out["last"] = "tool_use"
         if text:
             out["text"] = text
             if out["last"] != "tool_use" or not pending:
                 out["last"] = "reply"
     out["pending"] = sorted(set(pending.values()))
+    out["ask_questions"] = [q for qs in ask_pending.values() for q in qs]
     return out
+
+
+_QUOTE_REPLY_RE = re.compile(
+    r"""\b(?:say|reply|type|respond|answer)\s+(?:\*\*)?["'“]([^"'”\n]{1,40})["'”](?:\*\*)?""",
+    re.I,
+)
+_NUMBERED_ITEM_RE = re.compile(r"(?:^|\n|\s)(\d{1,2})\.\s+(.+?)(?=(?:\s+\d{1,2}\.\s+|\n|$))")
+_MD_BOLD_RE = re.compile(r"\*\*([^*]+)\*\*")
+
+
+def _strip_md(s):
+    s = _MD_BOLD_RE.sub(r"\1", str(s or ""))
+    s = re.sub(r"`([^`]+)`", r"\1", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def extract_questions(info, safe_text):
+    """Extract concise questions needing user input and explicit quick-reply suggestions."""
+    questions = []
+    suggestions = []
+    seen_q = set()
+    seen_s = set()
+
+    def add_q(raw):
+        cleaned = safe_text(_strip_md(raw), 190)
+        if not cleaned or len(cleaned) < 4:
+            return
+        key = cleaned.lower()
+        if key in seen_q or len(questions) >= 4:
+            return
+        seen_q.add(key)
+        questions.append(cleaned)
+
+    def add_s(raw):
+        cleaned = safe_text(_strip_md(raw), 40).strip(" .,;:")
+        if not cleaned or len(cleaned) < 2:
+            return
+        key = cleaned.lower()
+        if key in seen_s or key in ("yes", "no", "go do it", "more info") or len(suggestions) >= 4:
+            return
+        seen_s.add(key)
+        suggestions.append(cleaned)
+
+    # 1. Structured AskUserQuestion tool calls take top priority
+    for qobj in (info.get("ask_questions") or []):
+        add_q(qobj.get("question"))
+        for opt in (qobj.get("options") or []):
+            add_s(opt)
+    if questions:
+        return questions, suggestions
+
+    # 2. Extract from assistant reply text
+    tail = str(info.get("text") or "").strip()[-1500:]
+    if not tail:
+        return questions, suggestions
+
+    for m in _QUOTE_REPLY_RE.finditer(tail):
+        add_s(m.group(1))
+
+    # 2a. Check for an explicit "Waiting on you" / "need your answers" block with numbered items
+    sec_m = re.search(
+        r"(?:waiting\s+on\s+you|need\s+your\s+(?:answer|answers|approval|input|confirm|go-ahead)|before\s+prod,\s+i\s+need\s+your\s+answers)[:*\s]*([\s\S]{10,900})$",
+        tail,
+        re.I,
+    )
+    if sec_m:
+        sec_txt = sec_m.group(1)
+        for nm in _NUMBERED_ITEM_RE.finditer(sec_txt):
+            item = nm.group(2).strip()
+            # Stop numbered item at "My suggestion:" or "Reply " trailing summary
+            item = re.split(r"\b(?:My suggestion:|Reply\s+[\"'])", item, maxsplit=1, flags=re.I)[0].strip()
+            if item:
+                add_q("%s. %s" % (nm.group(1), item))
+
+    # 2b. Extract direct question sentences ending with '?'
+    flat = re.sub(r"\s+", " ", tail)
+    for sent in re.split(r"(?<=[.?!])\s+", flat):
+        st = sent.strip()
+        if "?" in st and len(st) >= 8:
+            # Skip if already captured inside a numbered item
+            low = _strip_md(st).lower()
+            if not any(low in q.lower() or q.lower() in low for q in questions):
+                add_q(st)
+
+    # 2c. Fallback: extract sentence matching WAITING_RE (e.g. "tell me to rerun the tests...")
+    if not questions:
+        for sent in re.split(r"(?<=[.?!])\s+", flat):
+            st = sent.strip()
+            if WAITING_RE.search(st):
+                add_q(st)
+
+    return questions, suggestions
 
 
 def status_of(age, info, outcome=None):
@@ -294,6 +405,7 @@ class LiveFeed:
                 oc_commits = int(oc.get("commits") or 0)
                 status = status_of(age, info, outcome=oc_res)
                 pct, stage = progress_of(status, outcome=oc_res, commits=oc_commits)
+                qs, sugs = extract_questions(info, self.safe_text) if status == "needs_you" else ([], [])
                 repo_label = self.safe_text(_repo_name(info["cwd"], "unknown", pdir), 60)
                 rid = _match(info["cwd"], repo_label)
                 calls, tokens = calls + n_calls, tokens + n_tok
@@ -302,7 +414,8 @@ class LiveFeed:
                     "id": sid, "source": "claude", "dir": os.path.basename(pdir),
                     "repo": repo_label, "repoId": rid,
                     "title": self.safe_text(re.sub(r"\s+", " ", info["title"] or info["prompt"] or "(untitled)"), 80),
-                    "note": self.safe_text(re.sub(r"\s+", " ", info["text"])[-200:], 200),
+                    "note": self.safe_text(re.sub(r"\s+", " ", info["text"])[-600:], 600),
+                    "questions": qs, "suggestions": sugs,
                     "status": status, "age": int(age), "branch": self.safe_text(info["branch"], 60),
                     "prompt": self.safe_text(re.sub(r"\s+", " ", info["prompt"]), 300),
                     "fileNames": sorted({self.safe_text(re.split(r"[\\/]", f)[-1], 60) for f in touched})[:12], "calls": n_calls, "tokens": n_tok,
@@ -570,8 +683,9 @@ class LiveReplyManager:
         def _worker():
             try:
                 rc, out, err = self._runner(exe, sid, text, cwd, REPLY_TIMEOUT)
-                red_out = self.safe_text(re.sub(r"\s+", " ", safety.redact(out)).strip(), 320)
-                red_err = self.safe_text(re.sub(r"\s+", " ", safety.redact(err)).strip(), 220)
+                raw_out = re.sub(r"\r\n?", "\n", safety.redact(out)).strip()
+                red_out = self.safe_text(raw_out, 2000)
+                red_err = self.safe_text(re.sub(r"\s+", " ", safety.redact(err)).strip(), 320)
                 with self._lock:
                     st = self._states.get(sid)
                     if st is not None:
