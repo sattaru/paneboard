@@ -248,5 +248,199 @@ class LiveStartupStaticTests(unittest.TestCase):
         self.assertIn("lvCanvas", body)
 
 
+class ProjectRepoBucketsAndPolishRegressionTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "paneboard", "static", "index.html"), encoding="utf-8") as fh:
+            cls.html = fh.read()
+
+    def test_projects_and_live_bucket_wiring(self):
+        for tok in (
+            "/*PR-PURE-START*/",
+            "/*PR-PURE-END*/",
+            "function projRepoDisp(",
+            "function projRepoKey(",
+            "function projCleanRepos(",
+            "function projForRepo(",
+            "function projAssignRepo(",
+            "function lvBucketLayout(",
+            "function projAllKnownRepos(",
+            "function projRenderRepoPicker(",
+            "pr-live-tag",
+            "$('#pRepoIn').addEventListener('input'",
+            'id="pRepoSel"',
+            'id="pRepoIn"',
+            'id="pRepoPick"',
+            'data-act="editProjRepos"',
+            'data-act="projRmRepo"',
+            'data-act="pRepoToggle"',
+            "function lvProjectBuckets(",
+            "function lvBucketsHtml(",
+            "function lvToggleProj(",
+            "function lvAssignRepoProj(",
+            'id="lvProjSel"',
+            'data-lv-assign="proj"',
+            'id="lvBuckets"',
+            'data-lv="proj"',
+            "lv-bgrp",
+        ):
+            self.assertIn(tok, self.html, tok)
+
+    def test_ui_polish_p0_and_p1_regressions(self):
+        # P0: viewport-fit=cover, sidebar .av specificity fix, no demo notifications, mobile overflow minmax(0,1fr)
+        self.assertIn("viewport-fit=cover", self.html)
+        self.assertIn(".user>div span{font-size:12px;color:var(--muted)}", self.html)
+        self.assertNotIn(".user span{font-size:12px;color:var(--muted)}", self.html)
+        notif_html = self.html[self.html.index('id="notif"'):self.html.index("</header>")]
+        self.assertNotIn("Priya", notif_html)
+        self.assertNotIn("Lantern Mobile", notif_html)
+        self.assertIn('id="notifList"', notif_html)
+        self.assertIn("grid-template-columns:minmax(0,1fr);gap:2px;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere", self.html)
+        self.assertIn(".oc-list{display:grid;grid-template-columns:minmax(0,1fr);", self.html)
+        self.assertIn(".orq-list{display:grid;grid-template-columns:minmax(0,1fr);", self.html)
+        # P0: Insights donut real 0 count + var(--muted) fill
+        self.assertIn("const rawTot=counts.reduce((a,x)=>a+x.n,0),tot=rawTot||1", self.html)
+        self.assertIn("fill:var(--muted)", self.html)
+        # P0/P1: Live Pointer Events pan, focus rings restored, no hardcoded #9ba7cc in lvMutedSide, neutral default sidebar border
+        for tok in (
+            "addEventListener('pointerdown'",
+            "addEventListener('pointermove'",
+            "addEventListener('pointerup'",
+            "addEventListener('pointercancel'",
+            "addEventListener('lostpointercapture'",
+            "function lvCleanNote(",
+            ".lv-side.has-needs{border-color:var(--lv-side-line)}",
+            ".imp-ai-sel{width:auto;max-width:100%;",
+            'data-act="resetTaskFilter"',
+            "tm-ks-btn",
+        ):
+            self.assertIn(tok, self.html, tok)
+        self.assertNotIn(".lv-in:focus{outline:none", self.html)
+        self.assertNotIn(".ra-in:focus{outline:none", self.html)
+        self.assertNotIn("color:#9ba7cc", self.html)
+
+    def test_project_repo_pure_helpers_in_node(self):
+        import shutil
+        import subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        pure = self.html[self.html.index("/*PR-PURE-START*/"):self.html.index("/*PR-PURE-END*/")]
+        code = pure + r"""
+const bad=[];const chk=(c,m)=>{if(!c)bad.push(m)};
+chk(projRepoKey('paneboard-public')==='paneboard-public','plain name');
+chk(projRepoKey('C:\\Repo\\paneboard-public\\.git')==='paneboard-public','windows path + .git');
+chk(projRepoKey('https://github.com/org/my-app.git')==='my-app','url basename');
+chk(projRepoKey('/work/alpha/_wt/feat-branch')==='alpha','worktree parent');
+chk(projRepoKey('/work/beta/.worktrees/fix-1')==='beta','.worktrees parent');
+chk(projRepoKey('local terminals')===''&&projRepoKey('unknown')===''&&projRepoKey('')==='','ignores sentinel names');
+
+const cleaned=projCleanRepos(['  Paneboard-Public  ','C:\\Repo\\paneboard-public','acme/web','ACME/WEB','bad\x07repo','','unknown']);
+chk(cleaned.length===3&&cleaned[0]==='Paneboard-Public'&&cleaned[1]==='acme/web'&&cleaned[2]==='bad repo','clean + dedup + control strip: '+JSON.stringify(cleaned));
+const many=Array.from({length:70},(_,i)=>'repo-'+i);
+chk(projCleanRepos(many).length===50,'caps at 50 repos');
+
+const projs=[
+  {id:'p_arch',name:'Old',archivedAt:'2026-01-01',repos:['paneboard-public']},
+  {id:'p1',name:'Core',repos:['paneboard-public','acme/api']},
+  {id:'p2',name:'Web',repos:['web-ui']}
+];
+chk(projForRepo(projs,'paneboard-public')?.id==='p1','matches active project and skips archived');
+chk(projForRepo(projs,'C:\\Repo\\paneboard-public')?.id==='p1','matches full path by basename');
+chk(projForRepo(projs,'api')?.id==='p1','matches owner/repo by basename');
+chk(projForRepo(projs,'WEB-UI')?.id==='p2','case-insensitive match');
+chk(projForRepo(projs,'unassigned-repo')===null,'returns null for unlinked repo');
+chk(projRepoDisp('Agent%20Collaboration%20Platform')==='Agent Collaboration Platform','decodes %20 display');
+chk(projRepoDisp('%E0%A4%A')==='%E0%A4%A','malformed percent fallback');
+chk(projRepoKey('Agent%20Collaboration%20Platform')===projRepoKey('Agent Collaboration Platform'),'encoded and decoded keys match');
+
+chk(projAssignRepo(projs,'paneboard-public','p2')===true,'moves repo from p1 to p2');
+chk(projForRepo(projs,'paneboard-public')?.id==='p2','p2 now owns paneboard-public');
+chk(!projs[1].repos.includes('paneboard-public'),'p1 no longer has paneboard-public');
+chk(projs[0].repos.includes('paneboard-public'),'archived project untouched');
+chk(projAssignRepo(projs,'paneboard-public','')===true,'unassigns repo');
+chk(projForRepo(projs,'paneboard-public')===null,'repo is now unassigned');
+
+const lay2=lvBucketLayout([
+  {id:'p1',repos:['a','b']},
+  {id:'__unassigned__',repos:['r1','r2','r3','r4','r5','r6','r7','r8','r9']}
+],960,590,480,295,300,190,0.68);
+chk(lay2.length===2,'2-bucket layout');
+chk(lay2[1].haloRX>lay2[0].haloRX&&lay2[1].haloRY>lay2[0].haloRY,'larger bucket gets larger halo');
+chk(lay2[0].bx+lay2[0].haloRX<lay2[1].bx-lay2[1].haloRX,'2-bucket halos do not overlap');
+const lay3=lvBucketLayout([
+  {id:'p1',repos:['a']},
+  {id:'p2',repos:['b','c']},
+  {id:'p3',repos:['r1','r2','r3','r4','r5','r6','r7','r8']}
+],960,590,480,295,300,190,0.68);
+chk(lay3.length===3&&lay3[2].haloRX>lay3[0].haloRX,'3-bucket proportional sizing');
+console.log(JSON.stringify(bad));
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "pr_pure.js")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(code)
+            r = subprocess.run(["node", p], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), [])
+
+    def test_brain_vault_settings_wiring(self):
+        for tok in (
+            "/*BR-PURE-START*/",
+            "/*BR-PURE-END*/",
+            "function brainSection(",
+            'id="hBrain"',
+            "Brain / Knowledge Vault (Obsidian / RAG)",
+            'id="brForm"',
+            'id="brPath"',
+            'id="brLabel"',
+            'id="brKind"',
+            'id="brSaveBtn"',
+            'data-act="brDisconnect"',
+            'id="brSearchForm"',
+            'id="brQ"',
+            'id="brSearchRes"',
+            "calReq('GET','/api/brain')",
+            "calWrite('POST','/api/brain'",
+            "calWrite('DELETE','/api/brain')",
+            "/api/brain/search?q=",
+            "brainSection()+w4SafetySection()+ciSection()+jiSection()",
+        ):
+            self.assertIn(tok, self.html, tok)
+
+    def test_brain_vault_pure_helpers_in_node(self):
+        import shutil
+        import subprocess
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        pure = self.html[self.html.index("/*BR-PURE-START*/"):self.html.index("/*BR-PURE-END*/")]
+        code = pure + r"""
+const bad=[];const chk=(c,m)=>{if(!c)bad.push(m)};
+chk(brCleanKind('obsidian')==='obsidian','obsidian kind');
+chk(brCleanKind('MARKDOWN')==='markdown','markdown kind');
+chk(brCleanKind('custom')==='custom','custom kind');
+chk(brCleanKind('invalid')==='obsidian','fallback kind');
+chk(brFmtBytes(0)==='0 B','0 bytes');
+chk(brFmtBytes(512)==='512 B','512 bytes');
+chk(brFmtBytes(2048)==='2.0 KB','2 KB');
+chk(brFmtBytes(2*1024*1024)==='2.0 MB','2 MB');
+chk(brFmtTag('arch')==='#arch'&&brFmtTag('##rag')==='#rag'&&brFmtTag('')==='','tag formatting');
+chk(brKindBadge({configured:false}).label==='Not connected','unconfigured badge');
+chk(brKindBadge({configured:true,exists:false}).label==='Path unavailable','missing path badge');
+chk(brKindBadge({configured:true,exists:true,isObsidian:true}).label==='Obsidian vault','obsidian badge');
+chk(brKindBadge({configured:true,exists:true,isObsidian:false}).label==='Markdown folder','markdown badge');
+chk(brFmtMtime(1700000000,iso=>iso.slice(0,4))==='2023','epoch seconds mtime');
+chk(brFmtMtime('2026-01-02T00:00:00Z',iso=>iso.slice(0,10))==='2026-01-02','iso mtime');
+console.log(JSON.stringify(bad));
+"""
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "br_pure.js")
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(code)
+            r = subprocess.run(["node", p], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), [])
+
+
 if __name__ == "__main__":
     unittest.main()

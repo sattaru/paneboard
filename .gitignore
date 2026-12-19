@@ -10,6 +10,7 @@ dock-data.local.json.bak*
 dock.log
 dock.log.*
 jira.local.json
+paneboard-brain.local.json
 toolbox.cache.local.json
 paneboard.config.json
 dock.config.json

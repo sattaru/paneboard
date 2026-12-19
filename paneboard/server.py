@@ -25,6 +25,7 @@ from datetime import date, datetime, timedelta, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs, unquote
 
+from . import brain_rag
 from . import calfeeds
 from . import config
 from . import ics
@@ -67,6 +68,8 @@ _fx = config.env("ICS_FIXTURE")  # TESTING ONLY: read-only 'Test fixture' feed f
 CAL = calfeeds.Store(CAL_FILE, fixture=_fx if _fx and os.path.isfile(_fx) else None)
 JIRA_FILE = config.env("JIRA_FILE") or CFG.data_path("jira.local.json", DATA_DIR)
 JIRA = jira_feed.Store(JIRA_FILE)
+BRAIN_FILE = config.env("BRAIN_FILE") or CFG.data_path("paneboard-brain.local.json", DATA_DIR)
+BRAIN = brain_rag.BrainVaultStore(BRAIN_FILE)
 MAX_JIRA_BODY = 16 * 1024
 CAL_ID = re.compile(r"^[a-z0-9]{1,16}$")
 ERR_STATUS = {"bad_url": 400, "bad_name": 400, "bad_request": 400, "blocked_host": 400, "read_only": 400, "duplicate": 409,
@@ -1024,6 +1027,7 @@ live_feed = live.LiveFeed(
     _live_repo_matcher,
     reply_states=live_replies.states,
     can_reply=live_replies.available,
+    agy_transcript_path=agy_sess.transcript_path,
 )
 live_cache = SWR(live_feed.snapshot, ttl=2)
 
@@ -2124,6 +2128,27 @@ class Handler(SimpleHTTPRequestHandler):
             except Exception:  # noqa: BLE001  (never echo exception text)
                 self._json(500, {"error": "server", "message": "The Jira service hit an error."})
             return
+        if u.path in ("/api/brain", "/api/brain/search"):
+            if not self._origin_ok() or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                self._json(403, {"error": "forbidden", "message": "Cross-site request refused."})
+                return
+            try:
+                if u.path == "/api/brain":
+                    self._json(200, BRAIN.status())
+                else:
+                    q = parse_qs(u.query, keep_blank_values=True)
+                    query = (q.get("q") or [""])[0]
+                    raw_limit = (q.get("limit") or [str(brain_rag.DEFAULT_SEARCH_LIMIT)])[0]
+                    try:
+                        limit = int(raw_limit)
+                    except ValueError:
+                        limit = brain_rag.DEFAULT_SEARCH_LIMIT
+                    self._json(200, BRAIN.search(query, limit=limit))
+            except brain_rag.BrainVaultError as e:
+                self._json(e.status, {"error": e.code, "message": e.message})
+            except Exception:  # noqa: BLE001  (never echo exception text or vault paths)
+                self._json(500, {"error": "server", "message": "The Brain vault service hit an error."})
+            return
         if u.path == "/api/calendars":
             self._json(200, {"feeds": CAL.list_public(), "storage": CAL.storage()})
             return
@@ -2696,6 +2721,8 @@ class Handler(SimpleHTTPRequestHandler):
             route = ("mcp_check", None)
         elif path == "/api/jira" and method in ("POST", "DELETE"):
             route = ("jira_set" if method == "POST" else "jira_del", None)
+        elif path == "/api/brain" and method in ("POST", "DELETE"):
+            route = ("brain_set" if method == "POST" else "brain_del", None)
         elif path == "/api/jira/refresh" and method == "POST":
             route = ("jira_refresh", None)
         elif path == "/api/insights/impact/ai-summary" and method == "POST":
@@ -2810,6 +2837,14 @@ class Handler(SimpleHTTPRequestHandler):
                 JIRA.delete()
                 self._json(200, {"ok": True})
                 return
+            if kind == "brain_set":
+                st = BRAIN.configure(body.get("path"), body.get("label", ""), body.get("kind", "obsidian"))
+                self._json(200, dict(st, ok=True))
+                return
+            if kind == "brain_del":
+                st = BRAIN.delete()
+                self._json(200, dict(st, ok=True))
+                return
             if kind == "jira_refresh":
                 res = JIRA.refresh()
                 self._json(200, {"ok": res["ok"], "message": res["message"], "jira": JIRA.public()})
@@ -2851,12 +2886,14 @@ class Handler(SimpleHTTPRequestHandler):
             self._json(ERR_STATUS.get(e.code, 400), {"error": e.code, "message": e.message})
         except jira_feed.JiraError as e:
             self._json(JIRA_STATUS.get(e.code, 400), {"error": e.code, "message": e.message})
+        except brain_rag.BrainVaultError as e:
+            self._json(e.status, {"error": e.code, "message": e.message})
         except toolbox.ToolboxError as e:
             self._json({"busy": 409, "bad_request": 400}.get(e.code, 502), {"error": e.code, "message": e.message})
         except impact_summary.AiSummaryError as e:
             self._json({"bad_request": 400, "unavailable": 503, "timeout": 504}.get(e.code, 502), {"error": e.code, "message": e.message})
         except Exception:  # noqa: BLE001  (never echo exception text: it could carry a feed URL or token)
-            self._json(500, {"error": "server", "message": "The %s service hit an error." % ("Jira" if str(route[0]).startswith("jira") else "Toolbox" if str(route[0]).startswith("tb_") else "Impact AI" if route[0] == "impact_ai" else "calendar")})
+            self._json(500, {"error": "server", "message": "The %s service hit an error." % ("Jira" if str(route[0]).startswith("jira") else "Brain vault" if str(route[0]).startswith("brain") else "Toolbox" if str(route[0]).startswith("tb_") else "Impact AI" if route[0] == "impact_ai" else "calendar")})
 
     def do_POST(self):
         self._mutate("POST")

@@ -21,6 +21,18 @@ TAIL_BYTES = 384 * 1024
 MAX_SESSIONS = 60
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 FILE_KEYS = ("file_path", "notebook_path")
+AGY_FILE_KEYS = (
+    "Path", "FilePath", "TargetFile", "AbsolutePath", "ScriptPath",
+    "path", "file_path", "target_file", "absolute_path", "notebook_path",
+)
+AGY_SOURCE_FOLDERS = {
+    "agy-cli": "antigravity-cli",
+    "agy-ide": "antigravity-ide",
+    "antigravity": "antigravity",
+}
+AGY_SUBAGENT_TOOLS = frozenset(("invoke_subagent", "start_subagent", "browser_subagent", "Agent", "Task"))
+AGY_META_TYPES = frozenset(("SYSTEM_MESSAGE", "CONVERSATION_HISTORY", "KNOWLEDGE_ARTIFACTS", "EPHEMERAL_MESSAGE"))
+AGY_RUNNING_STATUSES = frozenset(("RUNNING", "IN_PROGRESS", "PENDING"))
 ASKING_TOOLS = ("AskUserQuestion", "ExitPlanMode")
 WAITING_RE = re.compile(
     r"(?:"
@@ -49,14 +61,59 @@ UNFINISHED_RE = re.compile(
 
 
 def _ts(s):
+    if isinstance(s, bool) or s is None:
+        return 0.0
+    if isinstance(s, (int, float)):
+        x = float(s)
+        return x / 1000.0 if x > 1e11 else (x if x > 0 else 0.0)
     try:
-        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).timestamp()
-    except ValueError:
+        st = str(s).strip()
+        if not st:
+            return 0.0
+        if re.match(r"^\d+(\.\d+)?$", st):
+            x = float(st)
+            return x / 1000.0 if x > 1e11 else x
+        return datetime.fromisoformat(st.replace("Z", "+00:00")).timestamp()
+    except (ValueError, OverflowError, OSError):
         return 0.0
 
 
 def _int(v):
-    return v if isinstance(v, int) and v > 0 else 0
+    return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else 0
+
+
+def _agy_plain(v):
+    """Unwrap an agy tool argument string (transcript.jsonl stores string args as JSON-encoded strings)."""
+    if not isinstance(v, str) or len(v) >= 2048:
+        return None
+    s = v.strip()
+    if len(s) > 1 and s[0] == '"' and s[-1] == '"':
+        try:
+            d = json.loads(s)
+            if isinstance(d, str):
+                return d
+        except ValueError:
+            return None
+    return v
+
+
+def _prefer_compact_transcript(path):
+    """Prefer sibling transcript.jsonl over transcript_full.jsonl for bounded tail reads when it is fresh and non-empty.
+
+    transcript_full.jsonl embeds full tool outputs that can push recent PLANNER_RESPONSE events outside TAIL_BYTES,
+    while transcript.jsonl keeps PLANNER_RESPONSE token counts, tool calls, and assistant text intact.
+    """
+    if not path or os.path.basename(path) != "transcript_full.jsonl":
+        return path
+    compact = os.path.join(os.path.dirname(path), "transcript.jsonl")
+    try:
+        st_full = os.stat(path)
+        st_compact = os.stat(compact)
+        if st_compact.st_size > 0 and st_compact.st_mtime >= st_full.st_mtime - 5:
+            return compact
+    except OSError:
+        pass
+    return path
 
 
 def parse_tail(path, size):
@@ -144,6 +201,131 @@ def parse_tail(path, size):
                 out["last"] = "reply"
     out["pending"] = sorted(set(pending.values()))
     out["ask_questions"] = [q for qs in ask_pending.values() for q in qs]
+    return out
+
+
+def parse_agy_tail(path, size):
+    """Events from the bounded tail of one Antigravity (agy) transcript.jsonl (read-only).
+
+    Token accounting matches usage_summary.py / agy_insights.py / Claude parse_tail:
+    - Real usage tokens: input_tokens + output_tokens + cache_creation_input_tokens (excluding cache_read_tokens so
+      cached context re-reads do not dwarf active billed tokens). Checks top-level fields first, then nested `usage`.
+    - Fallback estimate when a PLANNER_RESPONSE omits usage token counts: int(round(chars / 4)) over assistant text
+      plus serialized tool_calls (matching token_efficiency.py's chars/4 heuristic; minimum 1 if chars > 0).
+    Text is raw here; the caller must pass displayed snippets through safe_text() before returning.
+    """
+    out = {
+        "calls": [],
+        "tokens": {},
+        "files": set(),
+        "pending": [],
+        "recent_tools": [],
+        "last_tool_ts": 0.0,
+        "last": "",
+        "text": "",
+    }
+    if not size or size <= 0:
+        return out
+    off = max(0, size - TAIL_BYTES)
+    with open(path, "rb") as fh:
+        fh.seek(off)
+        lines = fh.read(TAIL_BYTES).split(b"\n")
+    if off:
+        lines = lines[1:]  # first line is cut
+    pending = []
+    recent_tools = []
+    last_tool_ts = 0.0
+    for idx, raw in enumerate(lines):
+        if not raw.strip():
+            continue
+        try:
+            o = json.loads(raw)
+        except ValueError:
+            continue  # blank line, corrupt JSON, or partial live write
+        if not isinstance(o, dict):
+            continue
+        typ = o.get("type")
+        if typ in AGY_META_TYPES:
+            continue
+        ts = _ts(o.get("created_at") if o.get("created_at") is not None else o.get("timestamp"))
+        if typ == "USER_INPUT" or (o.get("source") == "USER_EXPLICIT" and typ is None):
+            pending.clear()
+            recent_tools = []
+            out["last"] = "prompt"
+            continue
+        if typ == "PLANNER_RESPONSE":
+            # 1. Real usage tokens (input + output + cache_creation; cache_read excluded)
+            tok = (
+                _int(o.get("input_tokens"))
+                + _int(o.get("output_tokens"))
+                + _int(o.get("cache_creation_input_tokens"))
+            )
+            if tok == 0 and isinstance(o.get("usage"), dict):
+                u = o["usage"]
+                tok = (
+                    (_int(u.get("input_tokens")) or _int(u.get("prompt_tokens")))
+                    + (_int(u.get("output_tokens")) or _int(u.get("completion_tokens")))
+                    + _int(u.get("cache_creation_input_tokens"))
+                )
+            txt = o.get("content").strip() if isinstance(o.get("content"), str) else ""
+            tcs = o.get("tool_calls")
+            # 2. Fallback estimate (chars / 4) when usage token fields are absent
+            if tok == 0:
+                chars = len(txt)
+                if isinstance(tcs, list) and tcs:
+                    try:
+                        chars += len(json.dumps(tcs, ensure_ascii=False))
+                    except (TypeError, ValueError):
+                        pass
+                if chars > 0:
+                    tok = max(1, int(round(chars / 4.0)))
+            if tok > 0:
+                key = o.get("step_index")
+                tok_key = ("step", key) if isinstance(key, int) and not isinstance(key, bool) else ("line", idx)
+                out["tokens"][tok_key] = (ts, tok)
+            turn_tools = []
+            if isinstance(tcs, list):
+                for tc in tcs:
+                    if not isinstance(tc, dict):
+                        continue
+                    raw_name = tc.get("name")
+                    if not isinstance(raw_name, str) or not raw_name.strip():
+                        continue
+                    tname = raw_name.strip()[:60]
+                    out["calls"].append(ts)
+                    turn_tools.append(tname)
+                    args = tc.get("args")
+                    if not isinstance(args, dict):
+                        args = tc.get("input") if isinstance(tc.get("input"), dict) else tc.get("arguments")
+                    if isinstance(args, dict):
+                        for k in AGY_FILE_KEYS:
+                            pv = _agy_plain(args.get(k))
+                            if pv:
+                                cleaned = pv.strip().replace("\\", "/").rstrip("/")
+                                if cleaned:
+                                    out["files"].add(cleaned)
+            if turn_tools:
+                pending = list(turn_tools)
+                recent_tools = list(dict.fromkeys(turn_tools))
+                last_tool_ts = ts
+                out["last"] = "tool_use"
+            if txt:
+                out["text"] = txt
+                if not turn_tools:
+                    pending.clear()
+                    out["last"] = "reply"
+            continue
+        # Tool result / execution step (e.g., GENERIC, RUN_COMMAND, etc.)
+        step_status = str(o.get("status") or "").upper()
+        if step_status in AGY_RUNNING_STATUSES:
+            out["last"] = "tool_use"
+        else:
+            if pending:
+                pending.pop(0)
+            out["last"] = "tool_result"
+    out["pending"] = list(dict.fromkeys(pending))
+    out["recent_tools"] = recent_tools
+    out["last_tool_ts"] = last_tool_ts
     return out
 
 
@@ -315,7 +497,8 @@ def _term_status(raw):
 
 class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
-                 outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None):
+                 outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
+                 agy_transcript_path=None):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
         self.terminal_rows = terminal_rows
         self.external_rows = external_rows
@@ -323,6 +506,7 @@ class LiveFeed:
         self.repo_matcher = repo_matcher
         self.reply_states = reply_states
         self.can_reply = can_reply
+        self.agy_transcript_path = agy_transcript_path
         self._cache = {}  # path -> (size, mtime_ns, parsed)
         self._lock = threading.Lock()
 
@@ -332,6 +516,45 @@ class LiveFeed:
             c = (st.st_size, st.st_mtime_ns, parse_tail(path, st.st_size))
             self._cache[path] = c
         return c[2]
+
+    def _parse_agy(self, path, st):
+        c = self._cache.get(path)
+        if not c or c[:2] != (st.st_size, st.st_mtime_ns):
+            c = (st.st_size, st.st_mtime_ns, parse_agy_tail(path, st.st_size))
+            self._cache[path] = c
+        return c[2]
+
+    def _resolve_agy_transcript(self, row, aid, agy_source):
+        """Resolve an agy session's transcript path from the row dict or self.agy_transcript_path (read-only)."""
+        direct = row.get("transcriptPath") or row.get("path")
+        if isinstance(direct, str) and direct.strip() and os.path.isfile(direct):
+            return _prefer_compact_transcript(direct)
+        resolver = self.agy_transcript_path
+        if not resolver or not isinstance(aid, str) or not UUID_RE.match(aid):
+            return None
+        if callable(resolver):
+            try:
+                p = resolver(agy_source, aid)
+            except Exception:  # noqa: BLE001
+                return None
+            if isinstance(p, str) and p.strip() and os.path.isfile(p):
+                return _prefer_compact_transcript(p)
+            return None
+        if isinstance(resolver, str) and resolver.strip():
+            # Accept either a direct brain/ folder (<root>/<id>/.system_generated/logs/...)
+            # or a gemini root (<root>/<source_folder>/brain/<id>/.system_generated/logs/...).
+            bases = [resolver]
+            folder = AGY_SOURCE_FOLDERS.get(agy_source)
+            if folder:
+                bases.append(os.path.join(resolver, folder, "brain"))
+            for base in bases:
+                real_base = os.path.realpath(base)
+                logs = os.path.join(real_base, aid, ".system_generated", "logs")
+                for name in ("transcript.jsonl", "transcript_full.jsonl"):
+                    cand = os.path.realpath(os.path.join(logs, name))
+                    if cand.startswith(real_base + os.sep) and os.path.isfile(cand):
+                        return cand
+        return None
 
     def _recent(self, now):
         found = []
@@ -374,6 +597,7 @@ class LiveFeed:
         with self._lock:
             now = now or time.time()
             sessions, calls, tokens, files, errors = [], 0, 0, set(), 0
+            live_paths = set()
             outcomes = {}
             if self.outcome_map:
                 try:
@@ -389,6 +613,7 @@ class LiveFeed:
                 except Exception:  # noqa: BLE001
                     return ""
             for mtime, path, sid, pdir, st in self._recent(now):
+                live_paths.add(path)
                 try:
                     info = self._parse(path, st)
                     subs, sub_info = self._subagents(pdir, sid, now)
@@ -431,6 +656,7 @@ class LiveFeed:
                 if age > WINDOW_SECS or len(sessions) >= MAX_SESSIONS:
                     continue
                 aid = str(r["id"])
+                agy_source = r.get("source") or "agy-cli"
                 oc = outcomes.get(aid) or {}
                 oc_res = str(oc.get("status") or "")
                 oc_commits = int(oc.get("commits") or 0)
@@ -439,12 +665,39 @@ class LiveFeed:
                 raw_cwd = str(r.get("cwd") or r.get("project") or "")
                 repo_label = self.safe_text(_repo_name(raw_cwd, "agy"), 60)
                 rid = _match(raw_cwd, repo_label)
+                n_calls, n_tok, touched, a_subs, a_tool, a_note = 0, 0, set(), 0, "", ""
+                agy_path = self._resolve_agy_transcript(r, aid, agy_source)
+                if agy_path:
+                    live_paths.add(agy_path)
+                    try:
+                        fst = os.stat(agy_path)
+                        if fst.st_size > 0:
+                            ainfo = self._parse_agy(agy_path, fst)
+                            n_calls = sum(1 for t in ainfo["calls"] if t > 0 and now - t <= RATE_SECS)
+                            n_tok = sum(v for t, v in ainfo["tokens"].values() if t > 0 and now - t <= RATE_SECS)
+                            touched = set(ainfo["files"])
+                            if st == "working":
+                                a_subs = sum(1 for n in ainfo["pending"] if n in AGY_SUBAGENT_TOOLS)
+                                if ainfo["pending"]:
+                                    a_tool = self.safe_text(", ".join(ainfo["pending"]), 60)
+                                elif ainfo["recent_tools"] and (
+                                    ainfo["last"] in ("tool_use", "tool_result")
+                                    or (ainfo["last_tool_ts"] > 0 and now - ainfo["last_tool_ts"] <= RATE_SECS)
+                                ):
+                                    a_tool = self.safe_text(", ".join(ainfo["recent_tools"]), 60)
+                            if ainfo["text"]:
+                                a_note = self.safe_text(re.sub(r"\s+", " ", ainfo["text"])[-600:], 600)
+                    except Exception:  # noqa: BLE001  one bad agy file must not hide the row
+                        errors += 1
+                calls, tokens = calls + n_calls, tokens + n_tok
+                files |= touched
                 sessions.append({
-                    "id": aid, "source": "agy", "agySource": r.get("source") or "agy-cli",
+                    "id": aid, "source": "agy", "agySource": agy_source,
                     "repo": repo_label, "repoId": rid,
                     "title": self.safe_text(r.get("title") or r.get("firstPrompt") or "(untitled)", 80),
-                    "note": "", "status": st, "age": int(max(0, age)),
-                    "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": "",
+                    "note": a_note, "status": st, "age": int(max(0, age)),
+                    "fileNames": sorted({self.safe_text(re.split(r"[\\/]", f)[-1], 60) for f in touched if f})[:12],
+                    "calls": n_calls, "tokens": n_tok, "files": len(touched), "subagents": a_subs, "tool": a_tool,
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
             terminals = []
@@ -500,8 +753,7 @@ class LiveFeed:
                         "pid": pid,
                         "exitCode": None,
                     })
-            live = {s[1] for s in self._recent(now)}
-            self._cache = {p: c for p, c in self._cache.items() if p in live or "subagents" in p}
+            self._cache = {p: c for p, c in self._cache.items() if p in live_paths or "subagents" in p}
             replies = {}
             if self.reply_states:
                 try:
