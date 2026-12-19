@@ -73,7 +73,19 @@ _STAGE_IMPACT_WEIGHT = {
 AI_PROVIDERS = (
     ("claude", "Claude Code"),
     ("agy", "Antigravity (agy)"),
+    ("codex", "Codex CLI"),
+    ("gemini", "Gemini CLI"),
+    ("copilot", "GitHub Copilot"),
+    ("grok", "Grok CLI"),
+    ("cursor-agent", "Cursor Agent CLI"),
+    ("aider", "Aider"),
+    ("opencode", "OpenCode"),
+    ("goose", "Goose"),
+    ("llm", "LLM CLI"),
+    ("ollama", "Ollama"),
 )
+# Editor launchers, not print-mode summarizers. Never start these for a leadership summary.
+_AI_SKIP_BASENAMES = frozenset(("grok-build", "grok-build.cmd", "grok-build.exe", "cursor", "cursor.cmd", "cursor.exe"))
 
 
 class AiSummaryError(Exception):
@@ -506,7 +518,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 "--after=" + session_outcomes._git_iso(cutoff_ts),
                 "-n",
                 str(MAX_DIRECT_COMMITS_PER_REPO),
-                "--format=%H%x1f%ct%x1f%D%x1f%s",
+                "--format=%H%x1f%ct%x1f%D%x1f%an%x1f%s",
             ],
         )
         if rc != 0 or not out:
@@ -517,7 +529,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
         for line in out.splitlines():
             if not line.strip():
                 continue
-            parts = line.split("\x1f", 3)
+            parts = line.split("\x1f", 4)
             if len(parts) < 2:
                 continue
             full_sha = parts[0].strip().lower()
@@ -532,7 +544,9 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
             local_seen.add(full_sha)
 
             raw_dec = parts[2] if len(parts) >= 4 else ""
-            raw_subj = parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else "")
+            raw_author = parts[3] if len(parts) >= 5 else ""
+            raw_subj = parts[4] if len(parts) >= 5 else (parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else ""))
+            author_name = _clean_text(raw_author, 48, safe_fn=safe_fn) if raw_author else ""
             subj = _clean_text(raw_subj, session_outcomes.SUBJECT_CLIP, safe_fn=safe_fn)
             insp._commit_ts[full_sha] = commit_ts
             decs = insp._parse_decorations(raw_dec)
@@ -563,6 +577,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 "causeType": cause_type,
                 "causeLabel": cause_label,
                 "jiraKey": jira_keys[0] if jira_keys else None,
+                "author": author_name,
                 "repo": repo_name,
                 "commits": [full_sha[:7]],
                 "resolution": cres,
@@ -619,8 +634,89 @@ def _format_usd(val):
     return "~$%.2f" % v
 
 
+def _shoutouts_and_initiatives(categories):
+    """Extract contributor shout-outs and major Jira project initiatives from categorized deliverables."""
+    by_author = {}
+    by_jira_proj = {}
+    for cat in categories:
+        for it in cat.get("items") or []:
+            au = str(it.get("author") or "").strip()
+            if au and au.lower() not in ("unknown", "bot", "dependabot", "github-actions"):
+                rec = by_author.setdefault(au, {"count": 0, "features": []})
+                rec["count"] += 1
+                if cat.get("id") == "features" and len(rec["features"]) < 2:
+                    rec["features"].append(it["title"])
+            jk = str(it.get("jiraKey") or "").strip()
+            if jk and "-" in jk:
+                proj = jk.split("-", 1)[0].upper()
+                by_jira_proj.setdefault(proj, []).append((jk, it["title"], it.get("stageLabel") or ""))
+    shoutouts = sorted(by_author.items(), key=lambda kv: (-len(kv[1]["features"]), -kv[1]["count"], kv[0].lower()))[:8]
+    initiatives = sorted(by_jira_proj.items(), key=lambda kv: (-len(kv[1]), kv[0]))[:6]
+    return shoutouts, initiatives
+
+
+def render_markdown_eli5(days, summary, categories, top_impacts=None):
+    """Warm, human, zero-jargon 'Explain Like I'm 5' org update with team shout-outs and Jira initiatives."""
+    deliv = int(summary.get("deliverables") or 0)
+    prod = int(summary.get("shippedProd") or 0)
+    in_dev = int(summary.get("inDev") or 0)
+    pend = int(summary.get("pendingMerge") or 0)
+    in_prog = in_dev + pend
+
+    lines = [
+        "Team Wins & What We Built (Last %d Days — Simple Version)" % days,
+        "",
+    ]
+    if deliv == 0:
+        lines.append("Quiet stretch over the last %d days — no finished updates were logged yet." % days)
+        return "\n".join(lines) + "\n"
+
+    parts = ["Over the last %d days, the team wrapped up %d update%s." % (days, deliv, "" if deliv == 1 else "s")]
+    if prod > 0 and in_prog > 0:
+        parts.append("%d %s already live for customers, and %d more %s being tested or getting ready to launch." % (
+            prod, "is" if prod == 1 else "are", in_prog, "is" if in_prog == 1 else "are",
+        ))
+    elif prod > 0:
+        parts.append("All %d %s already live for customers." % (prod, "is" if prod == 1 else "are"))
+    elif in_prog > 0:
+        parts.append("%d %s currently being tested or waiting to go live." % (in_prog, "is" if in_prog == 1 else "are"))
+    lines.append(" ".join(parts))
+
+    top_list = top_impacts if top_impacts is not None else build_top_impacts(categories)
+    if top_list:
+        lines.extend(["", "The biggest things we finished:"])
+        for it in top_list[:6]:
+            stage = str(it.get("stageLabel") or "").lower()
+            how = "now live" if "prod" in stage else ("in testing" if "dev" in stage else "getting ready")
+            lines.append("- %s (%s)" % (it["title"], how))
+
+    shoutouts, initiatives = _shoutouts_and_initiatives(categories)
+    if initiatives:
+        lines.extend(["", "Major Jira projects & initiatives moved forward:"])
+        for proj, items in initiatives:
+            sample = "; ".join("%s (%s)" % (title, jk) for jk, title, _st in items[:2])
+            lines.append("- **%s** (%d item%s): %s" % (proj, len(items), "" if len(items) == 1 else "s", sample))
+
+    if shoutouts:
+        lines.extend(["", "Shout-outs & team appreciation:"])
+        for name, info in shoutouts:
+            if info["features"]:
+                lines.append("- Huge thanks to **%s** for shipping major feature work (%s)" % (name, "; ".join(info["features"])))
+            else:
+                lines.append("- Thank you **%s** for driving %d update%s forward" % (name, info["count"], "" if info["count"] == 1 else "s"))
+
+    non_empty = [c for c in categories if c["count"] > 0]
+    if non_empty:
+        lines.extend(["", "How the work broke down:"])
+        for cat in non_empty:
+            n = cat["count"]
+            lines.append("- %s: %d update%s" % (cat["label"], n, "" if n == 1 else "s"))
+
+    return "\n".join(lines) + "\n"
+
+
 def render_markdown_executive(days, summary, categories, top_impacts=None):
-    """Plain-English business/leadership Markdown summary (Top 10 impacts, approx build cost, zero raw SHAs/paths)."""
+    """Org-ready human business/leadership Markdown summary with Top impacts, Jira initiatives, and team shout-outs."""
     lines = [
         "# Weekly Leadership Wins (Last %d days)" % days,
         "",
@@ -647,6 +743,23 @@ def render_markdown_executive(days, summary, categories, top_impacts=None):
             suffix = (" (%s)" % " · ".join(meta)) if meta else ""
             lines.append("%d. **%s** — %s%s" % (it["rank"], it["title"], it["stageLabel"], suffix))
 
+    shoutouts, initiatives = _shoutouts_and_initiatives(categories)
+    if initiatives:
+        lines.extend(["", "## Major Jira Projects & Initiatives"])
+        for proj, items in initiatives:
+            sample = "; ".join("**%s** (%s)" % (title, jk) for jk, title, _st in items[:3])
+            lines.append("- **%s** (%d deliverable%s): %s" % (proj, len(items), "" if len(items) == 1 else "s", sample))
+
+    if shoutouts:
+        lines.extend(["", "## Team Shout-Outs & Appreciation"])
+        for name, info in shoutouts:
+            if info["features"]:
+                lines.append("- **%s** — major feature delivery: %s (%d total update%s)" % (
+                    name, "; ".join(info["features"]), info["count"], "" if info["count"] == 1 else "s",
+                ))
+            else:
+                lines.append("- **%s** — %d update%s delivered" % (name, info["count"], "" if info["count"] == 1 else "s"))
+
     non_empty = [c for c in categories if c["count"] > 0]
     if not non_empty:
         lines.extend(["", "_No deliverables recorded in this window._"])
@@ -655,7 +768,7 @@ def render_markdown_executive(days, summary, categories, top_impacts=None):
     for cat in non_empty:
         lines.extend(["", "## %s (%d)" % (cat["label"], cat["count"])])
         for it in cat["items"]:
-            meta = [x for x in (it.get("repo"), it.get("causeLabel")) if x]
+            meta = [x for x in (it.get("author"), it.get("repo"), it.get("causeLabel")) if x]
             suffix = (" (%s)" % " · ".join(meta)) if meta else ""
             lines.append("- **%s** — %s%s" % (it["title"], it["stageLabel"], suffix))
     return "\n".join(lines) + "\n"
@@ -704,16 +817,53 @@ def render_markdown_engineering(days, summary, categories):
     return "\n".join(lines) + "\n"
 
 
+def _extra_ai_candidates(name):
+    """Common install locations when a CLI is not on PATH. Paths stay on the server."""
+    home = os.path.expanduser("~")
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    roaming = os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming")
+    bases = (
+        os.path.join(roaming, "npm"),
+        os.path.join(local, "Programs", "OpenAI", "Codex", "bin"),
+        os.path.join(local, "Programs", "GitHub Copilot"),
+        os.path.join(local, "GitHubCopilot"),
+        os.path.join(local, "Programs", "Ollama"),
+        os.path.join(local, "cursor-agent"),
+        os.path.join(home, ".grok", "bin"),
+        os.path.join(local, "Programs", "Grok", "bin"),
+        os.path.join(home, ".local", "bin"),
+        os.path.join(home, ".cargo", "bin"),
+        os.path.join(home, ".bun", "bin"),
+        os.path.join(home, ".opencode", "bin"),
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+    )
+    names = (name, name + ".exe", name + ".cmd", name + ".bat") if os.name == "nt" else (name,)
+    return [os.path.join(base, n) for base in bases for n in names]
+
+
+def _resolve_ai_exe(name, finder):
+    """Return a print-mode CLI path, or None. Skips IDE launchers such as grok-build."""
+    try:
+        hit = finder(name)
+    except Exception:  # noqa: BLE001
+        hit = None
+    if isinstance(hit, str) and hit and os.path.basename(hit).lower() not in _AI_SKIP_BASENAMES:
+        return hit
+    if finder is not shutil.which:
+        return None
+    for path in _extra_ai_candidates(name):
+        if os.path.isfile(path) and os.path.basename(path).lower() not in _AI_SKIP_BASENAMES:
+            return path
+    return None
+
+
 def detect_ai_summarizers(which_fn=None):
-    """Detect locally installed AI CLIs (claude, agy) without executing them or leaking paths."""
+    """Detect local one-shot AI CLIs without executing them or leaking paths."""
     finder = which_fn or shutil.which
     found = []
     for pid, label in AI_PROVIDERS:
-        try:
-            exe = finder(pid)
-        except Exception:  # noqa: BLE001
-            exe = None
-        if exe:
+        if _resolve_ai_exe(pid, finder):
             found.append({"id": pid, "label": label})
     return found
 
@@ -826,6 +976,28 @@ def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
             "--print-timeout",
             "%ds" % max(10, int(timeout) - 5),
         ]
+    elif provider == "codex":
+        argv = [
+            exe,
+            "exec",
+            "--sandbox",
+            "read-only",
+            "--skip-git-repo-check",
+            "-",
+        ]
+    elif provider in ("gemini", "copilot", "grok", "cursor-agent"):
+        # One-shot print mode. Prompt is passed on stdin; no tools are requested.
+        argv = [exe, "-p"]
+    elif provider == "opencode":
+        argv = [exe, "run"]
+    elif provider == "aider":
+        argv = [exe, "--no-git", "--yes", "--message", prompt]
+    elif provider == "goose":
+        argv = [exe, "run", "--text", prompt]
+    elif provider == "llm":
+        argv = [exe]
+    elif provider == "ollama":
+        argv = [exe, "run", "llama3.2"]
     else:
         raise AiSummaryError("bad_request", "Unsupported AI provider.")
 
@@ -867,27 +1039,27 @@ def generate_ai_summary(
     safe_fn=None,
     timeout=AI_SUMMARY_TIMEOUT,
 ):
-    """Generate a Leadership Wins summary using the user's local Claude or AGY CLI."""
+    """Generate a Leadership Wins summary using the first available local AI CLI."""
     prov = (provider or "auto").strip().lower()
-    if prov not in ("auto", "claude", "agy"):
-        raise AiSummaryError("bad_request", "Provider must be auto, claude, or agy.")
+    valid_provs = tuple(pid for pid, _ in AI_PROVIDERS)
+    if prov not in ("auto",) + valid_provs:
+        raise AiSummaryError("bad_request", "Provider must be auto or one of: %s." % ", ".join(valid_provs))
     st = (style or "executive").strip().lower()
     if st in ("exec", "executive"):
         st = "executive"
     elif st in ("eng", "engineering"):
         st = "engineering"
+    elif st == "eli5":
+        st = "eli5"
     else:
-        raise AiSummaryError("bad_request", "Style must be executive or engineering.")
+        raise AiSummaryError("bad_request", "Style must be eli5, executive, or engineering.")
 
     finder = which_fn or shutil.which
     resolved = None
     exe = None
-    candidates = ("claude", "agy") if prov == "auto" else (prov,)
+    candidates = valid_provs if prov == "auto" else (prov,)
     for cand in candidates:
-        try:
-            hit = finder(cand)
-        except Exception:  # noqa: BLE001
-            hit = None
+        hit = _resolve_ai_exe(cand, finder)
         if hit:
             resolved = cand
             exe = hit
@@ -895,8 +1067,11 @@ def generate_ai_summary(
 
     if not resolved or not exe:
         if prov == "auto":
-            raise AiSummaryError("unavailable", "Neither claude nor agy CLI was found on PATH.")
-        raise AiSummaryError("unavailable", "The %s CLI was not found on PATH." % prov)
+            raise AiSummaryError(
+                "unavailable",
+                "No local AI CLI was found (claude, agy, codex, gemini, copilot, or grok).",
+            )
+        raise AiSummaryError("unavailable", "The %s CLI was not found." % prov)
 
     prompt = build_ai_summary_prompt(impact_data, style=st)
     run_fn = runner or _default_ai_runner
@@ -1130,6 +1305,7 @@ class ImpactSummary:
             "summary": summary,
             "topImpacts": top_impacts,
             "categories": categories_out,
+            "markdownEli5": render_markdown_eli5(days, summary, categories_out, top_impacts=top_impacts),
             "markdownExecutive": render_markdown_executive(days, summary, categories_out, top_impacts=top_impacts),
             "markdownEngineering": render_markdown_engineering(days, summary, categories_out),
             "aiProviders": detect_ai_summarizers(),

@@ -40,6 +40,7 @@ from . import team_insights
 from . import agy_insights
 from . import token_efficiency
 from . import agy_sessions
+from . import extra_sessions
 from . import usage_summary
 from . import budget
 from . import statestore
@@ -829,16 +830,30 @@ def scan_sessions():
         agy_rows = agy_sess.list_rows()
     except Exception:  # noqa: BLE001  agy trouble must never hide the Claude list
         agy_rows, errors = [], errors + 1
+    try:
+        extra_rows = extra_sess.list_rows()
+    except Exception:  # noqa: BLE001  extra session trouble must never hide Claude/agy
+        extra_rows, errors = [], errors + 1
     items.extend(agy_rows)
+    items.extend(extra_rows)
     items.sort(key=lambda s: s["lastActivity"], reverse=True)
     total = len(items)
     n_agy = len(agy_rows)
+    n_extra = len(extra_rows)
     act_agy = sum(1 for s in agy_rows if s["active"])
+    act_extra = sum(1 for s in extra_rows if s["active"])
+    counts = {"claude": total - n_agy - n_extra, "agy": n_agy}
+    active_counts = {"claude": sum(1 for s in items if s["active"]) - act_agy - act_extra, "agy": act_agy}
+    for s in extra_rows:
+        sk = s.get("source") or "cursor"
+        counts[sk] = counts.get(sk, 0) + 1
+        if s.get("active"):
+            active_counts[sk] = active_counts.get(sk, 0) + 1
     return {"generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "items": items[:SESSION_CAP], "total": total, "capped": total > SESSION_CAP,
             "activeCount": sum(1 for s in items if s["active"]), "skipped": errors,
-            "counts": {"claude": total - n_agy, "agy": n_agy},
-            "activeCounts": {"claude": sum(1 for s in items if s["active"]) - act_agy, "agy": act_agy}}
+            "counts": counts,
+            "activeCounts": active_counts}
 
 
 def human_size(n):
@@ -984,10 +999,68 @@ class SWR:
 
 
 GEMINI_ROOT = CFG.agy_root
+CODEX_ROOT = CFG.codex_root
+CURSOR_ROOT = CFG.cursor_root
+_insights_extra_repos = []
+WATCHED_REPOS_FILE = os.path.join(DATA_DIR, "watched-repos.local.json")
+_watched_lock = threading.Lock()
+_GH_WATCH_RE = re.compile(r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})(?:\.git)?/?$")
+_GH_SLUG_WATCH_RE = re.compile(r"^([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})$")
+
+
+def _classify_watched_target(t):
+    s = str(t or "").strip()
+    if not s or len(s) > 400 or any(c in s for c in ("\x00", "\r", "\n")):
+        return None
+    if os.path.isdir(s):
+        return "local_repo" if os.path.exists(os.path.join(s, ".git")) else "folder"
+    if _GH_WATCH_RE.match(s) or _GH_SLUG_WATCH_RE.match(s):
+        return "git_url"
+    return None
+
+
+def _load_watched_repos():
+    with _watched_lock:
+        try:
+            with open(WATCHED_REPOS_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            if isinstance(data, list):
+                return [str(x).strip() for x in data if isinstance(x, str) and x.strip()][:50]
+        except Exception:  # noqa: BLE001
+            pass
+        return []
+
+
+def _save_watched_repos(items):
+    clean = []
+    seen = set()
+    for x in items:
+        s = str(x or "").strip()
+        if not s or s.lower() in seen:
+            continue
+        seen.add(s.lower())
+        clean.append(s)
+        if len(clean) >= 50:
+            break
+    with _watched_lock:
+        tmp = WATCHED_REPOS_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean, f, indent=2)
+        os.replace(tmp, WATCHED_REPOS_FILE)
+    return clean
+
+
+def _watched_repos_public():
+    out = []
+    for t in _load_watched_repos():
+        kind = _classify_watched_target(t) or "missing"
+        out.append({"target": t, "kind": kind})
+    return {"items": out}
 # Both parsers scan the default 121-day window; only /api/usage-summary?period=month widens it to 400 days (once, shared cache).
 insights = session_insights.SessionInsights(PROJECTS_ROOT)
 agy = agy_insights.AgyInsights(GEMINI_ROOT)
 agy_sess = agy_sessions.AgySessions(GEMINI_ROOT, safe_text, insights=agy)
+extra_sess = extra_sessions.ExtraSessions(CODEX_ROOT, CURSOR_ROOT, safe_text)
 usage = usage_summary.UsageSummary(insights, agy)
 token_eff = token_efficiency.TokenEfficiency(insights, agy, memory_dir=MEMORY_DIR)
 outcomes = session_outcomes.SessionOutcomes(
@@ -1129,6 +1202,8 @@ live_feed = live.LiveFeed(
     reply_states=live_replies.states,
     can_reply=live_replies.available,
     agy_transcript_path=agy_sess.transcript_path,
+    extra_rows=lambda: extra_sess.list_rows(),
+    repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
 )
 live_cache = SWR(live_feed.snapshot, ttl=2)
 
@@ -2182,6 +2257,8 @@ class Handler(SimpleHTTPRequestHandler):
                 src = (q.get("source") or ["claude"])[0]
                 if src == "claude":
                     code, payload = session_detail((q.get("project") or [""])[0], (q.get("id") or [""])[0])
+                elif src in extra_sessions.SOURCE_IDS:
+                    code, payload = extra_sess.detail(src, (q.get("id") or [""])[0])
                 else:
                     code, payload = agy_sess.detail(src, (q.get("id") or [""])[0])
             except Exception as e:  # noqa: BLE001
@@ -2252,6 +2329,12 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if u.path == "/api/calendars":
             self._json(200, {"feeds": CAL.list_public(), "storage": CAL.storage()})
+            return
+        if u.path == "/api/watched-repos":
+            if not self._origin_ok() or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+                self._json(403, {"error": "forbidden", "message": "Cross-site request refused."})
+                return
+            self._json(200, _watched_repos_public())
             return
         if u.path == "/api/calendar-events":
             q = parse_qs(u.query)
@@ -2834,6 +2917,8 @@ class Handler(SimpleHTTPRequestHandler):
             route = ("live_reply", None)
         elif path == "/api/calendars" and method == "POST":
             route = ("add", None)
+        elif path == "/api/watched-repos" and method in ("POST", "DELETE"):
+            route = ("watched_add" if method == "POST" else "watched_del", None)
         elif path == "/api/calendars/refresh" and method == "POST":
             route = ("refresh", None)
         elif len(parts) == 4 and parts[:3] == ["", "api", "calendars"] and method in ("PATCH", "DELETE") and CAL_ID.match(parts[3]):
@@ -2896,11 +2981,35 @@ class Handler(SimpleHTTPRequestHandler):
                         out.update(e.extra)
                     self._json(e.status, out)
                 return
+            if kind == "watched_add":
+                t = str(body.get("target") or "").strip()
+                if not _classify_watched_target(t):
+                    self._json(400, {"error": "bad_request", "message": "Enter an existing local folder/git repo path or a GitHub URL / owner/repo."})
+                    return
+                cur = _load_watched_repos()
+                _save_watched_repos(cur + [t])
+                live_feed._repo_cache = (0.0, [])
+                _live_invalidate()
+                self._json(200, _watched_repos_public())
+                return
+            if kind == "watched_del":
+                t = str(body.get("target") or "").strip()
+                cur = [x for x in _load_watched_repos() if x.lower() != t.lower()]
+                _save_watched_repos(cur)
+                live_feed._repo_cache = (0.0, [])
+                _live_invalidate()
+                self._json(200, _watched_repos_public())
+                return
             if kind == "repo_analyze":
                 target = body.get("target")
                 days = body.get("days", 30)
                 try:
                     res = repo_insights.analyze(target, days=days, known_repos=REPOS)
+                    if isinstance(target, str) and os.path.isdir(target.strip()):
+                        tp = os.path.normpath(target.strip())
+                        if tp not in REPOS and tp not in _insights_extra_repos:
+                            _insights_extra_repos.append(tp)
+                            _live_invalidate()
                     self._json(200, res)
                 except repo_insights.RepoInsightsError as e:
                     self._json(e.status, {"error": e.code, "message": e.message})

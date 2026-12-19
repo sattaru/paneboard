@@ -119,7 +119,7 @@ class TestList(Base):
 
     def test_claude_rows_unchanged_and_merged_in_serve(self):
         self.basic()
-        old = serve.agy_sess, serve.PROJECTS_ROOT
+        old = serve.agy_sess, serve.PROJECTS_ROOT, serve.extra_sess
         pr = tempfile.mkdtemp(prefix="claudeproj-")
         csid = "11111111-1111-1111-1111-111111111111"
         try:
@@ -129,6 +129,7 @@ class TestList(Base):
                 f.write(json.dumps({"type": "user", "timestamp": "2026-01-01T00:00:00.000Z", "cwd": "C:/Repo/demo",
                                     "message": {"role": "user", "content": "claude prompt"}}) + "\n")
             serve.agy_sess, serve.PROJECTS_ROOT = self.sess(), pr
+            serve.extra_sess = type("_Empty", (), {"list_rows": staticmethod(lambda: [])})()
             data = serve.scan_sessions()
             by = {s["id"]: s for s in data["items"]}
             self.assertEqual(by[csid]["source"], "claude")
@@ -136,7 +137,7 @@ class TestList(Base):
             self.assertEqual(by[CID1]["source"], "agy-cli")
             self.assertEqual(data["counts"], {"claude": 1, "agy": 1})
         finally:
-            serve.agy_sess, serve.PROJECTS_ROOT = old
+            serve.agy_sess, serve.PROJECTS_ROOT, serve.extra_sess = old
             shutil.rmtree(pr, ignore_errors=True)
 
 

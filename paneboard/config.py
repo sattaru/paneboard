@@ -73,6 +73,36 @@ def source_checkout_root():
     return None
 
 
+def _load_local_env():
+    """Load optional local-only .env.local / .env files (stdlib only, never overwrites existing env vars)."""
+    dirs = []
+    root = source_checkout_root()
+    if root:
+        dirs.append(root)
+    dirs.append(platform_config_dir())
+    for d in dirs:
+        for name in (".env.local", ".env"):
+            p = os.path.join(d, name)
+            if not os.path.isfile(p):
+                continue
+            try:
+                with open(p, "r", encoding="utf-8") as f:
+                    for raw in f:
+                        line = raw.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        k, v = line.split("=", 1)
+                        k = k.strip()
+                        v = v.strip().strip('"').strip("'")
+                        if k and re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", k):
+                            os.environ.setdefault(k, v)
+            except OSError:
+                pass
+
+
+_load_local_env()
+
+
 def data_dir_candidates(cfg, checkout_mode=None):
     """Ordered [(folder, source)] for the data folder; source is env, config, checkout or platform.
     The caller uses the first folder it can create. The platform folder is always last."""
@@ -226,6 +256,8 @@ class Config:
         self.git_repos = [p for p in (_path(r) for r in repos) if p] if isinstance(repos, list) else []
         self.claude_root = _path(_get(raw, "sources", "claudeSessions", "root")) or os.path.join(home, ".claude", "projects").replace("\\", "/")
         self.agy_root = _path(_get(raw, "sources", "agy", "root")) or os.path.join(home, ".gemini").replace("\\", "/")
+        self.codex_root = _path(_get(raw, "sources", "codex", "root")) or os.path.join(home, ".codex").replace("\\", "/")
+        self.cursor_root = _path(_get(raw, "sources", "cursor", "root")) or os.path.join(home, ".cursor").replace("\\", "/")
         terminals = raw.get("terminals")  # passed through as-is; serve.py / sessions.py validate it
         self.terminals = terminals if isinstance(terminals, dict) else {}
         self.budgets, bproblem = budget.parse_budgets(raw.get("budgets"))  # {} = not configured (feature inactive)

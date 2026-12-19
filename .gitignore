@@ -5,6 +5,9 @@ __pycache__/
 calendars.local.json
 *.local.json
 *.tmp
+.env
+.env.*
+watched-repos.local.json
 dock-data.local.json
 dock-data.local.json.bak*
 dock.log

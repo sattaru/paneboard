@@ -497,6 +497,11 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ss-src{--c:var(--accent);margin-right:6px;vertical-align:1px}
 .ss-src-agy-cli,.ss-src-antigravity{--c:var(--violet)}
 .ss-src-agy-ide{--c:var(--amber)}
+.ss-src-codex{--c:var(--mint)}
+.ss-src-cursor,.ss-src-cursor-build,.ss-src-grok-build{--c:var(--accent)}
+.ss-src-cursor-bot{--c:var(--rose)}
+.ss-src-gemini{--c:var(--violet)}
+.ss-src-copilot{--c:var(--amber)}
 .ss-sel{padding:8px 10px;border-radius:12px;background:var(--glass);border:1px solid var(--line);color:var(--text);max-width:100%;min-width:0;flex:0 1 220px}
 .ss-sel option{background:var(--bg2);color:var(--text)}
 .oi-filter{padding:8px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line)}
@@ -969,9 +974,22 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .imp-top10-body{flex:1 1 200px;min-width:0;display:grid;gap:4px}
 .imp-top10-title{font-size:13.5px;font-weight:700;line-height:1.4;color:var(--text);overflow-wrap:anywhere}
 .imp-top10-meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.imp-copybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);margin:0 0 14px}
+.imp-copybar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);margin:0 0 12px}
 .imp-copybar-lbl{font-size:12.5px;font-weight:700;color:var(--muted)}
 .imp-copybar .imp-copy-go{margin-left:auto}
+.imp-prev{border-radius:14px;background:color-mix(in srgb,var(--bg2) 86%,var(--accent) 4%);border:1px solid var(--line);padding:16px 18px;margin:0 0 16px;box-shadow:0 4px 18px rgba(0,0,0,.08)}
+.imp-prev-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
+.imp-prev-h b{font-size:14px;font-weight:800;letter-spacing:-.01em}
+.imp-prev-tone{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.imp-prev-acts{margin-left:auto;display:flex;gap:8px;align-items:center}
+.imp-prev-body{font-size:13.8px;line-height:1.65;color:var(--text)}
+.imp-prev-body h4{margin:14px 0 6px;font-size:14.5px;font-weight:800;color:var(--text);letter-spacing:-.01em}
+.imp-prev-body h4:first-child{margin-top:0}
+.imp-prev-body p{margin:0 0 10px;color:var(--text)}
+.imp-prev-body p.imp-prev-meta{font-size:12.5px;color:var(--muted)}
+.imp-prev-body ul,.imp-prev-body ol{margin:4px 0 12px;padding-left:20px;display:grid;gap:6px}
+.imp-prev-body li{color:var(--text)}
+.imp-prev-body code{font-size:12px;padding:1px 5px;border-radius:5px;background:var(--glass);border:1px solid var(--line)}
 .imp-aibar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,var(--glass));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));margin:0 0 14px}
 .imp-aibar-lbl{font-size:12.5px;font-weight:700;color:var(--text)}
 .imp-ai-sel{width:auto;max-width:100%;font:inherit;font-size:12px;padding:5px 8px;border-radius:8px;border:1px solid var(--line-2);background:var(--bg2);color:var(--text)}
@@ -2034,7 +2052,44 @@ function vSettings(){
    '<label class="field">Default focus length<select id="sLen">'+[15,25,50].map(m=>'<option value="'+m+'"'+(S.focusLen===m?' selected':'')+'>'+m+' minutes</option>').join('')+'</select></label>'+
    '<label class="field">Daily focus goal<select id="sGoal">'+[60,90,120,180].map(m=>'<option value="'+m+'"'+(S.focusGoal===m?' selected':'')+'>'+m+' minutes</option>').join('')+'</select></label>'+
    '<div><button class="btn danger" data-act="reset" id="resetBtn">Reset sample data</button><p class="muted small">Restores the demo tasks, projects and events. Your name and theme go back to defaults.</p></div></div>'+
-   '<div class="set-col"><fieldset style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:8px">Theme &amp; shade</legend><div class="th-grid" role="radiogroup" aria-label="Theme and shade">'+thOpts+'</div></fieldset></div></div></section>'+brainSection()+w4SafetySection()+ciSection()+jiSection()+'</div>';
+   '<div class="set-col"><fieldset style="border:0;padding:0;margin:0"><legend class="field" style="margin-bottom:8px">Theme &amp; shade</legend><div class="th-grid" role="radiogroup" aria-label="Theme and shade">'+thOpts+'</div></fieldset></div></div></section>'+wrSection()+brainSection()+w4SafetySection()+ciSection()+jiSection()+'</div>';
+}
+
+/* ---------- Settings: Watched Git Repos & Folders (Live Heartbeat) ---------- */
+const WR={items:[],loaded:false,busy:false,err:'',val:''};
+function wrFetch(){
+  if(location.protocol==='file:')return Promise.resolve();
+  return fetch('/api/watched-repos',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
+    if(d&&Array.isArray(d.items)){WR.items=d.items;WR.loaded=true;WR.err='';if(route()==='settings')renderSoon()}
+  }).catch(()=>{});
+}
+function wrAdd(){
+  const inp=$('#wrInput');
+  const t=String((inp?inp.value:WR.val)||'').trim();
+  if(!t){WR.err='Enter a local folder, git repo path, or GitHub URL / owner/repo.';renderSoon();return}
+  WR.busy=true;WR.err='';WR.val=t;renderSoon();
+  calWrite('POST','/api/watched-repos',{target:t},false,15000).catch(tmFail).then(r=>{
+    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;WR.val='';WR.err='';toast('Added to Live Heartbeat watch list')}
+    else{WR.err=(r.j&&r.j.message)||tmMsg(r,'adding watched repo')}
+  }).finally(()=>{WR.busy=false;if(route()==='settings')renderSoon()});
+}
+function wrDel(target){
+  WR.busy=true;WR.err='';renderSoon();
+  calWrite('DELETE','/api/watched-repos',{target},false,15000).catch(tmFail).then(r=>{
+    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;toast('Removed from watch list')}
+    else{WR.err=(r.j&&r.j.message)||tmMsg(r,'removing watched repo')}
+  }).finally(()=>{WR.busy=false;if(route()==='settings')renderSoon()});
+}
+function wrSection(){
+  if(location.protocol==='file:')return '';
+  if(!WR.loaded&&!WR.busy)setTimeout(wrFetch,0);
+  const kindLbl=k=>k==='local_repo'?'Local repo':k==='folder'?'Repo folder':k==='git_url'?'GitHub URL':'Not found';
+  const rows=WR.items.length?'<ul class="ra-list" style="margin-top:10px">'+WR.items.map(it=>'<li class="ra-li"><span class="ra-badge '+(it.kind==='missing'?'warn':'ok')+'">'+esc(kindLbl(it.kind))+'</span><code class="ra-li-subj">'+esc(it.target)+'</code><button type="button" class="btn sm" data-act="wrDel" data-v="'+esc(it.target)+'"'+(WR.busy?' disabled':'')+'>Remove</button></li>').join('')+'</ul>':'<p class="muted small" style="margin-top:10px">No custom watched repos yet. Add a local git repo, a parent folder containing repos, or a GitHub URL / <code>owner/repo</code> to monitor commit heartbeats in Live View.</p>';
+  return '<section class="card s12" aria-labelledby="hWr"><div class="page-h"><h2 id="hWr">Watched Git Repos &amp; Folders (Live Heartbeat)</h2><a class="btn sm" href="#/live">Open Live View</a></div>'+
+    '<p class="muted small">Track commit activity like a heartbeat in Live View. Accepts a local git repo path, a parent folder of repos (auto-discovers child repos), or a GitHub URL / <code>owner/repo</code>.</p>'+
+    '<div class="frow" style="margin-top:10px"><input type="text" id="wrInput" class="oi-filter" style="flex:1;min-width:220px" placeholder="e.g. C:\\Users\\you\\repo  or  https://github.com/owner/repo" value="'+esc(WR.val)+'" maxlength="400" autocomplete="off">'+
+    '<button type="button" class="btn primary" data-act="wrAdd"'+(WR.busy?' disabled':'')+'>'+ic('plus')+(WR.busy?'Saving…':'Watch repo / folder')+'</button></div>'+
+    (WR.err?'<div class="state err" role="alert" style="margin-top:8px">'+esc(WR.err)+'</div>':'')+rows+'</section>';
 }
 
 /* ---------- open items (live sources via serve.py) ---------- */
@@ -2180,8 +2235,9 @@ function oiAddTask(key){
 /* ---------- Claude sessions (read-only viewer via serve.py; Paneboard never runs claude) ---------- */
 const SS={list:null,loading:false,error:'',q:'',p:'',src:'',tab:'transcripts',loaded:false,d:null,dKey:'',dLoading:false,dError:'',shown:100};
 /*SSPURE*/
-const SS_SRC={claude:'Claude','agy-cli':'agy','agy-ide':'agy IDE',antigravity:'Antigravity'};
+const SS_SRC={claude:'Claude','agy-cli':'agy','agy-ide':'agy IDE',antigravity:'Antigravity',codex:'Codex',cursor:'Cursor AI','cursor-bot':'Cursor Bot','cursor-build':'Cursor Build','grok-build':'Grok Build',gemini:'Gemini CLI',copilot:'Copilot'};
 const SS_AGY=['agy-cli','agy-ide','antigravity'];
+const SS_EXTRA=['codex','cursor','cursor-bot','cursor-build','grok-build','gemini','copilot'];
 const SS_UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function ssSrc(s){return s&&Object.prototype.hasOwnProperty.call(SS_SRC,s.source)?s.source:'claude'}
 function ssIsAgy(src){return SS_AGY.indexOf(src)>=0}
@@ -2219,6 +2275,7 @@ function ssFilter(items,src,proj,q){
     const k=ssSrc(s);
     if(src==='claude'&&k!=='claude')return false;
     if(src==='agy'&&!ssIsAgy(k))return false;
+    if(SS_EXTRA.indexOf(src)>=0&&k!==src)return false;
     if(proj&&ssPkey(s)!==proj)return false;
     return !q||[s.firstPrompt,s.title,s.project,s.cwd,s.workspace,s.gitBranch,SS_SRC[k]].some(x=>String(x||'').toLowerCase().includes(q));
   });
@@ -2227,12 +2284,20 @@ function ssHasSource(d){return !!d&&(!!d.counts||(d.items||[]).some(s=>s&&typeof
 function ssTotals(d){
   if(!d)return null;
   const items=d.items||[];
-  if(!ssHasSource(d))return {total:d.total||0,active:d.activeCount||0,claude:d.total||0,agy:0,activeClaude:d.activeCount||0,activeAgy:0,hasSource:false};
+  if(!ssHasSource(d))return {total:d.total||0,active:d.activeCount||0,claude:d.total||0,agy:0,codex:0,cursor:0,'cursor-bot':0,'cursor-build':0,'grok-build':0,gemini:0,copilot:0,activeClaude:d.activeCount||0,activeAgy:0,hasSource:false};
   let c=d.counts&&typeof d.counts.claude==='number'?d.counts.claude:null,a=d.counts&&typeof d.counts.agy==='number'?d.counts.agy:null;
   let ac=d.activeCounts&&typeof d.activeCounts.claude==='number'?d.activeCounts.claude:null,aa=d.activeCounts&&typeof d.activeCounts.agy==='number'?d.activeCounts.agy:null;
-  if(c===null||a===null){c=0;a=0;items.forEach(s=>{ssIsAgy(ssSrc(s))?a++:c++})}
-  if(ac===null||aa===null){ac=0;aa=0;items.forEach(s=>{if(s.active)ssIsAgy(ssSrc(s))?aa++:ac++})}
-  return {total:c+a,active:ac+aa,claude:c,agy:a,activeClaude:ac,activeAgy:aa,hasSource:true};
+  const ex={codex:0,cursor:0,'cursor-bot':0,'cursor-build':0,'grok-build':0,gemini:0,copilot:0};
+  let exTot=0,exAct=0;
+  SS_EXTRA.forEach(k=>{
+    if(d.counts&&typeof d.counts[k]==='number'){ex[k]=d.counts[k];exTot+=ex[k]}
+    else{ex[k]=items.filter(s=>ssSrc(s)===k).length;exTot+=ex[k]}
+    if(d.activeCounts&&typeof d.activeCounts[k]==='number')exAct+=d.activeCounts[k];
+    else exAct+=items.filter(s=>s.active&&ssSrc(s)===k).length;
+  });
+  if(c===null||a===null){c=0;a=0;items.forEach(s=>{const k=ssSrc(s);if(ssIsAgy(k))a++;else if(k==='claude')c++})}
+  if(ac===null||aa===null){ac=0;aa=0;items.forEach(s=>{if(s.active){const k=ssSrc(s);if(ssIsAgy(k))aa++;else if(k==='claude')ac++}})}
+  return Object.assign({total:c+a+exTot,active:ac+aa+exAct,claude:c,agy:a,activeClaude:ac,activeAgy:aa,hasSource:true},ex);
 }
 /*SSPURE-END*/
 function ssExplain(err,timedOut,what){
@@ -2305,7 +2370,7 @@ function ssBody(){
 }
 function ssChips(t){
   const mk=(v,l,n)=>'<button type="button" data-act="ssSrc" data-v="'+v+'" aria-pressed="'+(SS.src===v)+'" aria-label="'+esc(l)+', '+n+' sessions">'+esc(l)+' <span class="muted">'+n+'</span></button>';
-  return '<div class="tabs ss-srcs" role="group" aria-label="Source">'+mk('','All',t.total)+mk('claude','Claude',t.claude)+mk('agy','agy',t.agy)+'</div>';
+  return '<div class="tabs ss-srcs" role="group" aria-label="Source">'+mk('','All',t.total)+mk('claude','Claude',t.claude)+mk('agy','agy',t.agy)+mk('codex','Codex',t.codex||0)+mk('cursor','Cursor AI',t.cursor||0)+mk('cursor-bot','Cursor Bot',t['cursor-bot']||0)+mk('cursor-build','Cursor Build',t['cursor-build']||0)+mk('grok-build','Grok Build',t['grok-build']||0)+mk('gemini','Gemini CLI',t.gemini||0)+mk('copilot','Copilot',t.copilot||0)+'</div>';
 }
 function ssSubTabs(){
   return '<div class="tabs ss-subtabs" role="group" aria-label="Sessions view">'+
@@ -2348,21 +2413,27 @@ function ssDetailView(r){
   if(SS.dError)inner=ssState('Could not open this session',SS.dError,true,'ssRetryDetail');
   else if(!SS.d)inner=ssState('Loading transcript','Reading the file and building the conversation. Large sessions take a few seconds.');
   else{
-    const d=SS.d,s=d.session,turns=d.turns,from=Math.max(0,turns.length-SS.shown),agy=ssIsAgy(r.source);
-    const cmd='claude --resume '+s.id,where=agy?(s.workspace||s.cwd||''):(s.cwd||'');
+    const d=SS.d,s=d.session,turns=d.turns,from=Math.max(0,turns.length-SS.shown),agy=ssIsAgy(r.source),isExtra=SS_EXTRA.indexOf(r.source)>=0;
+    const srcLbl=SS_SRC[r.source]||'Assistant';
+    const cmd='claude --resume '+s.id,where=(agy||isExtra)?(s.workspace||s.cwd||''):(s.cwd||'');
     const resume=agy?
      '<div class="ss-resume"><div>agy conversation id: <code>'+esc(s.id)+'</code></div>'+
      '<div>'+(where?'Workspace: <code>'+esc(where)+'</code>':'Repo: <code>'+esc(s.project||'unknown')+'</code>')+'</div>'+
      '<div class="ss-acts"><button class="btn sm" data-act="ssCopy" data-v="'+esc(s.id)+'" data-m="Conversation id copied">'+ic('check')+'Copy id</button>'+
      '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Paneboard never runs agy. Open this workspace in agy to continue.</div></div>':
+     isExtra?
+     '<div class="ss-resume"><div>'+esc(srcLbl)+' session id: <code>'+esc(s.id)+'</code></div>'+
+     '<div>'+(where?'Workspace: <code>'+esc(where)+'</code>':'Repo: <code>'+esc(s.project||'unknown')+'</code>')+'</div>'+
+     '<div class="ss-acts"><button class="btn sm" data-act="ssCopy" data-v="'+esc(s.id)+'" data-m="Session id copied">'+ic('check')+'Copy id</button>'+
+     '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Read-only transcript viewer. Paneboard never runs '+esc(srcLbl)+'.</div></div>':
      '<div class="ss-resume"><div>To continue this session yourself, run: <code>'+esc(cmd)+'</code> (in <code>'+esc(s.cwd||'the project folder')+'</code>)</div>'+
      '<div class="ss-acts">'+ssResumeBtn(s,true)+'<button class="btn sm" data-act="ssCopy" data-v="'+esc(s.id)+'" data-m="Session id copied">'+ic('check')+'Copy session id</button>'+
      '<button class="btn sm" data-act="ssCopy" data-v="'+esc(cmd)+'" data-m="Command copied">'+ic('check')+'Copy command</button>'+
      '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Paneboard only shows this. It does not run claude.</div></div>';
-    inner='<div class="ss-meta muted small">'+ssBadge({source:r.source})+' <span class="'+rpToneClass(agy?(s.project||'unknown'):ssShort(s))+' rp-sm">'+esc(agy?(s.project||'unknown'):ssShort(s))+'</span>'+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
+    inner='<div class="ss-meta muted small">'+ssBadge({source:r.source})+' <span class="'+rpToneClass((agy||isExtra)?(s.project||'unknown'):ssShort(s))+' rp-sm">'+esc((agy||isExtra)?(s.project||'unknown'):ssShort(s))+'</span>'+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
      (from>0||d.truncated?'<div class="ss-more">'+(from>0?'<button class="btn sm" data-act="ssMore">Show earlier ('+from+' more loaded)</button>':'')+
         (d.truncated&&from===0?'<span class="muted small">Showing the last '+turns.length+' of '+d.totalTurns+' turns. Earlier turns are not loaded.</span>':'')+'</div>':'')+
-     (turns.length?'<div class="ss-turns" role="log" aria-label="Transcript">'+turns.slice(from).map(x=>ssTurn(x,agy?'agy':'Claude')).join('')+'</div>':ssState('Empty transcript','This session has no user or assistant messages yet.'));
+     (turns.length?'<div class="ss-turns" role="log" aria-label="Transcript">'+turns.slice(from).map(x=>ssTurn(x,(agy||isExtra)?srcLbl:'Claude')).join('')+'</div>':ssState('Empty transcript','This session has no user or assistant messages yet.'));
   }
   return '<h2 class="sr">Session transcript</h2><section class="card s12" aria-labelledby="hSd"><div class="page-h">'+back+'<h2 id="hSd" class="ss-h">'+esc(SS.d?(SS.d.session.title||(ssIsAgy(r.source)?SS.d.session.project:'')||SS.d.session.id):'Session')+'</h2></div>'+inner+'</section>';
 }
@@ -2824,9 +2895,19 @@ function impCauseTone(item){
 }
 function impMarkdown(d,fmt){
   if(!d||typeof d!=='object')return '';
-  const want=fmt==='eng'?'markdownEngineering':'markdownExecutive';
+  const want=fmt==='eng'?'markdownEngineering':fmt==='eli5'?'markdownEli5':'markdownExecutive';
   if(typeof d[want]==='string'&&d[want].trim())return d[want];
-  const s=d.summary||{},lines=['# '+(fmt==='eng'?'Engineering Delivery Summary':'Weekly Leadership Wins')+' (Last '+(d.days||7)+' days)',''];
+  const s=d.summary||{},days=d.days||7;
+  if(fmt==='eli5'){
+    const deliv=Math.max(0,Number(s.deliverables)||0),prod=Math.max(0,Number(s.shippedProd)||0),inProg=Math.max(0,(Number(s.inDev)||0)+(Number(s.pendingMerge)||0));
+    const lines=['What We Built (Last '+days+' Days — Simple Version)',''];
+    if(!deliv){lines.push('Quiet stretch over the last '+days+' days — no finished updates were logged yet.');return lines.join('\n')}
+    lines.push('Over the last '+days+' days, we wrapped up '+deliv+' update'+(deliv===1?'':'s')+'. '+(prod?prod+(prod===1?' is':' are')+' already live for people to use':'')+(prod&&inProg?', and ':'')+(inProg?inProg+(inProg===1?' is':' are')+' being tested or getting ready to launch.':''));
+    const top=Array.isArray(d.topImpacts)&&d.topImpacts.length?d.topImpacts:[];
+    if(top.length){lines.push('','The biggest things we finished:');top.slice(0,6).forEach(it=>{const st=String(it.stageLabel||'').toLowerCase();const how=st.includes('prod')?'now live':st.includes('dev')?'in testing':'getting ready';lines.push('- '+(it.title||it.cause||'Update')+' ('+how+')')})}
+    return lines.join('\n').trim();
+  }
+  const lines=['# '+(fmt==='eng'?'Engineering Delivery Summary':'Weekly Leadership Wins')+' (Last '+days+' days)',''];
   if(s.headlineText)lines.push(String(s.headlineText),'');
   (d.categories||[]).forEach(c=>{
     const items=Array.isArray(c&&c.items)?c.items:[];
@@ -2839,6 +2920,56 @@ function impMarkdown(d,fmt){
     lines.push('');
   });
   return lines.join('\n').trim();
+}
+function impInlineFmt(line){
+  return esc(line)
+    .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
+    .replace(/`([^`]+)`/g,'<code>$1</code>');
+}
+function impPreviewHtml(d,fmt,showPrev){
+  const md=impMarkdown(d,fmt);
+  if(!md)return '';
+  const toneLbl=fmt==='eli5'?'ELI5 · Plain English':fmt==='eng'?'Engineering Detail':'Executive Summary';
+  if(showPrev===false){
+    return '<div class="imp-prev" role="region" aria-label="Leadership update preview"><div class="imp-prev-h"><b>Update Preview</b><span class="imp-prev-tone">'+esc(toneLbl)+'</span><div class="imp-prev-acts"><button type="button" class="btn sm" data-act="impPrevToggle">Show preview</button></div></div></div>';
+  }
+  const lines=md.split(/\r?\n/);
+  let html='',inUl=false,inOl=false;
+  const closeList=()=>{if(inUl){html+='</ul>';inUl=false}if(inOl){html+='</ol>';inOl=false}};
+  lines.forEach((raw,idx)=>{
+    const t=raw.trim();
+    if(!t){closeList();return}
+    if(/^#{1,3}\s+/.test(t)){
+      closeList();
+      html+='<h4>'+impInlineFmt(t.replace(/^#{1,3}\s+/,''))+'</h4>';
+    }else if(idx===0&&!/^[-*]\s+/.test(t)&&!/^\d+\.\s+/.test(t)){
+      closeList();
+      html+='<h4>'+impInlineFmt(t)+'</h4>';
+    }else if(/^_.*_$/.test(t)){
+      closeList();
+      html+='<p class="imp-prev-meta">'+impInlineFmt(t.slice(1,-1))+'</p>';
+    }else if(/^[-*]\s+/.test(t)){
+      if(inOl){html+='</ol>';inOl=false}
+      if(!inUl){html+='<ul>';inUl=true}
+      html+='<li>'+impInlineFmt(t.replace(/^[-*]\s+/,''))+'</li>';
+    }else if(/^\d+\.\s+/.test(t)){
+      if(inUl){html+='</ul>';inUl=false}
+      if(!inOl){html+='<ol>';inOl=true}
+      html+='<li>'+impInlineFmt(t.replace(/^\d+\.\s+/,''))+'</li>';
+    }else if(t.endsWith(':')){
+      closeList();
+      html+='<h4>'+impInlineFmt(t.slice(0,-1))+'</h4>';
+    }else{
+      closeList();
+      html+='<p>'+impInlineFmt(t)+'</p>';
+    }
+  });
+  closeList();
+  return '<div class="imp-prev" role="region" aria-label="Leadership update preview">'+
+    '<div class="imp-prev-h"><b>Ready-to-Share Preview</b><span class="imp-prev-tone">'+esc(toneLbl)+'</span>'+
+    '<div class="imp-prev-acts"><button type="button" class="btn sm primary" data-act="impCopy">Copy Update</button>'+
+    '<button type="button" class="btn sm" data-act="impPrevToggle">Hide preview</button></div></div>'+
+    '<div class="imp-prev-body">'+html+'</div></div>';
 }
 function impWinHtml(it){
   const title=String((it&&it.title)||(it&&it.cause)||'Deliverable').trim();
@@ -2874,11 +3005,13 @@ function impAiSectionHtml(d,fmt,ai){
       '<span class="imp-aibar-lbl">Use your local AI</span>'+
       '<select id="impAiProv" class="imp-ai-sel" aria-label="Local AI CLI"'+(busy?' disabled':'')+'>'+opts+'</select>'+
       '<button type="button" class="btn sm primary" data-act="impAiGen"'+(busy?' disabled':'')+'>'+(busy?'<span class="spin" aria-hidden="true"></span>Summarizing\u2026':'Generate AI Summary')+'</button>'+
-      '<span class="imp-ai-note">Runs your local Claude or AGY CLI in read-only print mode (no tools, redacted deliverables only) using the '+(fmt==='eng'?'Engineering detail':'Executive summary')+' format.</span></div>';
+      '<button type="button" class="btn sm" data-act="impDownload">Download Prompt (.md)</button>'+
+      '<span class="imp-ai-note">Auto uses the first CLI it finds on macOS/Windows (pick any above if multiple are installed), or download the raw prompt file for any AI tool.</span></div>';
   }else{
     bar='<div class="imp-aibar" role="region" aria-label="Local AI summary">'+
       '<span class="imp-aibar-lbl">Use your local AI</span>'+
-      '<span class="imp-ai-note">Install Claude Code (claude) or Antigravity (agy) CLI on PATH to synthesize Leadership Wins with your own AI locally.</span></div>';
+      '<button type="button" class="btn sm primary" data-act="impDownload">Download AI Prompt (.md)</button>'+
+      '<span class="imp-ai-note">No local AI CLI detected on PATH (macOS/Windows). Download the ready-to-use prompt file and drop it into ChatGPT, Claude, Grok, or Copilot.</span></div>';
   }
   const errHtml=err?'<div class="state" role="alert"><b>Local AI summary failed</b>'+esc(err)+' <button type="button" class="btn sm" data-act="impAiGen">Retry</button></div>':'';
   let outHtml='';
@@ -2955,12 +3088,14 @@ function impBodyHtml(d,fmt,ai){
     '<div class="imp-kpi hit"><b>'+esc(hitStr)+'</b><span>Cache hit %</span></div>'+
     '</div></div>';
   const copyBar='<div class="imp-copybar">'+
-    '<span class="imp-copybar-lbl">Copy Leadership Update</span>'+
+    '<span class="imp-copybar-lbl">Leadership Update</span>'+
     '<div class="tabs" role="group" aria-label="Leadership update format">'+
-    '<button type="button" data-act="impFmt" data-v="exec" aria-pressed="'+(fmt!=='eng')+'">Executive summary</button>'+
+    '<button type="button" data-act="impFmt" data-v="eli5" aria-pressed="'+(fmt==='eli5')+'">ELI5 (Simple)</button>'+
+    '<button type="button" data-act="impFmt" data-v="exec" aria-pressed="'+(fmt!=='eng'&&fmt!=='eli5')+'">Executive summary</button>'+
     '<button type="button" data-act="impFmt" data-v="eng" aria-pressed="'+(fmt==='eng')+'">Engineering detail</button>'+
     '</div>'+
     '<button type="button" class="btn sm primary imp-copy-go" data-act="impCopy">Copy Leadership Update</button></div>';
+  const prevHtml=impPreviewHtml(d,fmt,ai&&typeof ai.showPrev==='boolean'?ai.showPrev:true);
   const aiHtml=impAiSectionHtml(d,fmt,ai);
   const top10Html=impTop10Html(d);
   const strip='<div class="imp-cat-strip" aria-label="Business impact categories">'+
@@ -2971,7 +3106,7 @@ function impBodyHtml(d,fmt,ai){
       '<div class="imp-cat-h"><h3>'+esc(c.label)+'</h3><span class="imp-cnt">'+esc(c.count)+'</span></div>'+
       '<ul class="imp-list">'+c.items.map(impWinHtml).join('')+'</ul></div>').join('')+'</div>'
     :'<div class="empty">No deliverables recorded in the last '+esc(d.days||7)+' days yet. Try a wider window (14d or 30d) or complete a tracked commit/session.</div>';
-  return roi+copyBar+aiHtml+top10Html+strip+catsHtml;
+  return roi+copyBar+prevHtml+aiHtml+top10Html+strip+catsHtml;
 }
 /*IMP-PURE-END*/
 function impExplain(err,timedOut){
@@ -3041,7 +3176,7 @@ function impSection(){
   let inner;
   if(IMP.err&&!IMP.d)inner=ssState('Leadership Wins unavailable',IMP.err,true,'impRetry');
   else if(!IMP.d)inner='<div class="state" role="status"><b><span class="spin" aria-hidden="true"></span>Summarizing delivered value</b>Grouping plain-English wins across New Features, SEO &amp; Marketing, Performance, CI/CD, and Security.</div>';
-  else inner=(IMP.err?ssState('Could not refresh',IMP.err,true,'impRetry'):'')+impBodyHtml(IMP.d,IMP.fmt,{prov:IMP.aiProv,busy:IMP.aiBusy,err:IMP.aiErr,res:IMP.aiRes});
+  else inner=(IMP.err?ssState('Could not refresh',IMP.err,true,'impRetry'):'')+impBodyHtml(IMP.d,IMP.fmt,{prov:IMP.aiProv,busy:IMP.aiBusy,err:IMP.aiErr,res:IMP.aiRes,showPrev:IMP.showPrev});
   return '<section class="card s12 imp-card" aria-labelledby="hImp"><div class="ins-head"><h2 id="hImp">Leadership Wins &amp; Delivered Value'+(IMP.loading&&IMP.d?'<span class="sub">Updating\u2026</span>':'')+'</h2>'+rng+'</div>'+
     '<p class="ins-note">Plain-English business impact paired with token usage from your local sessions and git commits. Read-only and local.</p>'+inner+'</section>';
 }
@@ -6134,6 +6269,8 @@ document.addEventListener('click',e=>{
     case 'calNext':calM.m++;if(calM.m>11){calM.m=0;calM.y++}render();break;
     case 'calToday':{const n=new Date();calM={y:n.getFullYear(),m:n.getMonth()};S.ui.calSel=todayStr();save();render();break}
     case 'calAdd':openCalDlg();break;
+    case 'wrAdd':wrAdd();break;
+    case 'wrDel':wrDel(b.dataset.v||'');break;
     case 'closeCalDlg':$('#calDlg').close();break;
     case 'calTab':CAL.tab=b.dataset.t==='outlook'?'outlook':'google';calDlgTab();break;
     case 'calShow':{const i=$('#cUrl'),sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show';b.setAttribute('aria-pressed',String(sh));break}
@@ -6173,10 +6310,25 @@ document.addEventListener('click',e=>{
     case 'impDays':{const n=+b.dataset.n;if((n===7||n===14||n===30)&&n!==IMP.days){IMP.days=n;IMP.err='';impFetch(false);render()}break}
     case 'impRefresh':impFetch(true);break;
     case 'impRetry':IMP.err='';impFetch(false);render();break;
-    case 'impFmt':IMP.fmt=b.dataset.v==='eng'?'eng':'exec';render();break;
-    case 'impCopy':{const md=impMarkdown(IMP.d,IMP.fmt);if(md)ssCopy(md,IMP.fmt==='eng'?'Engineering detail copied':'Executive summary copied');else toast('Nothing to copy yet');break}
+    case 'impFmt':IMP.fmt=(b.dataset.v==='eng'||b.dataset.v==='eli5')?b.dataset.v:'exec';render();break;
+    case 'impPrevToggle':IMP.showPrev=(IMP.showPrev===false);render();break;
+    case 'impCopy':{const md=impMarkdown(IMP.d,IMP.fmt);if(md)ssCopy(md,IMP.fmt==='eng'?'Engineering detail copied':IMP.fmt==='eli5'?'ELI5 summary copied':'Executive summary copied');else toast('Nothing to copy yet');break}
     case 'impAiGen':impAiRun(false);break;
     case 'impAiRegen':impAiRun(true);break;
+    case 'impDownload':{
+      const md=impMarkdown(IMP.d,IMP.fmt);
+      if(!md){toast('Nothing to download yet');break}
+      const styleLbl=IMP.fmt==='eng'?'Engineering detail':IMP.fmt==='eli5'?'ELI5 (Simple)':'Executive summary';
+      const prompt='Please polish this into a clear, human, org-ready '+styleLbl+' leadership update highlighting business value, major Jira initiatives, and team shout-outs:\n\n'+md+'\n';
+      const blob=new Blob([prompt],{type:'text/markdown;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      a.href=url;a.download='paneboard-leadership-'+(IMP.d&&IMP.d.days||IMP.days)+'d-'+(IMP.fmt||'exec')+'.md';
+      document.body.appendChild(a);a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+      toast('Downloaded AI prompt (.md)');
+      break;
+    }
     case 'impAiCopy':{const md=IMP.aiRes&&IMP.aiRes.markdown;if(md)ssCopy(md,'AI leadership summary copied');else toast('Nothing to copy yet');break}
     case 'impAiClear':IMP.aiRes=null;IMP.aiErr='';render();break;
     case 'orqStatus':ORQ.status=orqNormStatus(b.dataset.v||'');render();break;
@@ -6976,9 +7128,10 @@ function lvRepoMatchesProj(repoName,projId){
 function lvHasProjectLinks(){return liveProjects().some(p=>Array.isArray(p.repos)&&p.repos.length>0)}
 function lvAllRepos(){
   const m=new Map(),projs=liveProjects();
-  const get=name=>{let r=m.get(name);if(!r){const pr=name==='local terminals'?null:projForRepo(projs,name);m.set(name,r={name,repoId:'',proj:pr,list:[],terms:[],calls:0,tokens:0,working:0,need:0,unfin:0,pct:null,doneN:0,local:name==='local terminals',col:lvRepoCol(name,name==='local terminals')})}return r};
+  const get=name=>{let r=m.get(name);if(!r){const pr=name==='local terminals'?null:projForRepo(projs,name);m.set(name,r={name,repoId:'',proj:pr,list:[],terms:[],git:null,calls:0,tokens:0,working:0,need:0,unfin:0,pct:null,doneN:0,local:name==='local terminals',col:lvRepoCol(name,name==='local terminals')})}return r};
   lvVisSessions().forEach(s=>{const r=get(s.repo);if(s.repoId&&!r.repoId)r.repoId=s.repoId;r.list.push(s);r.calls+=s.calls;r.tokens+=s.tokens;if(s.status==='working')r.working++;if(s.status==='needs_you')r.need++;if(s.status==='unfinished')r.unfin++});
   lvVisTerminals().forEach(t=>{const r=get(t.repo||'local terminals');r.terms.push(t);if(t.status==='working')r.working++;if(t.status==='needs_you')r.need++;if(t.status==='unfinished')r.unfin++});
+  ((LV.d&&LV.d.repos)||[]).forEach(g=>{if(!g||!g.name||lvIsRepoHidden(g.name))return;const r=get(g.name);r.git=g});
   m.forEach(r=>{
     if(!r.local&&r.list.length){
       let sum=0,done=0;
@@ -6991,7 +7144,7 @@ function lvAllRepos(){
       r.doneN=done;
     }
   });
-  return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working)-(a.need+a.unfin+a.working)||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,14);
+  return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,40);
 }
 function lvRepos(){
   const all=lvAllRepos();
@@ -7206,10 +7359,18 @@ function lvSide(){
       const hubActs=(lvTermOn()&&rid)?'<div class="lv-acts"><button type="button" class="btn sm primary" data-lv="openTerm" data-ad="claude" data-repo="'+esc(rid)+'">New Claude</button><button type="button" class="btn sm" data-lv="openTerm" data-ad="shell" data-repo="'+esc(rid)+'">New Shell</button></div>':'';
       const hs=lvVisSessions().filter(x=>x.repo===LV.repo).map(x=>lvItem(x,x.status==='needs_you'||x.status==='unfinished')).join('');
       const ht=lvVisTerminals().filter(x=>(x.repo||'local terminals')===LV.repo).map(lvTermItem).join('');
+      const g=hub&&hub.git;
+      let hg='';
+      if(g){
+        const stBadge=g.committingNow?'<span class="cls ss-live"><i aria-hidden="true"></i>Active commits</span>':(g.active?'<span class="cls">Recent commits (24h)</span>':'<span class="muted small">Quiet</span>');
+        const gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>';
+        const cms=(g.commits||[]).map(c=>'<div class="lv-item" style="--c:'+hubCol+';cursor:default"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(c.sha)+'" data-m="Commit SHA copied">'+esc(c.sha)+'</button><b>'+esc(c.author||'unknown')+'</b><span class="muted small">'+(typeof c.age==='number'?lvAge(c.age):'')+'</span></div><div class="small" style="margin-top:4px">'+esc(c.subject||'(no message)')+'</div></div>').join('');
+        hg='<h3>Git Commit Activity</h3>'+gMeta+(cms||'<p class="muted small">No recent commits found.</p>');
+      }
       return '<div class="lv-mhdr"><button type="button" class="btn sm" data-lv="back">Back</button>'+
         '<button type="button" class="btn sm" data-lv="hideRepo" data-id="'+esc(LV.repo)+'" title="Mute / hide this planet from Live view">Mute planet</button></div>'+
         '<h2 class="lv-h" style="--c:'+hubCol+'">'+esc(projRepoDisp(LV.repo))+'</h2>'+hubProj+hubPct+hubActs+
-        (ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht?'<h3>Sessions</h3>':'')+hs:'');
+        hg+(ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht||hg?'<h3>Sessions</h3>':''):'')+hs;
     }
     if(LV.filter){
       const fk=LV.filter,th=lvTheme();
@@ -7234,9 +7395,12 @@ function lvSide(){
   return (attn+terms)||'<p>Nothing is running or waiting on you'+(LV.proj?' in this project bucket':'')+'.</p>';
 }
 function lvRepoCardHtml(r){
+  const g=r.git;
+  const gitSub=g?(g.committingNow?('Active commits'+(typeof g.lastCommitAge==='number'?' · '+lvAge(g.lastCommitAge):'')+(g.lastAuthor?' · '+g.lastAuthor:'')):(g.dirtyCount?(g.dirtyCount+' dirty · '+g.branch):(typeof g.lastCommitAge==='number'?('Last commit '+lvAge(g.lastCommitAge)+' · '+g.branch):g.branch))):'';
   const sub=r.terms.length&&r.list.length?(r.list.length+' sess · '+r.terms.length+' term'+(r.need+r.unfin?' · '+(r.need+r.unfin)+' to resume':r.working?' · '+r.working+' active':'')):
     r.terms.length?(r.terms.length+(r.terms.length===1?' terminal':' terminals')+(r.working?' · '+r.working+' active':'')):
-    (r.need+r.unfin?((r.need+r.unfin)+' to resume · '+r.list.length+' sess'):(r.calls+'/min · '+lvNum(r.tokens)+' tok · '+r.working+' working'));
+    r.list.length?(r.need+r.unfin?((r.need+r.unfin)+' to resume · '+r.list.length+' sess'):(r.calls+'/min · '+lvNum(r.tokens)+' tok · '+r.working+' working')):
+    (gitSub||'Tracked repo');
   const pctBadge=typeof r.pct==='number'?'<em>'+r.pct+'%</em>':'';
   const pctBar=typeof r.pct==='number'?'<span class="lv-card-bar" aria-hidden="true"><i style="width:'+r.pct+'%"></i></span>':'';
   return '<div class="lv-card-w'+(LV.repo===r.name?' act':'')+'" style="--rc:'+r.col+'"><button type="button" class="lv-card" data-lv="r" data-id="'+esc(r.name)+'" aria-pressed="'+(LV.repo===r.name)+'"><b><i aria-hidden="true"></i>'+esc(r.name)+pctBadge+'</b><span>'+esc(sub)+'</span>'+pctBar+'</button>'+
@@ -7409,7 +7573,7 @@ function lvDraw(t){
     const rMatch=lvRepoMatchesFilter(r),rDim=LV.filter&&!rMatch;
     const rAlpha=rDim?.2:1;
     ring(x,y,58*rsc,34*rsc,hubCol,(th.isLight?.42:.34)*rAlpha,r.local?[4,4]:null);ring(x,y,94*rsc,56*rsc,hubCol,(th.isLight?.22:.15)*rAlpha);
-    const busy=r.working>0||(r.local&&r.terms.length>0),pulse=busy?3*Math.sin(T*3):0;
+    const busy=r.working>0||(r.local&&r.terms.length>0)||!!(r.git&&r.git.committingNow),pulse=busy?3*Math.sin(T*3):0;
     const hs=toScr(x,y);
     LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:18*Math.max(.85,Math.min(1.5,Z)),repo:r.name});
     dot(x,y,(24+pulse)*Math.max(.8,rsc),hubCol,(th.isLight?.14:.16)*rAlpha);
@@ -7428,8 +7592,11 @@ function lvDraw(t){
       g.restore();
     }
     if(LV.repo===r.name)ring(x,y,23*Math.max(.82,rsc),23*Math.max(.82,rsc),hubCol,.9);
-    const sub=r.local?(r.terms.length+' detected'):r.working?(r.working+' working · '+lvNum(r.tokens)+' tok/min'):r.need+r.unfin?((r.need+r.unfin)+' to resume'):r.terms.length?(r.terms.length+' term'):'idle';
-    const sub2=detail&&!narrow&&!r.local?(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':'')):'';
+    const gInfo=r.git;
+    const gSub=gInfo?(gInfo.committingNow?('active commit'+(typeof gInfo.lastCommitAge==='number'?' · '+lvAge(gInfo.lastCommitAge):'')):(gInfo.dirtyCount?(gInfo.dirtyCount+' dirty · '+gInfo.branch):(typeof gInfo.lastCommitAge==='number'?('commit '+lvAge(gInfo.lastCommitAge)):gInfo.branch))):'';
+    const sub=r.local?(r.terms.length+' detected'):r.working?(r.working+' working · '+lvNum(r.tokens)+' tok/min'):r.need+r.unfin?((r.need+r.unfin)+' to resume'):r.terms.length?(r.terms.length+' term'):(gSub||'idle');
+    const gZoom=gInfo?((gInfo.folder?gInfo.folder+'/':'')+gInfo.branch+(gInfo.lastAuthor?' · '+gInfo.lastAuthor:'')+(gInfo.lastSubject?': '+gInfo.lastSubject.slice(0,36):'')):'';
+    const sub2=detail&&!narrow&&!r.local?(gZoom||(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':''))):'';
     hubLabels.push({sx:hs.x,sy:hs.y+25*Math.max(.85,rsc)*Math.min(1.3,Z),ax:hs.x,ay:hs.y,title:r.name.toUpperCase().slice(0,narrow?13:20),pct:r.pct,sub:narrow?sub.replace(' to resume',' left'):sub,sub2,col:hubCol,alpha:rDim?.32:1});
     const nodes=r.list.slice(0,8).map(s=>({kind:'s',v:s})).concat(r.terms.slice(0,8).map(tm=>({kind:'t',v:tm})));
     const termSeen=new Set();

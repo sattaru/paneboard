@@ -498,7 +498,7 @@ def _term_status(raw):
 class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
                  outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
-                 agy_transcript_path=None):
+                 agy_transcript_path=None, extra_rows=None, repo_paths=None):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
         self.terminal_rows = terminal_rows
         self.external_rows = external_rows
@@ -507,8 +507,193 @@ class LiveFeed:
         self.reply_states = reply_states
         self.can_reply = can_reply
         self.agy_transcript_path = agy_transcript_path
+        self.extra_rows = extra_rows
+        self.repo_paths = repo_paths
         self._cache = {}  # path -> (size, mtime_ns, parsed)
+        self._repo_cache = (0.0, [])  # (ts, repos_list)
         self._lock = threading.Lock()
+
+    def _git_ro(self, repo_path, args, timeout=3):
+        """Run a read-only git command with --no-optional-locks and bounded timeout."""
+        kw = {
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.DEVNULL,
+            "stdin": subprocess.DEVNULL,
+            "timeout": timeout,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            res = subprocess.run(["git", "--no-optional-locks", "-C", repo_path] + list(args), **kw)
+            return res.stdout if res.returncode == 0 else ""
+        except Exception:  # noqa: BLE001
+            return ""
+
+    def _gh_commits(self, slug, now):
+        """Read-only GitHub commits heartbeat via `gh api` (cached 60s, zero writes)."""
+        cache = getattr(self, "_gh_cache", None)
+        if cache is None:
+            cache = self._gh_cache = {}
+        hit = cache.get(slug)
+        if hit and now - hit[0] < 60.0:
+            return hit[1]
+        if not shutil.which("gh"):
+            return None
+        kw = {
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.DEVNULL,
+            "stdin": subprocess.DEVNULL,
+            "timeout": 6,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+        }
+        if os.name == "nt":
+            kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+        try:
+            res = subprocess.run(["gh", "api", "repos/%s/commits?per_page=8" % slug], **kw)
+            if res.returncode != 0 or not res.stdout.strip():
+                return None
+            data = json.loads(res.stdout)
+            if not isinstance(data, list):
+                return None
+        except Exception:  # noqa: BLE001
+            return None
+        commits = []
+        for item in data[:8]:
+            if not isinstance(item, dict):
+                continue
+            sha = str(item.get("sha") or "")[:12]
+            cm = item.get("commit") if isinstance(item.get("commit"), dict) else {}
+            au = cm.get("author") if isinstance(cm.get("author"), dict) else {}
+            author = str(au.get("name") or (item.get("author") or {}).get("login") or "unknown")
+            cts = _ts(au.get("date"))
+            age_s = int(max(0, now - cts)) if cts > 0 else None
+            subj = str(cm.get("message") or "").splitlines()[0] if cm.get("message") else ""
+            commits.append({
+                "sha": sha,
+                "author": self.safe_text(author, 48),
+                "age": age_s,
+                "subject": self.safe_text(subj, 140),
+            })
+        last = commits[0] if commits else None
+        last_age = last["age"] if last else None
+        committing_now = bool(last_age is not None and last_age <= 7200)
+        active = bool(committing_now or (last_age is not None and last_age <= WINDOW_SECS))
+        rec = {
+            "name": self.safe_text(slug, 60),
+            "branch": "remote",
+            "dirtyCount": 0,
+            "active": active,
+            "committingNow": committing_now,
+            "lastCommitAge": last_age,
+            "lastAuthor": last["author"] if last else "",
+            "lastSubject": last["subject"] if last else "",
+            "commits": commits,
+        }
+        cache[slug] = (now, rec)
+        return rec
+
+    def _scan_repo_activity(self, now):
+        """Inspect tracked git repos, folders of repos, and GitHub URLs for recent commits (cached 15s, read-only)."""
+        if not callable(self.repo_paths):
+            return []
+        if now - self._repo_cache[0] < 15.0:
+            return self._repo_cache[1]
+        try:
+            raw_targets = list(self.repo_paths() or [])
+        except Exception:  # noqa: BLE001
+            return self._repo_cache[1]
+        gh_url_re = re.compile(r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})(?:\.git)?/?$")
+        gh_slug_re = re.compile(r"^([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})$")
+        skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
+        local_paths = []
+        gh_slugs = []
+
+        def _walk_repos(root_dir, depth=0):
+            if depth > 3 or len(local_paths) >= 40:
+                return
+            if os.path.exists(os.path.join(root_dir, ".git")):
+                local_paths.append(root_dir)
+                return
+            try:
+                for entry in os.scandir(root_dir):
+                    if len(local_paths) >= 40:
+                        break
+                    if entry.is_dir(follow_symlinks=False) and entry.name not in skip_dirs and not entry.name.startswith("."):
+                        _walk_repos(entry.path, depth + 1)
+            except OSError:
+                pass
+
+        for t in raw_targets:
+            if not isinstance(t, str) or not t.strip():
+                continue
+            s = t.strip()
+            m = gh_url_re.match(s) or gh_slug_re.match(s)
+            if m and not os.path.isdir(s):
+                slug = m.group(1).removesuffix(".git")
+                if slug not in gh_slugs:
+                    gh_slugs.append(slug)
+                continue
+            if os.path.isdir(s):
+                _walk_repos(s, 0)
+        seen = set()
+        out = []
+        for rp in local_paths[:40]:
+            norm = os.path.normpath(rp)
+            if norm.lower() in seen:
+                continue
+            seen.add(norm.lower())
+            name = os.path.basename(norm) or norm
+            parent_folder = os.path.basename(os.path.dirname(norm)) or ""
+            branch = self._git_ro(norm, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
+            if not branch:
+                continue
+            status_raw = self._git_ro(norm, ["status", "--porcelain"])
+            dirty_count = sum(1 for ln in status_raw.splitlines() if ln.strip())
+            log_raw = self._git_ro(norm, ["log", "-n", "8", "--format=%h%x1f%an%x1f%at%x1f%s"])
+            commits = []
+            for ln in log_raw.splitlines():
+                parts = ln.split("\x1f")
+                if len(parts) < 4:
+                    continue
+                sha, author, cts_s, subj = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+                try:
+                    cts = float(cts_s)
+                except ValueError:
+                    cts = 0.0
+                age_s = int(max(0, now - cts)) if cts > 0 else None
+                commits.append({
+                    "sha": sha[:12],
+                    "author": self.safe_text(author, 48),
+                    "age": age_s,
+                    "subject": self.safe_text(subj, 140),
+                })
+            last = commits[0] if commits else None
+            last_age = last["age"] if last else None
+            committing_now = bool(dirty_count > 0 or (last_age is not None and last_age <= 7200))
+            active = bool(committing_now or (last_age is not None and last_age <= WINDOW_SECS))
+            out.append({
+                "name": self.safe_text(name, 60),
+                "folder": self.safe_text(parent_folder, 60),
+                "branch": self.safe_text(branch, 60),
+                "dirtyCount": dirty_count,
+                "active": active,
+                "committingNow": committing_now,
+                "lastCommitAge": last_age,
+                "lastAuthor": last["author"] if last else "",
+                "lastSubject": last["subject"] if last else "",
+                "commits": commits,
+            })
+        for slug in gh_slugs[:10]:
+            rec = self._gh_commits(slug, now)
+            if rec:
+                out.append(rec)
+        self._repo_cache = (now, out)
+        return out
 
     def _parse(self, path, st):
         c = self._cache.get(path)
@@ -700,6 +885,30 @@ class LiveFeed:
                     "calls": n_calls, "tokens": n_tok, "files": len(touched), "subagents": a_subs, "tool": a_tool,
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
+            if callable(self.extra_rows):
+                try:
+                    ex_rows = self.extra_rows() or []
+                except Exception:  # noqa: BLE001
+                    ex_rows, errors = [], errors + 1
+                for r in ex_rows:
+                    age = now - _ts(r.get("lastActivity"))
+                    if age > WINDOW_SECS or len(sessions) >= MAX_SESSIONS:
+                        continue
+                    eid = str(r.get("id") or "")
+                    esrc = str(r.get("source") or "cursor")
+                    st = "working" if age <= WORKING_SECS else "dormant"
+                    pct, stage = progress_of(st)
+                    raw_cwd = str(r.get("cwd") or r.get("project") or "")
+                    repo_label = self.safe_text(_repo_name(raw_cwd, esrc), 60)
+                    rid = _match(raw_cwd, repo_label)
+                    sessions.append({
+                        "id": eid, "source": esrc,
+                        "repo": repo_label, "repoId": rid,
+                        "title": self.safe_text(r.get("title") or r.get("firstPrompt") or "(untitled)", 80),
+                        "note": "", "status": st, "age": int(max(0, age)),
+                        "fileNames": [], "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": "",
+                        "progress": pct, "stage": stage, "outcome": "", "commits": 0,
+                    })
             terminals = []
             if self.terminal_rows:
                 try:
@@ -761,7 +970,8 @@ class LiveFeed:
                 except Exception:  # noqa: BLE001
                     errors += 1
             can_reply = bool(self.can_reply()) if callable(self.can_reply) else bool(shutil.which("claude"))
-            return {"sessions": sessions, "terminals": terminals, "callsPerMin": calls, "tokensPerMin": tokens,
+            repos_act = self._scan_repo_activity(now)
+            return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,
                     "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply}
 
 
