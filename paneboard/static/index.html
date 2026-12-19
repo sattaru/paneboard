@@ -1293,7 +1293,7 @@ function applyTheme(){
     btn.setAttribute('aria-label',tip);
     btn.setAttribute('title',tip);
   }
-  if(typeof route==='function'&&route()==='live'){
+  if(document.getElementById('lvCanvas')){
     if(typeof lvPatch==='function')lvPatch();
     if(typeof lvDraw==='function')lvDraw(performance.now());
   }
@@ -6704,7 +6704,7 @@ function lvDraw(t){
   });
   g.restore();
   /* Pass 2: crisp screen-space pill labels on top of all stars & orbits with 2D collision avoidance */
-  const placed=[];
+  const placed=[{x:w-132,y:0,w:132,h:46},{x:0,y:h-34,w:w,h:34}];
   const hitsRect=rc=>placed.some(p=>rc.x<p.x+p.w+4&&rc.x+rc.w+4>p.x&&rc.y<p.y+p.h+3&&rc.y+rc.h+3>p.y);
   hubLabels.forEach(hl=>{
     const hasPct=typeof hl.pct==='number';

@@ -235,5 +235,18 @@ class LiveReplyManagerTest(unittest.TestCase):
             self.assertEqual(calls[0][3], work)
 
 
+class LiveStartupStaticTests(unittest.TestCase):
+    def test_apply_theme_does_not_call_route_before_routes_init(self):
+        from pathlib import Path
+        html = (Path(__file__).resolve().parent.parent / "paneboard" / "static" / "index.html").read_text(
+            encoding="utf-8"
+        )
+        start = html.index("function applyTheme(")
+        end = html.index("if(themeMQ){", start)
+        body = html[start:end]
+        self.assertNotIn("route()", body)
+        self.assertIn("lvCanvas", body)
+
+
 if __name__ == "__main__":
     unittest.main()

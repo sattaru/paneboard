@@ -17,6 +17,7 @@ Safety & privacy invariants:
   - Scrubs raw emails and masks secret patterns before returning any text.
 """
 import collections
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
@@ -29,7 +30,7 @@ from . import redact_patterns
 MAX_COMMITS = 400
 MAX_SUBDIR_SCAN = 25
 GIT_TIMEOUT = 20
-GH_TIMEOUT = 15
+GH_TIMEOUT = 10
 
 _GITHUB_URL_RE = re.compile(
     r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)"
@@ -228,21 +229,28 @@ def classify_commit(subject):
     return "general"
 
 
-def _analyze_local_repo(repo_path, days):
+def _analyze_local_repo(repo_path, days, known_slug=None):
     """Inspect a single local git repo read-only and return structured metrics."""
     name = _clean(os.path.basename(os.path.normpath(repo_path)) or "repo", 80)
     _, cur_branch = _git(repo_path, "branch", "--show-current")
-    _, total_head = _git(repo_path, "rev-list", "--count", "HEAD")
 
-    # Determine main/prod branch commit set
+    # Determine main/prod branch commit set in one ref lookup instead of 4 sequential spawns
     main_ref = "HEAD"
-    for cand in ("main", "master", "origin/main", "origin/master"):
-        rc, _ = _git(repo_path, "rev-parse", "--verify", "--quiet", cand)
-        if rc == 0:
-            main_ref = cand
-            break
+    rc_refs, refs_out = _git(
+        repo_path, "for-each-ref", "--format=%(refname:short)",
+        "refs/heads/main", "refs/heads/master",
+        "refs/remotes/origin/main", "refs/remotes/origin/master",
+    )
+    if rc_refs == 0 and refs_out:
+        found = set(refs_out.splitlines())
+        for cand in ("main", "master", "origin/main", "origin/master"):
+            if cand in found:
+                main_ref = cand
+                break
     _, main_raw = _git(repo_path, "rev-list", main_ref)
-    main_set = set(main_raw.splitlines()) if main_raw else set()
+    main_lines = main_raw.splitlines() if main_raw else []
+    main_set = set(main_lines)
+    total_head_count = len(main_lines)
 
     log_args = ["log", "--all", "--no-merges", "--format=COMMIT|%H|%h|%aI|%an|%s", "--numstat", "-n", str(MAX_COMMITS)]
     if days and days > 0:
@@ -288,14 +296,14 @@ def _analyze_local_repo(repo_path, days):
         "name": name,
         "branch": _clean(cur_branch or main_ref, 60),
         "mainRef": _clean(main_ref, 40),
-        "totalHeadCommits": int(total_head) if total_head.isdigit() else len(commits),
-        "githubSlug": _remote_github_slug(repo_path),
+        "totalHeadCommits": total_head_count or len(commits),
+        "githubSlug": known_slug if known_slug is not None else _remote_github_slug(repo_path),
         "commits": commits,
     }
 
 
 def _fetch_github_extras(slug, gh_runner=None):
-    """Best-effort read-only GitHub PRs and CI check runs via `gh` CLI. Never raises."""
+    """Best-effort read-only GitHub PRs and CI check runs via `gh` CLI (parallel). Never raises."""
     if not slug:
         return {"prs": [], "checks": [], "remoteCommits": [], "available": False}
     exe = shutil.which("gh") if gh_runner is None else "gh"
@@ -308,11 +316,25 @@ def _fetch_github_extras(slug, gh_runner=None):
         rc, out, _ = _run([exe, *args], timeout=GH_TIMEOUT)
         return rc, out
 
-    prs, checks = [], []
-    rc, out = run_gh(
+    pr_args = (
         "pr", "list", "-R", slug, "--state", "all", "--limit", "20",
         "--json", "number,title,state,author,createdAt,mergedAt,baseRefName",
     )
+    run_args = (
+        "run", "list", "-R", slug, "--limit", "15",
+        "--json", "name,status,conclusion,headBranch,event,createdAt,displayTitle",
+    )
+    if gh_runner is not None:
+        rc, out = run_gh(*pr_args)
+        rc2, out2 = run_gh(*run_args)
+    else:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            f_pr = pool.submit(run_gh, *pr_args)
+            f_run = pool.submit(run_gh, *run_args)
+            rc, out = f_pr.result()
+            rc2, out2 = f_run.result()
+
+    prs, checks = [], []
     if rc == 0 and out.strip():
         try:
             for item in json.loads(out):
@@ -331,10 +353,6 @@ def _fetch_github_extras(slug, gh_runner=None):
         except ValueError:
             pass
 
-    rc2, out2 = run_gh(
-        "run", "list", "-R", slug, "--limit", "15",
-        "--json", "name,status,conclusion,headBranch,event,createdAt,displayTitle",
-    )
     if rc2 == 0 and out2.strip():
         try:
             for item in json.loads(out2):
@@ -412,37 +430,47 @@ def analyze(target, days=30, known_repos=None, gh_runner=None):
     local_repos, gh_slug = resolve_target(target, known_repos=known_repos)
     repo_infos = []
     all_commits = []
+    gh_future = None
+    gh_pool = None
+    if gh_slug and gh_runner is None:
+        gh_pool = ThreadPoolExecutor(max_workers=1)
+        gh_future = gh_pool.submit(_fetch_github_extras, gh_slug)
 
-    if local_repos:
-        for rp in local_repos:
-            info = _analyze_local_repo(rp, days_int)
+    try:
+        if local_repos:
+            for i, rp in enumerate(local_repos):
+                kslug = gh_slug if (len(local_repos) == 1 and gh_slug) else None
+                info = _analyze_local_repo(rp, days_int, known_slug=kslug)
+                repo_infos.append({
+                    "name": info["name"],
+                    "branch": info["branch"],
+                    "mainRef": info["mainRef"],
+                    "commitsInWindow": len(info["commits"]),
+                    "totalHeadCommits": info["totalHeadCommits"],
+                    "githubSlug": info["githubSlug"],
+                })
+                all_commits.extend(info["commits"])
+            if not gh_slug and len(repo_infos) == 1:
+                gh_slug = repo_infos[0]["githubSlug"]
+            source_mode = "local"
+        elif gh_slug:
+            remote_commits = _fetch_remote_github_commits(gh_slug, days_int, gh_runner=gh_runner)
+            repo_name = gh_slug.split("/", 1)[1]
             repo_infos.append({
-                "name": info["name"],
-                "branch": info["branch"],
-                "mainRef": info["mainRef"],
-                "commitsInWindow": len(info["commits"]),
-                "totalHeadCommits": info["totalHeadCommits"],
-                "githubSlug": info["githubSlug"],
+                "name": repo_name,
+                "branch": "default",
+                "mainRef": "default",
+                "commitsInWindow": len(remote_commits),
+                "totalHeadCommits": len(remote_commits),
+                "githubSlug": gh_slug,
             })
-            all_commits.extend(info["commits"])
-        if not gh_slug and len(repo_infos) == 1:
-            gh_slug = repo_infos[0]["githubSlug"]
-        source_mode = "local"
-    elif gh_slug:
-        remote_commits = _fetch_remote_github_commits(gh_slug, days_int, gh_runner=gh_runner)
-        repo_name = gh_slug.split("/", 1)[1]
-        repo_infos.append({
-            "name": repo_name,
-            "branch": "default",
-            "mainRef": "default",
-            "commitsInWindow": len(remote_commits),
-            "totalHeadCommits": len(remote_commits),
-            "githubSlug": gh_slug,
-        })
-        all_commits.extend(remote_commits)
-        source_mode = "github"
-    else:
-        raise RepoInsightsError("not_found", "Could not resolve that repo path, folder, or GitHub URL.", 404)
+            all_commits.extend(remote_commits)
+            source_mode = "github"
+        else:
+            raise RepoInsightsError("not_found", "Could not resolve that repo path, folder, or GitHub URL.", 404)
+    finally:
+        if gh_pool is not None and not repo_infos:
+            gh_pool.shutdown(wait=False)
 
     all_commits.sort(key=lambda c: c.get("date") or "", reverse=True)
 
@@ -549,7 +577,11 @@ def analyze(target, days=30, known_repos=None, gh_runner=None):
         if cat_counts.get(cid, 0) > 0
     ]
 
-    gh = _fetch_github_extras(gh_slug, gh_runner=gh_runner)
+    if gh_future is not None:
+        gh = gh_future.result()
+        gh_pool.shutdown(wait=False)
+    else:
+        gh = _fetch_github_extras(gh_slug, gh_runner=gh_runner)
     checks = gh["checks"]
     checks_passed = sum(1 for c in checks if c["conclusion"] == "success")
     checks_failed = sum(1 for c in checks if c["conclusion"] in ("failure", "timed_out", "cancelled"))
