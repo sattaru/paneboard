@@ -7539,6 +7539,7 @@ function lvDraw(t){
   const ringX=Math.min(w*.34,Math.max(84,w/2-116*sc-28)),ringY=Math.min(h*.32,Math.max(70,h/2-88*sc-32));
   const hubLabels=[],nodeLabels=[];
   const bucketLabels=[];
+  const orbit=lvStill()?0:T*0.045;
   /* Compute spatial planet positions: cluster into project-bucket constellations when All projects view has linked projects */
   const posMap=new Map();
   const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvProjectBuckets(repos).filter(b=>b.repos.length>0):[];
@@ -7558,7 +7559,7 @@ function lvDraw(t){
       const topScr=toScr(bx,by-haloRY-4);
       bucketLabels.push({sx:topScr.x,sy:topScr.y,wx:bx,wy:by,id:b.id,title:b.name.toUpperCase().slice(0,narrow?14:22),meta:b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'%':''),col:bCol});
       b.repos.forEach((r,ri)=>{
-        const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn);
+        const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn)+orbit;
         const x=rn===1?bx:bx+Math.cos(ra)*subRX,y=rn===1?by:by+Math.sin(ra)*subRY;
         posMap.set(r.name,{x,y,sc:bn>1?Math.min(sc,.72):sc});
       });
@@ -7567,7 +7568,7 @@ function lvDraw(t){
   repos.forEach((r,i)=>{
     const pos=posMap.get(r.name);
     const rsc=pos?pos.sc:sc;
-    const a=-Math.PI/2+i*2*Math.PI/repos.length,one=repos.length===1;
+    const a=-Math.PI/2+i*2*Math.PI/repos.length+orbit,one=repos.length===1;
     const x=pos?pos.x:(one?cx:cx+Math.cos(a)*ringX),y=pos?pos.y:(one?cy:cy+Math.sin(a)*ringY);
     const hubCol=r.col||lvRepoCol(r.name,r.local);
     const rMatch=lvRepoMatchesFilter(r),rDim=LV.filter&&!rMatch;
