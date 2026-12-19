@@ -2038,7 +2038,7 @@ function vSettings(){
 }
 
 /* ---------- open items (live sources via serve.py) ---------- */
-const OI={data:null,loading:false,error:'',tab:'obsidian',q:'',wt:'all',loaded:false};
+const OI={data:null,loading:false,error:'',tab:'obsidian',q:'',wt:'all',loaded:false,stale:false};
 // Say what actually went wrong: a stopped server, a slow first scan, a server error and a bad reply need
 // different fixes, and "run serve.py" is only right for the first.
 function oiExplain(err,timedOut){
@@ -2050,9 +2050,13 @@ function oiExplain(err,timedOut){
   if(m==='bad payload')return 'The server answered with something that is not Paneboard data. Make sure serve.py (not another server) is running at '+pbOrigin()+'.';
   return 'Cannot reach serve.py. Run python serve.py in the Paneboard folder, then press Retry.';
 }
-function oiFetch(refresh,isRetry){
+function oiInvalidate(){
+  OI.data=null;OI.loaded=false;OI.error='';OI.stale=true;
+  if(!OI.loading&&location.protocol!=='file:')setTimeout(()=>oiFetch(true,false,true),0);
+}
+function oiFetch(refresh,isRetry,silent){
   if(OI.loading)return Promise.resolve();
-  OI.loading=true;OI.error='';if(route()==='open-items')render();
+  OI.loading=true;OI.stale=false;OI.error='';if(route()==='open-items')render();
   const ctl=typeof AbortController==='function'?new AbortController():null;
   let timedOut=false;
   const to=setTimeout(()=>{timedOut=true;ctl&&ctl.abort()},45000);
@@ -2063,8 +2067,9 @@ function oiFetch(refresh,isRetry){
     .finally(()=>{
       clearTimeout(to);OI.loading=false;OI.loaded=true;
       // One quiet retry for the common case: the page opened a moment before the server was ready.
-      if(OI.error&&!isRetry&&!OI.data){setTimeout(()=>oiFetch(refresh,true),2500)}
-      render();if(refresh&&!OI.error)toast('Open items refreshed');
+      if(OI.stale){OI.stale=false;setTimeout(()=>oiFetch(true,false,true),0)}
+      else if(OI.error&&!isRetry&&!OI.data){setTimeout(()=>oiFetch(refresh,true,silent),2500)}
+      render();if(refresh&&!OI.error&&!silent)toast('Open items refreshed');
     });
 }
 function oiTotals(){
@@ -2088,7 +2093,12 @@ function oiObsidianBody(){
   const list=(o.items||[]).filter(i=>oiMatch(q,i.text,i.file,i.heading));
   const by={};list.forEach(i=>{(by[i.file]=by[i.file]||[]).push(i)});
   const files=Object.keys(by);
-  if(!files.length)return oiState(q?'No matches':'No open items','Nothing unchecked in your TODO, Status Board and PROJECT notes.');
+  if(!files.length){
+    if(q)return oiState('No matches','No unchecked tasks in your connected vault match "'+OI.q.trim()+'".');
+    const vName=o.vaultLabel?(' in '+o.vaultLabel):'';
+    return oiState('No unchecked tasks found'+vName,'Open Items scans unchecked - [ ] markdown tasks across your connected vault. Add - [ ] checkboxes in your notes or search all vault notes in Settings.',false)
+      .replace('</div>','<div style="margin-top:12px"><a class="btn sm" href="#/settings">Search vault notes in Settings</a></div></div>');
+  }
   return files.map(f=>{
     const fi=(o.files||[]).find(x=>x.file===f)||{};
     let last=null;
@@ -2124,14 +2134,21 @@ function oiPanel(){
   if(!OI.data)return oiState('Loading open items','Scanning your notes, memory and worktrees. This can take a few seconds.');
   const src=OI.tab==='obsidian'?OI.data.obsidian:OI.tab==='memory'?OI.data.claudeMemory:OI.data.worktrees;
   if(!src)return oiState('No data','',true);
-  if(src.error)return oiHeader('')+oiState(src.configured===false?'Not configured':'This source failed',src.error,src.configured!==false);
+  if(src.error){
+    if(OI.tab==='obsidian'&&src.configured===false){
+      return oiHeader('')+oiState('Obsidian / Brain vault not configured',src.error,false)
+        .replace('</div>','<div style="margin-top:12px"><a class="btn sm primary" href="#/settings">Connect Obsidian / Brain vault in Settings</a></div></div>');
+    }
+    return oiHeader('')+oiState(src.configured===false?'Not configured':'This source failed',src.error,src.configured!==false);
+  }
   let count,body;
-  if(OI.tab==='obsidian'){count=src.openCount+' open · '+src.doneCount+' done in '+(src.files||[]).length+' files';body=oiObsidianBody()}
+  if(OI.tab==='obsidian'){count=(src.vaultLabel?src.vaultLabel+' · ':'')+src.openCount+' open · '+src.doneCount+' done in '+(src.files||[]).length+' files';body=oiObsidianBody()}
   else if(OI.tab==='memory'){count=src.openCount+' open memories';body=oiMemoryBody()}
   else{const c=src.counts||{};count=c.dirty+' dirty · '+c.unpushed+' unpushed · '+c.cleanPushed+' clean-pushed';body=oiWorktreeBody()}
   return oiHeader(count)+'<div id="oiBody">'+body+'</div>';
 }
 function vOpen(){
+  if(!OI.data&&!OI.loading&&!OI.error&&location.protocol!=='file:')setTimeout(()=>oiFetch(false,false,true),0);
   const T=[['obsidian','Obsidian'],['memory','Claude memory'],['worktrees','Worktrees']],t=oiTotals();
   const n={obsidian:t&&t.o,memory:t&&t.m,worktrees:t&&t.w};
   return '<h2 class="sr">Open items</h2><section class="card s12" aria-labelledby="hOi"><div class="page-h"><h2 id="hOi">Open items</h2>'+
@@ -5769,6 +5786,7 @@ function brSave(){
     BR.msg='Connected and scanned '+nc+' note'+(nc===1?'':'s')+'.';
     brSyncDraftFromCfg(r.j);
     BR.sRes=null;BR.sErr='';
+    oiInvalidate();
     toast('Knowledge vault saved');
   }).catch(e=>{
     BR.ok=false;BR.msg=brExplain(e);
@@ -5786,6 +5804,7 @@ function brDisconnect(){
     BR.err='';BR.ok=true;BR.msg='Vault disconnected. Your local notes were not modified.';
     brSyncDraftFromCfg(BR.cfg);
     BR.q='';BR.sRes=null;BR.sErr='';
+    oiInvalidate();
     toast('Knowledge vault disconnected');
   }).catch(e=>{
     BR.ok=false;BR.msg=brExplain(e);

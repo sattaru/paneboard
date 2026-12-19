@@ -358,8 +358,21 @@ class BrainHttpEndpointTests(unittest.TestCase):
             "---\ntitle: RAG Pipeline\ntags: [rag, local]\n---\n"
             "# RAG Pipeline\nUses [[Knowledge Graph]] with key=sk-ant-HTTPDUMMY1234567890.\n",
         )
-        cls._old = (serve.BRAIN, set(serve.ALLOWED_ORIGINS), serve.log)
+        cls._old = (
+            serve.BRAIN,
+            serve.VAULT,
+            serve.MEMORY_DIR,
+            list(serve.REPOS),
+            serve.TOOLBOX_PATHS.vault_plugins,
+            set(serve.ALLOWED_ORIGINS),
+            serve.log,
+        )
         serve.BRAIN = brain_rag.BrainVaultStore(cls.cfg_path)
+        serve.VAULT = None
+        serve.MEMORY_DIR = None
+        serve.REPOS = []
+        serve.TOOLBOX_PATHS.vault_plugins = None
+        serve.invalidate_items_cache()
         serve.log = lambda msg: None
         cls.srv = _TestServer(("127.0.0.1", 0), serve.Handler)
         cls.port = cls.srv.server_address[1]
@@ -373,7 +386,17 @@ class BrainHttpEndpointTests(unittest.TestCase):
             cls.srv.shutdown()
             cls.srv.server_close()
             cls.thread.join(5)
-        serve.BRAIN, serve.ALLOWED_ORIGINS, serve.log = cls._old
+        (
+            serve.BRAIN,
+            serve.VAULT,
+            serve.MEMORY_DIR,
+            old_repos,
+            serve.TOOLBOX_PATHS.vault_plugins,
+            serve.ALLOWED_ORIGINS,
+            serve.log,
+        ) = cls._old
+        serve.REPOS = old_repos
+        serve.invalidate_items_cache()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
     def _req(self, method, path, body=None, token=None, extra_headers=None):
@@ -476,6 +499,95 @@ class BrainHttpEndpointTests(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(dres["ok"])
         self.assertFalse(dres["configured"])
+
+    def test_brain_vault_feeds_open_items_and_invalidates_cache(self):
+        tok = self._csrf()
+        vault = os.path.join(self.tmp, "tasks-vault")
+        os.makedirs(os.path.join(vault, ".obsidian", "plugins", "sample-plugin"))
+        os.makedirs(os.path.join(vault, ".trash"))
+
+        # Ignored task inside .trash must not appear.
+        _write(os.path.join(vault, ".trash", "discarded.md"), "- [ ] Should not appear\n")
+
+        # Regular note (not named todo/status board/PROJECT.md) with various checkbox styles,
+        # a fenced code block checkbox (ignored), and a secret (redacted).
+        _write(
+            os.path.join(vault, "daily", "sprint-notes.md"),
+            "# Sprint Plan sk-ant-HEADINGDUMMY12345678\n\n"
+            "- [ ] Review caching strategy with token=ghp_DUMMYTASKTOKEN1234567890\n"
+            "* [ ] Benchmark incremental scan\n"
+            "1. [ ] Document fallback behavior\n"
+            "- [x] Ship initial endpoint\n"
+            "```md\n"
+            "- [ ] Inside code fence should be ignored\n"
+            "```\n",
+        )
+        # Priority TODO note should be prioritized first in files/items ordering.
+        _write(
+            os.path.join(vault, "TODO.md"),
+            "# Backlog\n- [ ] Wire Brain vault into Open Items\n- [X] Done item\n",
+        )
+        # Plain note with no checkboxes should not clutter files list.
+        _write(os.path.join(vault, "reference.markdown"), "# Reference\nNo tasks here.\n")
+
+        # 1. Prime /api/items cache while unconfigured.
+        serve.BRAIN.delete()
+        serve.invalidate_items_cache()
+        code, before = self._req("GET", "/api/items")
+        self.assertEqual(code, 200)
+        self.assertEqual(before["obsidian"]["status"], "not_configured")
+        self.assertFalse(before["obsidian"]["configured"])
+
+        # 2. Configure vault via POST /api/brain -> immediately invalidates /api/items cache & updates toolbox path.
+        code, cfg_res = self._req(
+            "POST",
+            "/api/brain",
+            body={"path": vault, "label": "Engineering Vault", "kind": "obsidian"},
+            token=tok,
+        )
+        self.assertEqual(code, 200)
+        self.assertTrue(cfg_res["ok"])
+        self.assertTrue(
+            serve.TOOLBOX_PATHS.vault_plugins
+            and serve.TOOLBOX_PATHS.vault_plugins.endswith(os.path.join(".obsidian", "plugins"))
+        )
+
+        # 3. GET /api/items WITHOUT ?refresh=1 immediately reflects tasks from both TODO.md and regular notes.
+        code, after = self._req("GET", "/api/items")
+        self.assertEqual(code, 200)
+        obs = after["obsidian"]
+        self.assertTrue(obs["configured"])
+        self.assertEqual(obs["vaultLabel"], "Engineering Vault")
+        self.assertNotIn(self.tmp, json.dumps(obs))  # never leaks full local path
+        self.assertEqual(obs["openCount"], 4)
+        self.assertEqual(obs["doneCount"], 2)
+        self.assertEqual([f["file"] for f in obs["files"]], ["TODO.md", "daily/sprint-notes.md"])
+        self.assertEqual(obs["items"][0]["file"], "TODO.md")
+        texts = [it["text"] for it in obs["items"]]
+        self.assertIn("Wire Brain vault into Open Items", texts)
+        self.assertIn("Benchmark incremental scan", texts)
+        self.assertIn("Document fallback behavior", texts)
+        self.assertFalse(any("code fence" in t for t in texts))
+        self.assertFalse(any("Should not appear" in t for t in texts))
+
+        # Secrets in heading and task text are redacted.
+        sprint_items = [it for it in obs["items"] if it["file"] == "daily/sprint-notes.md"]
+        self.assertEqual(len(sprint_items), 3)
+        self.assertNotIn("sk-ant-HEADINGDUMMY12345678", sprint_items[0]["heading"])
+        self.assertIn("[redacted]", sprint_items[0]["heading"])
+        self.assertNotIn("ghp_DUMMYTASKTOKEN1234567890", sprint_items[0]["text"])
+        self.assertIn("[redacted]", sprint_items[0]["text"])
+
+        # 4. DELETE /api/brain immediately clears cache back to not_configured (no ?refresh=1 needed).
+        code, del_res = self._req("DELETE", "/api/brain", token=tok)
+        self.assertEqual(code, 200)
+        self.assertTrue(del_res["ok"])
+        self.assertIsNone(serve.TOOLBOX_PATHS.vault_plugins)
+
+        code, cleared = self._req("GET", "/api/items")
+        self.assertEqual(code, 200)
+        self.assertEqual(cleared["obsidian"]["status"], "not_configured")
+        self.assertFalse(cleared["obsidian"]["configured"])
 
 
 if __name__ == "__main__":

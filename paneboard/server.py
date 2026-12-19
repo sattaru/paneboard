@@ -32,6 +32,7 @@ from . import ics
 from . import impact_summary
 from . import jira_feed
 from . import live
+from . import redact_patterns
 from . import repo_insights
 from . import session_insights
 from . import session_outcomes
@@ -77,13 +78,39 @@ ERR_STATUS = {"bad_url": 400, "bad_name": 400, "bad_request": 400, "blocked_host
 JIRA_STATUS = {"bad_request": 400, "rate_limited": 429}
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-# Personal sources are OFF (None / empty) until set in paneboard.config.json. Each scan then reports "not configured".
+# Personal sources are OFF (None / empty) until set in paneboard.config.json (or Settings -> Brain / Knowledge Vault).
 VAULT = CFG.obsidian_vault
 MEMORY_DIR = CFG.memory_dir
+
+
+def _effective_vault_info():
+    """Return (vault_path, vault_label) from Settings Brain vault if configured & existing, else startup VAULT."""
+    bp, blabel = BRAIN.configured_meta()
+    if bp:
+        return bp, blabel
+    if VAULT:
+        return VAULT, os.path.basename(VAULT.rstrip("/\\")) or VAULT
+    return None, ""
+
+
+def effective_vault():
+    """Active vault directory path: Settings Brain vault if configured & existing, else startup VAULT."""
+    vp, _lbl = _effective_vault_info()
+    return vp
+
+
+def _toolbox_vault_plugins():
+    env_vp = config.env("TOOLBOX_VAULT_PLUGINS")
+    if env_vp:
+        return env_vp
+    vp = effective_vault()
+    return os.path.join(vp, ".obsidian", "plugins") if vp else None
+
+
 # Toolbox detection reads folder NAMES only (PANEBOARD_TOOLBOX_* / DOCK_TOOLBOX_* are for tests). Nothing under these paths is ever written.
 _HOME = os.path.expanduser("~")
 TOOLBOX_PATHS = toolbox.Paths(
-    vault_plugins=config.env("TOOLBOX_VAULT_PLUGINS") or (VAULT + "/.obsidian/plugins" if VAULT else None),
+    vault_plugins=_toolbox_vault_plugins(),
     claude_skills=config.env("TOOLBOX_CLAUDE_SKILLS") or _HOME + "/.claude/skills",
     claude_plugins_json=config.env("TOOLBOX_CLAUDE_PLUGINS_JSON") or _HOME + "/.claude/plugins/installed_plugins.json",
     agy_skills=config.env("TOOLBOX_AGY_SKILLS") or _HOME + "/.gemini/config/skills",
@@ -105,13 +132,16 @@ def clip(s, n=MAX_TEXT):
 
 # ---------------------------------------------------------------- obsidian
 SKIP_DIRS = {"blog-articles", "node_modules", ".obsidian"}
-BOX = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s+(.*\S)\s*$")
+OBSIDIAN_SKIP_DIRS = SKIP_DIRS | brain_rag.SKIP_DIRS
+OBSIDIAN_NOTE_EXTS = (".md", ".markdown")
+OBSIDIAN_MAX_READ_BYTES = 256 * 1024
+BOX = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s+(.*\S)\s*$")
 HEAD = re.compile(r"^\s{0,3}#{1,6}\s+(.*?)\s*#*\s*$")
 
 
 def wanted_note(name):
     low = name.lower()
-    if not low.endswith(".md"):
+    if not low.endswith(OBSIDIAN_NOTE_EXTS):
         return False
     return "todo" in low or "status board" in low or name == "PROJECT.md"
 
@@ -123,48 +153,106 @@ def not_configured(what, key):
 
 
 def scan_obsidian():
-    if not VAULT:
-        return not_configured("The Obsidian source", "sources.obsidian.vault")
+    vault, vault_label = _effective_vault_info()
+    if not vault:
+        return not_configured("The Obsidian / Brain vault", "Settings -> Brain / Knowledge Vault or sources.obsidian.vault")
+    if not os.path.isdir(vault):
+        return {
+            "error": "Configured Obsidian / Brain vault folder was not found on disk.",
+            "configured": True,
+            "status": "missing",
+            "vaultLabel": redact_patterns.mask(vault_label, "[redacted]"),
+            "items": [],
+            "files": [],
+            "openCount": 0,
+            "doneCount": 0,
+        }
+    vault_root = os.path.realpath(vault)
     items, files = [], []
     open_n = done_n = 0
-    for root, dirs, names in os.walk(VAULT):
-        dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+    files_seen = 0
+    seen_real = set()
+    max_files = brain_rag.MAX_SCAN_FILES
+
+    for root, dirs, names in os.walk(vault_root, followlinks=False):
+        kept_dirs = []
+        for d in dirs:
+            if d.lower() in OBSIDIAN_SKIP_DIRS:
+                continue
+            full_d = os.path.join(root, d)
+            if os.path.islink(full_d) or not brain_rag._is_within_root(full_d, vault_root):
+                continue
+            kept_dirs.append(d)
+        kept_dirs.sort(key=str.lower)
+        dirs[:] = kept_dirs
+
         for name in names:
-            if not wanted_note(name):
+            if files_seen >= max_files:
+                break
+            files_seen += 1
+            if not name.lower().endswith(OBSIDIAN_NOTE_EXTS):
                 continue
             path = os.path.join(root, name)
-            rel = os.path.relpath(path, VAULT).replace("\\", "/")
+            if not brain_rag._is_within_root(path, vault_root):
+                continue
+            try:
+                real = os.path.realpath(path)
+            except OSError:
+                continue
+            norm_real = os.path.normcase(real)
+            if norm_real in seen_real or not os.path.isfile(real):
+                continue
+            seen_real.add(norm_real)
+            rel = os.path.relpath(path, vault_root).replace("\\", "/")
             o = d = 0
             heading = ""
             fence = False
             try:
-                with open(path, encoding="utf-8", errors="replace") as fh:
-                    for ln, line in enumerate(fh, 1):
-                        if line.lstrip().startswith(("```", "~~~")):
-                            fence = not fence
-                            continue
-                        if fence:
-                            continue
-                        h = HEAD.match(line)
-                        if h:
-                            heading = clip(h.group(1), 120)
-                            continue
-                        m = BOX.match(line)
-                        if not m:
-                            continue
-                        if m.group(1) == " ":
-                            o += 1
-                            items.append({"text": clip(re.sub(r"\*\*|__|`", "", m.group(2))), "file": rel, "line": ln,
-                                          "heading": heading, "done": False})
-                        else:
-                            d += 1
+                with open(real, "rb") as fh:
+                    raw = fh.read(OBSIDIAN_MAX_READ_BYTES)
+                text = raw.decode("utf-8", errors="replace")
+                for ln, line in enumerate(text.splitlines(), 1):
+                    if line.lstrip().startswith(("```", "~~~")):
+                        fence = not fence
+                        continue
+                    if fence:
+                        continue
+                    h = HEAD.match(line)
+                    if h:
+                        heading = clip(redact_patterns.mask(h.group(1), "[redacted]"), 120)
+                        continue
+                    m = BOX.match(line)
+                    if not m:
+                        continue
+                    if m.group(1) == " ":
+                        o += 1
+                        clean_txt = clip(redact_patterns.mask(re.sub(r"\*\*|__|`", "", m.group(2)), "[redacted]"))
+                        items.append({"text": clean_txt, "file": rel, "line": ln,
+                                      "heading": heading, "done": False})
+                    else:
+                        d += 1
             except OSError:
                 continue
-            files.append({"file": rel, "open": o, "done": d})
+            is_prio = wanted_note(name)
+            if o > 0 or d > 0 or is_prio:
+                files.append({"file": rel, "open": o, "done": d})
             open_n += o
             done_n += d
-    files.sort(key=lambda f: (-f["open"], f["file"].lower()))
-    return {"items": items, "files": files, "openCount": open_n, "doneCount": done_n}
+        if files_seen >= max_files:
+            break
+
+    files.sort(key=lambda f: (0 if (wanted_note(os.path.basename(f["file"])) and f["open"] > 0) else 1,
+                              -f["open"], f["file"].lower()))
+    file_rank = {f["file"]: idx for idx, f in enumerate(files)}
+    items.sort(key=lambda it: (file_rank.get(it["file"], len(files)), it["line"]))
+    return {
+        "configured": True,
+        "vaultLabel": redact_patterns.mask(vault_label, "[redacted]"),
+        "items": items,
+        "files": files,
+        "openCount": open_n,
+        "doneCount": done_n,
+    }
 
 
 # ------------------------------------------------------------ claude memory
@@ -452,8 +540,16 @@ def scan_worktrees():
 
 
 # ------------------------------------------------------------------- cache
-_cache = {"at": 0.0, "data": None}
+_cache = {"at": 0.0, "data": None, "gen": 0}
 _lock = threading.Lock()
+
+
+def invalidate_items_cache():
+    """Invalidate the /api/items cache so the next request rescans immediately (e.g. after vault change)."""
+    with _lock:
+        _cache["at"] = 0.0
+        _cache["data"] = None
+        _cache["gen"] += 1
 
 
 def build():
@@ -474,9 +570,12 @@ def _rebuild():
     global _building
     try:
         with _build_lock:
+            with _lock:
+                gen = _cache["gen"]
             data = build()
             with _lock:
-                _cache.update(at=time.time(), data=data)
+                if _cache["gen"] == gen:
+                    _cache.update(at=time.time(), data=data)
     finally:
         _building = False
 
@@ -500,9 +599,11 @@ def get_items(refresh):
             have, age = _cache["data"], time.time() - _cache["at"]
             if have and not refresh and age < CACHE_TTL:
                 return have
+            gen = _cache["gen"]
         data = build()
         with _lock:
-            _cache.update(at=time.time(), data=data)
+            if _cache["gen"] == gen:
+                _cache.update(at=time.time(), data=data)
         return data
 
 
@@ -2839,10 +2940,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if kind == "brain_set":
                 st = BRAIN.configure(body.get("path"), body.get("label", ""), body.get("kind", "obsidian"))
+                TOOLBOX_PATHS.vault_plugins = _toolbox_vault_plugins()
+                invalidate_items_cache()
                 self._json(200, dict(st, ok=True))
                 return
             if kind == "brain_del":
                 st = BRAIN.delete()
+                TOOLBOX_PATHS.vault_plugins = _toolbox_vault_plugins()
+                invalidate_items_cache()
                 self._json(200, dict(st, ok=True))
                 return
             if kind == "jira_refresh":

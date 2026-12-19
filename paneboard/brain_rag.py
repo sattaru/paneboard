@@ -525,6 +525,23 @@ class BrainVaultStore:
             cfg = self._read_config()
         return self._build_status(cfg)
 
+    def configured_meta(self):
+        """Return (path, label) when a vault is configured and exists on disk, else (None, '')."""
+        with self._lock:
+            cfg = self._read_config()
+        if not cfg:
+            return None, ""
+        raw_path = cfg["path"]
+        if not os.path.isdir(raw_path):
+            return None, ""
+        label = cfg["label"] or os.path.basename(raw_path.rstrip("/\\")) or raw_path
+        return raw_path, label
+
+    def configured_path(self):
+        """Return configured vault directory path if it exists on disk, else None."""
+        path, _label = self.configured_meta()
+        return path
+
     def search(self, query, limit=DEFAULT_SEARCH_LIMIT):
         with self._lock:
             cfg = self._read_config()

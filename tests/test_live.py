@@ -405,6 +405,10 @@ console.log(JSON.stringify(bad));
             "calWrite('DELETE','/api/brain')",
             "/api/brain/search?q=",
             "brainSection()+w4SafetySection()+ciSection()+jiSection()",
+            "function oiInvalidate(",
+            "oiInvalidate();",
+            "Connect Obsidian / Brain vault in Settings",
+            "Search vault notes in Settings",
         ):
             self.assertIn(tok, self.html, tok)
 
