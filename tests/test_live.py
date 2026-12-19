@@ -137,6 +137,33 @@ class LiveUiStaticTest(unittest.TestCase):
         self.assertIn("Go do it", self.html)
         self.assertIn("tmConfirmOpen(", self.html)
 
+    def test_live_view_theme_switcher(self):
+        for tok in (
+            "Orbital Solar System",
+            "Shipping Harbor &amp; Docks",
+            "Neural Synapse Graph",
+            "Metro Transit Map",
+            "Mission Control Radar",
+            'aria-label="Live view theme"',
+            'data-lv="scene"',
+            "paneboard.lvScene",
+            "function lvSetScene(",
+            "function lvPaintHarbor(",
+            "function lvPaintSynapse(",
+            "function lvSynapseModel(",
+            "sc==='synapse'",
+            "id==='synapse'",
+            "function lvRepoMotion(",
+            "No repos in the harbor",
+            "No repos in this view",
+            "No repos in the network.",
+            "function lvPaintMetro(",
+            "function lvPaintRadar(",
+            "No repos on the map.",
+            "No repos on the scope.",
+        ):
+            self.assertIn(tok, self.html, tok)
+
     def test_mute_archive_planets_and_sessions_controls(self):
         for tok in ("paneboard.lvHidden", "function lvHideRepo(", "function lvUnhideRepo(",
                     "function lvHideSess(", "function lvMutedSide(", 'data-lv="hideRepo"',
@@ -275,6 +302,15 @@ class ProjectRepoBucketsAndPolishRegressionTests(unittest.TestCase):
             'data-act="editProjRepos"',
             'data-act="projRmRepo"',
             'data-act="pRepoToggle"',
+            "function lvInspectHtml(",
+            "Last 10 commits",
+            "Contributors",
+            "Connected agents",
+            "No commits found in this repo.",
+            "No contributors in recent history.",
+            "No linked AI agent.",
+            "Tokens and cost are unavailable for this commit.",
+            "Tokens and cost are unavailable for this agent.",
             "function lvProjectBuckets(",
             "function lvBucketsHtml(",
             "function lvToggleProj(",
@@ -444,6 +480,228 @@ console.log(JSON.stringify(bad));
             r = subprocess.run(["node", p], capture_output=True, text=True, timeout=30)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(json.loads(r.stdout.strip().splitlines()[-1]), [])
+
+
+class RepoInspectTests(unittest.TestCase):
+    def test_author_redaction_encoding_and_path_match(self):
+        self.assertEqual(live.redact_author("secret@example.com"), "redacted")
+        self.assertEqual(live.redact_author("Ada <secret@example.com>"), "Ada")
+        self.assertNotIn("@", live.redact_author("Ada Lovelace <secret@example.com>"))
+        self.assertEqual(
+            live.encode_cursor_project(r"C:\Users\sample.user\Documents\repo").lower(),
+            "c-users-sample-user-documents-repo",
+        )
+        repo_a = os.path.join(tempfile.gettempdir(), "repo-a")
+        repo_b = os.path.join(tempfile.gettempdir(), "repo-b")
+        parent = tempfile.gettempdir()
+        self.assertIsNone(live.match_agent_to_repo("", "", [repo_a, repo_b]))
+        self.assertIsNone(live.match_agent_to_repo("repo-a", "", [repo_a, repo_b]))
+        self.assertIsNone(live.match_agent_to_repo(parent, "", [repo_a, repo_b]))
+        inside = live.match_agent_to_repo(os.path.join(repo_a, "sub"), "", [repo_a, repo_b])
+        self.assertEqual(inside, (0, "cwd is inside this repo"))
+        exact = live.match_agent_to_repo(repo_a, "", [repo_b, repo_a])
+        self.assertEqual(exact[0], 1)
+        self.assertEqual(exact[1], "cwd matches this repo")
+        encoded = live.match_agent_to_repo("", live.encode_cursor_project(repo_b), [repo_a, repo_b])
+        self.assertEqual(encoded, (1, "cursor project folder encodes this repo path"))
+
+    def test_usage_scan_cost_and_heuristics(self):
+        self.assertEqual(live.estimate_inspect_cost(1000000, 0, 0, 0), 3.0)
+        self.assertEqual(live.estimate_inspect_cost(10000, 2000, 0, 0), 0.06)
+        self.assertIsNone(live.estimate_inspect_cost(0, 0, 0, 0))
+        none = live.usage_from_scan(None, 0)
+        self.assertIsNone(none["tokens"])
+        self.assertIn("unavailable", none["tokenBasis"].lower())
+        counted = live.usage_from_scan(None, 4)
+        self.assertEqual(counted["tokens"], 2000)
+        self.assertTrue(counted["tokensEstimated"])
+        self.assertIn("500", counted["tokenBasis"])
+        self.assertTrue(counted["costEstimated"])
+        self.assertEqual(counted["costUsd"], live.cost_from_aggregate(2000))
+        chars = live.usage_from_scan({"recorded": False, "text_chars": 40, "input": 0, "output": 0, "cache_read": 0, "cache_write": 0}, 9)
+        self.assertEqual(chars["tokens"], 10)
+        self.assertIn("characters/4", chars["tokenBasis"])
+        raw = "\n".join([
+            json.dumps({"message": {"id": "m1", "usage": {"input_tokens": 10000, "output_tokens": 2000, "cache_read_input_tokens": 50}}}),
+            json.dumps({"message": {"id": "m1", "usage": {"input_tokens": 10000, "output_tokens": 2000, "cache_read_input_tokens": 50}}}),
+        ]) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "tail.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(raw)
+            scan = live.scan_usage_tail(path)
+        self.assertEqual((scan["input"], scan["output"], scan["cache_read"]), (10000, 2000, 50))
+        recorded = live.usage_from_scan(scan, 4)
+        self.assertEqual(recorded["tokens"], 12050)
+        self.assertFalse(recorded["tokensEstimated"])
+        self.assertTrue(recorded["costEstimated"])
+        self.assertEqual(recorded["costUsd"], live.estimate_inspect_cost(10000, 2000, 50, 0))
+        self.assertIn("Not measured spend", recorded["costBasis"])
+
+    def test_log_parser_shortstat(self):
+        now = 1_700_000_000
+        raw = "abc1234\x1fAda Lovelace\x1f1699999000\x1fAdd inspect panel\n 2 files changed, 10 insertions(+), 3 deletions(-)\n\n" \
+              "def5678\x1fsecret@example.com\x1f1699998000\x1fHide the address\n"
+        commits = live.parse_inspect_log(raw, now)
+        self.assertEqual(len(commits), 2)
+        self.assertEqual(commits[0]["sha"], "abc1234")
+        self.assertEqual((commits[0]["files"], commits[0]["insertions"], commits[0]["deletions"]), (2, 10, 3))
+        self.assertEqual(commits[1]["author"], "redacted")
+        self.assertIsNone(commits[1]["files"])
+        rows = live.contributor_rows(commits)
+        self.assertEqual(rows[0]["name"], "Ada Lovelace")
+        self.assertNotIn("secret@example.com", json.dumps(rows))
+
+    def test_snapshot_links_agents_and_attributes_cost(self):
+        import shutil
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        sid = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        with tempfile.TemporaryDirectory() as td:
+            parent = os.path.join(td, "work")
+            repo_a = os.path.join(parent, "repo-a")
+            repo_b = os.path.join(parent, "repo-b")
+            os.makedirs(repo_a)
+            os.makedirs(os.path.join(repo_b, "sub"))
+            try:
+                self._git(repo_a, "init", "-b", "main")
+                self._git(repo_b, "init", "-b", "main")
+                self._commit(repo_a, "one.txt", "one", "Wire repo inspect")
+                self._commit(repo_a, "two.txt", "two", "Show contributor rollup")
+                self._commit(repo_a, "three.txt", "three", "Hide email authors", author="secret@example.com")
+                self._commit(repo_b, "docs.txt", "docs", "Document fees")
+            except AssertionError as exc:
+                self.skipTest("git commit unavailable: %s" % exc)
+            projects = os.path.join(td, "projects")
+            os.makedirs(os.path.join(projects, "p"))
+            stamp = datetime.now(timezone.utc).isoformat()
+            usage = {"input_tokens": 10000, "output_tokens": 2000}
+            rows = [
+                {"type": "user", "cwd": repo_a, "message": {"content": "inspect this repo"}},
+                {"type": "assistant", "timestamp": stamp, "message": {"id": "m1", "usage": usage, "content": [{"type": "text", "text": "Done."}]}},
+                {"type": "assistant", "timestamp": stamp, "message": {"id": "m1", "usage": usage, "content": [{"type": "text", "text": "Done."}]}},
+            ]
+            with open(os.path.join(projects, "p", sid + ".jsonl"), "w", encoding="utf-8") as fh:
+                fh.write("\n".join(json.dumps(r) for r in rows) + "\n")
+            codex_path = os.path.join(td, "codex.jsonl")
+            with open(codex_path, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps({"role": "assistant", "message": {"content": "a" * 40}}) + "\n")
+
+            now = time.time()
+
+            def extra_rows():
+                return [
+                    {"id": "cursor1234", "source": "cursor", "cwd": "", "projectDir": live.encode_cursor_project(repo_b),
+                     "title": "Refactor billing panel", "lastActivity": now, "startedAt": now - 30, "messageCount": 4},
+                    {"id": "codex12345", "source": "codex", "cwd": os.path.join(repo_b, "sub"), "projectDir": "",
+                     "title": "Explain the fee path", "lastActivity": now, "startedAt": now - 30, "messageCount": 0},
+                    {"id": "gemini1234", "source": "gemini", "cwd": "", "projectDir": "",
+                     "title": "No workspace path", "lastActivity": now, "messageCount": 9},
+                    {"id": "parent1234", "source": "copilot", "cwd": parent, "projectDir": "",
+                     "title": "Parent workspace", "lastActivity": now, "messageCount": 2},
+                ]
+
+            def extra_path(source, sid_):
+                if source == "codex" and sid_ == "codex12345":
+                    return codex_path
+                return None
+
+            feed = live.LiveFeed(
+                projects, list, lambda s, n: str(s)[:n],
+                extra_rows=extra_rows, repo_paths=lambda: [parent], extra_transcript_path=extra_path,
+            )
+            snap = feed.snapshot(now)
+            blob = json.dumps(snap)
+            agent_blob = json.dumps([r.get("agents") for r in snap["repos"]])
+            self.assertNotIn("secret@example.com", blob)
+            self.assertNotIn("hidden@example.com", blob)
+            self.assertNotIn(repo_a, blob)
+            self.assertNotIn("_path", blob)
+            self.assertNotIn("No workspace path", agent_blob)
+            self.assertNotIn("Parent workspace", agent_blob)
+            by_name = {r["name"]: r for r in snap["repos"]}
+            self.assertIn("repo-a", by_name)
+            self.assertIn("repo-b", by_name)
+            a = by_name["repo-a"]
+            self.assertEqual(len(a["commits"]), 3)
+            self.assertLessEqual(len(a["commits"]), 10)
+            top = a["commits"][0]
+            self.assertTrue(top["sha"])
+            self.assertTrue(top["subject"])
+            self.assertIsInstance(top["files"], int)
+            self.assertGreaterEqual(top["files"], 1)
+            names = {c["name"]: c["commits"] for c in a["contributors"]}
+            self.assertEqual(names.get("Ada Lovelace"), 2)
+            self.assertEqual(names.get("redacted"), 1)
+            self.assertEqual(len(a["agents"]), 1)
+            agent = a["agents"][0]
+            self.assertEqual(agent["providerName"], "Claude Code")
+            self.assertEqual(agent["status"], "working")
+            self.assertEqual(agent["matchReason"], "cwd matches this repo")
+            self.assertEqual(agent["tokens"], 12000)
+            self.assertFalse(agent["tokensEstimated"])
+            self.assertTrue(agent["costEstimated"])
+            self.assertEqual(agent["costUsd"], 0.06)
+            self.assertIn("Recorded usage", agent["tokenBasis"])
+            self.assertIn("Not measured spend", agent["costBasis"])
+            self.assertEqual(a["usage"]["tokens"], 12000)
+            self.assertFalse(a["usage"]["tokensEstimated"])
+            for commit in a["commits"]:
+                self.assertEqual(commit["tokens"], 4000)
+                self.assertTrue(commit["tokensEstimated"])
+                self.assertIn("even split", commit["tokenBasis"])
+                self.assertTrue(commit["costEstimated"])
+            b = by_name["repo-b"]
+            providers = sorted(agent["provider"] for agent in b["agents"])
+            self.assertEqual(providers, ["codex", "cursor"])
+            cursor = next(agent for agent in b["agents"] if agent["provider"] == "cursor")
+            codex = next(agent for agent in b["agents"] if agent["provider"] == "codex")
+            self.assertEqual(cursor["matchReason"], "cursor project folder encodes this repo path")
+            self.assertEqual(cursor["tokens"], 2000)
+            self.assertTrue(cursor["tokensEstimated"])
+            self.assertIn("500", cursor["tokenBasis"])
+            self.assertEqual(codex["matchReason"], "cwd is inside this repo")
+            self.assertEqual(codex["tokens"], 10)
+            self.assertTrue(codex["tokensEstimated"])
+            self.assertIn("characters/4", codex["tokenBasis"])
+            self.assertTrue(b["usage"]["tokensEstimated"])
+            self.assertEqual(b["usage"]["tokens"], 2010)
+            self.assertEqual(b["commits"][0]["tokens"], 2010)
+            self.assertTrue(b["commits"][0]["tokensEstimated"])
+            self.assertIn("even split", b["commits"][0]["tokenBasis"])
+
+    def _git(self, cwd, *args, env_extra=None):
+        import subprocess
+        env = os.environ.copy()
+        env.setdefault("GIT_AUTHOR_NAME", "Ada Lovelace")
+        env.setdefault("GIT_AUTHOR_EMAIL", "hidden@example.com")
+        env.setdefault("GIT_COMMITTER_NAME", "Ada Lovelace")
+        env.setdefault("GIT_COMMITTER_EMAIL", "hidden@example.com")
+        if env_extra:
+            env.update(env_extra)
+        proc = subprocess.run(
+            ["git", "-c", "user.name=Ada Lovelace", "-c", "user.email=hidden@example.com", "-c", "commit.gpgsign=false", "-C", cwd, *args],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            text=True, encoding="utf-8", errors="replace", env=env, timeout=20,
+        )
+        if proc.returncode != 0:
+            raise AssertionError("git %s failed: %s %s" % (args, proc.stdout, proc.stderr))
+        return proc.stdout
+
+    def _commit(self, repo, relname, content, msg, author=None):
+        full = os.path.join(repo, relname)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(content + "\n")
+        extra = None
+        if author:
+            extra = {
+                "GIT_AUTHOR_NAME": author,
+                "GIT_COMMITTER_NAME": author,
+                "GIT_AUTHOR_EMAIL": "hidden@example.com",
+                "GIT_COMMITTER_EMAIL": "hidden@example.com",
+            }
+        self._git(repo, "add", relname, env_extra=extra)
+        self._git(repo, "commit", "-m", msg, env_extra=extra)
 
 
 if __name__ == "__main__":

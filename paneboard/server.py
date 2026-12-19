@@ -1204,6 +1204,7 @@ live_feed = live.LiveFeed(
     agy_transcript_path=agy_sess.transcript_path,
     extra_rows=lambda: extra_sess.list_rows(),
     repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
+    extra_transcript_path=extra_sess.transcript_path,
 )
 live_cache = SWR(live_feed.snapshot, ttl=2)
 

@@ -495,10 +495,522 @@ def _term_status(raw):
     return "working"
 
 
+# Repo inspect: last commits, contributors, path-matched agents, and token/cost.
+# Dollar amounts are always API-equivalent estimates (same rates as impact_summary.py), never measured spend.
+INSPECT_COMMITS = 10
+INSPECT_HISTORY = 40
+INSPECT_RECENT_SECS = 2 * 3600
+INSPECT_COMMIT_PAD_BEFORE = 600
+INSPECT_COMMIT_PAD_AFTER = 1800
+INSPECT_MSG_TOKENS = 500
+INSPECT_COST_IN = 3.0
+INSPECT_COST_OUT = 15.0
+INSPECT_COST_READ = 0.30
+INSPECT_COST_WRITE = 3.75
+INSPECT_COST_BASIS = (
+    "Estimated API-equivalent cost ($3/1M input, $15/1M output, "
+    "$0.30/1M cache read, $3.75/1M cache write). Not measured spend."
+)
+INSPECT_CHAR_BASIS = (
+    "Estimate: characters/4 over text in the recent transcript tail. No usage record was found."
+)
+INSPECT_MSG_BASIS = (
+    "Estimate: message count from the transcript head times %d tokens. "
+    "No usage record and no readable text in the scanned tail. "
+    "%d is a rough per-message heuristic, not measured usage."
+) % (INSPECT_MSG_TOKENS, INSPECT_MSG_TOKENS)
+INSPECT_SPLIT_BASIS = (
+    "Output share unknown; 80% of the total is treated as input and 20% as output "
+    "(same fallback as the impact summary when only an aggregate token count exists)."
+)
+INSPECT_UNAVAILABLE = "Tokens and cost are unavailable for this agent."
+INSPECT_COMMIT_UNAVAILABLE = "Tokens and cost are unavailable for this commit."
+INSPECT_REPO_UNAVAILABLE = "Tokens and cost are unavailable for this repo."
+PROVIDER_NAMES = {
+    "claude": "Claude Code",
+    "agy": "Antigravity",
+    "codex": "Codex",
+    "cursor": "Cursor AI",
+    "cursor-bot": "Cursor Bot",
+    "cursor-build": "Cursor Build",
+    "grok-build": "Grok Build",
+    "gemini": "Gemini CLI",
+    "copilot": "GitHub Copilot",
+}
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+_SHORTSTAT_RE = re.compile(
+    r"(\d+)\s+files?\s+changed(?:,\s*(\d+)\s+insertions?\(\+\))?(?:,\s*(\d+)\s+deletions?\(-\))?"
+)
+_CURSOR_ENC_RE = re.compile(r"[^A-Za-z0-9]+")
+_USAGE_KEYS = (
+    "input_tokens", "output_tokens", "prompt_tokens", "completion_tokens",
+    "cache_read_input_tokens", "cache_read_tokens", "cache_creation_input_tokens",
+    "cache_creation_tokens",
+)
+
+
+def redact_author(name):
+    """Drop email addresses from a git author name. Names that are only an email become 'redacted'."""
+    s = str(name or "").strip()
+    if not s:
+        return "unknown"
+    s = _EMAIL_RE.sub(" ", s)
+    s = re.sub(r"[<>]", " ", s)
+    s = re.sub(r"\s+", " ", s).strip(" ,;|")
+    return s or "redacted"
+
+
+def encode_cursor_project(path):
+    """Encode a filesystem path the way Cursor names a project folder (non-alphanumerics become hyphens)."""
+    s = str(path or "").strip().replace("\\", "/").rstrip("/")
+    if not s:
+        return ""
+    return _CURSOR_ENC_RE.sub("-", s).strip("-")
+
+
+def norm_repo_path(path):
+    s = str(path or "").strip()
+    if not s:
+        return ""
+    s = os.path.normpath(s)
+    if os.name == "nt":
+        return s.replace("/", "\\").rstrip("\\").lower()
+    return s.rstrip("/")
+
+
+def path_within(child, parent):
+    if not child or not parent or child == parent:
+        return False
+    sep = "\\" if os.name == "nt" else "/"
+    return child.startswith(parent + sep)
+
+
+def path_label(path):
+    s = str(path or "").replace("\\", "/").rstrip("/")
+    parts = [p for p in s.split("/") if p and p != "."]
+    if not parts:
+        return ""
+    if len(parts) == 1:
+        return parts[0]
+    return parts[-2] + "/" + parts[-1]
+
+
+def match_agent_to_repo(cwd, project_dir, repo_paths):
+    """Return (index, reason) or None.
+
+    Matches only when the session has a real cwd or a Cursor-style project folder.
+    A parent workspace that contains more than one discovered repo is left unmatched.
+    """
+    cwd_n = norm_repo_path(cwd) if cwd and os.path.isabs(str(cwd).strip()) else ""
+    parent_reason = "this repo is the only repo inside the session workspace"
+    hits = []
+    if cwd_n:
+        for i, raw in enumerate(repo_paths or []):
+            rp = norm_repo_path(raw)
+            if not rp:
+                continue
+            if cwd_n == rp:
+                hits.append((len(rp), i, "cwd matches this repo"))
+            elif path_within(cwd_n, rp):
+                hits.append((len(rp), i, "cwd is inside this repo"))
+            elif path_within(rp, cwd_n):
+                hits.append((len(rp), i, parent_reason))
+        specific = [h for h in hits if h[2] != parent_reason]
+        if specific:
+            specific.sort(key=lambda h: (-h[0], h[1]))
+            return specific[0][1], specific[0][2]
+        parents = [h for h in hits if h[2] == parent_reason]
+        if len(parents) == 1:
+            return parents[0][1], parents[0][2]
+        if len(parents) > 1:
+            return None
+    pdir = str(project_dir or "").strip()
+    if pdir:
+        pdir_l = pdir.lower()
+        for i, raw in enumerate(repo_paths or []):
+            if not raw:
+                continue
+            enc = encode_cursor_project(raw).lower()
+            if enc and enc == pdir_l:
+                return i, "cursor project folder encodes this repo path"
+    return None
+
+
+def agent_status(age):
+    try:
+        age = float(age)
+    except (TypeError, ValueError):
+        age = 0
+    if age <= WORKING_SECS:
+        return "working"
+    if age <= INSPECT_RECENT_SECS:
+        return "recent"
+    return "idle"
+
+
+def estimate_inspect_cost(t_in, t_out, t_cr, t_cc):
+    """API-equivalent USD estimate. None when every token bucket is empty."""
+    inp, outp = max(0, int(t_in or 0)), max(0, int(t_out or 0))
+    cr, cc = max(0, int(t_cr or 0)), max(0, int(t_cc or 0))
+    if inp + outp + cr + cc <= 0:
+        return None
+    cost = (
+        inp * INSPECT_COST_IN + outp * INSPECT_COST_OUT + cr * INSPECT_COST_READ + cc * INSPECT_COST_WRITE
+    ) / 1000000.0
+    rounded = round(cost, 4)
+    if rounded == 0 and cost > 0:
+        rounded = round(cost, 6)
+    return rounded
+
+
+def cost_from_aggregate(total):
+    total = int(total or 0)
+    if total <= 0:
+        return None
+    est_out = int(total * 0.2)
+    est_in = max(0, total - est_out)
+    return estimate_inspect_cost(est_in, est_out, 0, 0)
+
+
+def _usage_parts(src):
+    if not isinstance(src, dict):
+        return (0, 0, 0, 0)
+    inp = _int(src.get("input_tokens")) or _int(src.get("prompt_tokens"))
+    outp = _int(src.get("output_tokens")) or _int(src.get("completion_tokens"))
+    cr = _int(src.get("cache_read_input_tokens")) or _int(src.get("cache_read_tokens"))
+    cc = _int(src.get("cache_creation_input_tokens")) or _int(src.get("cache_creation_tokens"))
+    return (inp, outp, cr, cc)
+
+
+def _usage_dict(obj):
+    if not isinstance(obj, dict):
+        return None
+    if isinstance(obj.get("usage"), dict):
+        return obj["usage"]
+    msg = obj.get("message")
+    if isinstance(msg, dict) and isinstance(msg.get("usage"), dict):
+        return msg["usage"]
+    if any(k in obj for k in _USAGE_KEYS):
+        return obj
+    return None
+
+
+def _event_text(obj):
+    if not isinstance(obj, dict):
+        return ""
+    msg = obj.get("message")
+    if isinstance(msg, dict):
+        content = msg.get("content")
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = []
+            for block in content:
+                if isinstance(block, str):
+                    parts.append(block)
+                elif isinstance(block, dict) and isinstance(block.get("text"), str):
+                    parts.append(block["text"])
+            return "\n".join(parts)
+    if isinstance(obj.get("content"), str):
+        return obj["content"]
+    if isinstance(msg, str):
+        return msg
+    return ""
+
+
+def scan_usage_tail(path, size=None):
+    """Sum recorded usage in the tail of a transcript. Also counts text characters for a chars/4 fallback."""
+    try:
+        if size is None:
+            size = os.path.getsize(path)
+        size = int(size or 0)
+    except (TypeError, ValueError, OSError):
+        return None
+    if size <= 0:
+        return None
+    off = max(0, size - TAIL_BYTES)
+    try:
+        with open(path, "rb") as fh:
+            fh.seek(off)
+            data = fh.read(TAIL_BYTES)
+    except OSError:
+        return None
+    lines = data.split(b"\n")
+    if off:
+        lines = lines[1:]
+    by_key = {}
+    anon_i = 0
+    chars = 0
+    for raw in lines:
+        if not raw.strip():
+            continue
+        try:
+            obj = json.loads(raw)
+        except ValueError:
+            continue
+        if not isinstance(obj, dict):
+            continue
+        text = _event_text(obj)
+        if text:
+            chars += len(text)
+        src = _usage_dict(obj)
+        parts = _usage_parts(src)
+        if not any(parts):
+            continue
+        msg = obj.get("message") if isinstance(obj.get("message"), dict) else {}
+        mid = msg.get("id") or obj.get("uuid") or obj.get("id")
+        step = obj.get("step_index")
+        if mid:
+            by_key[("id", str(mid))] = parts
+        elif isinstance(step, int) and not isinstance(step, bool):
+            by_key[("step", step)] = parts
+        else:
+            anon_i += 1
+            by_key[("line", anon_i)] = parts
+    acc = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "text_chars": chars, "recorded": False}
+    for inp, outp, cr, cc in by_key.values():
+        acc["input"] += inp
+        acc["output"] += outp
+        acc["cache_read"] += cr
+        acc["cache_write"] += cc
+    acc["recorded"] = (acc["input"] + acc["output"] + acc["cache_read"] + acc["cache_write"]) > 0
+    return acc
+
+
+def _positive_count(v):
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return 0
+    return n if n > 0 else 0
+
+
+def usage_from_scan(scan, message_count=0):
+    """Prefer recorded usage, then a chars/4 estimate, then a labeled message-count heuristic."""
+    unavailable = {
+        "tokens": None,
+        "tokensEstimated": False,
+        "tokenBasis": INSPECT_UNAVAILABLE,
+        "costUsd": None,
+        "costEstimated": False,
+        "costBasis": INSPECT_UNAVAILABLE,
+        "split": None,
+    }
+    if scan and scan.get("recorded"):
+        inp = int(scan.get("input") or 0)
+        outp = int(scan.get("output") or 0)
+        cr = int(scan.get("cache_read") or 0)
+        cc = int(scan.get("cache_write") or 0)
+        total = inp + outp + cr + cc
+        if total > 0:
+            return {
+                "tokens": total,
+                "tokensEstimated": False,
+                "tokenBasis": "Recorded usage in the recent transcript tail (input + output + cache read + cache write).",
+                "costUsd": estimate_inspect_cost(inp, outp, cr, cc),
+                "costEstimated": True,
+                "costBasis": INSPECT_COST_BASIS,
+                "split": {"input": inp, "output": outp, "cache_read": cr, "cache_write": cc},
+            }
+    chars = int(scan.get("text_chars") or 0) if isinstance(scan, dict) else 0
+    if chars > 0:
+        est = max(1, int(round(chars / 4.0)))
+        return {
+            "tokens": est,
+            "tokensEstimated": True,
+            "tokenBasis": INSPECT_CHAR_BASIS,
+            "costUsd": cost_from_aggregate(est),
+            "costEstimated": True,
+            "costBasis": INSPECT_SPLIT_BASIS + " " + INSPECT_COST_BASIS,
+            "split": None,
+        }
+    messages = _positive_count(message_count)
+    if messages > 0:
+        est = messages * INSPECT_MSG_TOKENS
+        return {
+            "tokens": est,
+            "tokensEstimated": True,
+            "tokenBasis": INSPECT_MSG_BASIS,
+            "costUsd": cost_from_aggregate(est),
+            "costEstimated": True,
+            "costBasis": INSPECT_SPLIT_BASIS + " " + INSPECT_COST_BASIS,
+            "split": None,
+        }
+    return unavailable
+
+
+def parse_inspect_log(raw, now):
+    """Parse `git log --pretty=format:%h%x1f%an%x1f%at%x1f%s --shortstat` into commit dicts."""
+    commits = []
+    cur = None
+
+    def flush(stats_line=None):
+        nonlocal cur
+        if not cur:
+            return
+        if stats_line:
+            matched = _SHORTSTAT_RE.search(stats_line)
+            if matched:
+                cur["files"] = int(matched.group(1))
+                cur["insertions"] = int(matched.group(2) or 0)
+                cur["deletions"] = int(matched.group(3) or 0)
+        commits.append(cur)
+        cur = None
+
+    for ln in str(raw or "").splitlines():
+        if "\x1f" in ln:
+            if cur:
+                flush()
+            parts = ln.split("\x1f")
+            if len(parts) < 4:
+                cur = None
+                continue
+            sha, author, cts_s, subj = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
+            try:
+                cts = float(cts_s)
+            except ValueError:
+                cts = 0.0
+            cur = {
+                "sha": sha[:12],
+                "author": redact_author(author),
+                "age": int(max(0, now - cts)) if cts > 0 else None,
+                "at": int(cts) if cts > 0 else None,
+                "subject": subj,
+                "files": None,
+                "insertions": None,
+                "deletions": None,
+            }
+        elif cur and ln.strip():
+            flush(ln)
+    if cur:
+        flush()
+    return commits[:INSPECT_HISTORY]
+
+
+def contributor_rows(commits):
+    counts = {}
+    for commit in commits:
+        name = str(commit.get("author") or "").strip() or "unknown"
+        counts[name] = counts.get(name, 0) + 1
+    rows = [{"name": name, "commits": count} for name, count in counts.items()]
+    rows.sort(key=lambda row: (-row["commits"], row["name"].lower()))
+    return rows[:12]
+
+
+def usage_rollup(agents):
+    real = est = 0
+    cost = 0.0
+    any_cost = any_real = any_est = False
+    for agent in agents or []:
+        tok = agent.get("tokens")
+        if tok is None:
+            continue
+        if agent.get("tokensEstimated"):
+            est += int(tok)
+            any_est = True
+        else:
+            real += int(tok)
+            any_real = True
+        if agent.get("costUsd") is not None:
+            cost += float(agent["costUsd"])
+            any_cost = True
+    if not any_real and not any_est:
+        return {
+            "tokens": None,
+            "tokensEstimated": False,
+            "tokenBasis": INSPECT_REPO_UNAVAILABLE,
+            "costUsd": None,
+            "costEstimated": False,
+            "costBasis": INSPECT_REPO_UNAVAILABLE,
+        }
+    if any_real and any_est:
+        basis = "Mix of recorded transcript usage (%d tokens) and estimates (%d tokens)." % (real, est)
+        estimated = True
+    elif any_est:
+        basis = "Estimate only. Each linked agent lists the basis."
+        estimated = True
+    else:
+        basis = "Sum of recorded usage in linked agents' recent transcript tails."
+        estimated = False
+    rounded = round(cost, 4) if any_cost else None
+    return {
+        "tokens": real + est,
+        "tokensEstimated": estimated,
+        "tokenBasis": basis,
+        "costUsd": rounded,
+        "costEstimated": bool(any_cost),
+        "costBasis": INSPECT_COST_BASIS if any_cost else INSPECT_REPO_UNAVAILABLE,
+    }
+
+
+def attribute_commit_usage(commits, agents):
+    """Evenly split each agent's tokens across commits inside that session's time window.
+
+    The split is always an estimate, even when the agent's own token total was recorded.
+    """
+    shares = [{"tokens": 0.0, "in": 0.0, "out": 0.0, "cr": 0.0, "cc": 0.0, "parts": []} for _ in commits]
+    for agent in agents or []:
+        tok = agent.get("tokens")
+        if not tok:
+            continue
+        try:
+            last = float(agent.get("_last") or 0)
+        except (TypeError, ValueError):
+            last = 0.0
+        if last <= 0:
+            continue
+        try:
+            start = float(agent.get("_started") or 0)
+        except (TypeError, ValueError):
+            start = 0.0
+        if start <= 0 or start > last:
+            start = last - INSPECT_RECENT_SECS
+        win_lo = start - INSPECT_COMMIT_PAD_BEFORE
+        win_hi = last + INSPECT_COMMIT_PAD_AFTER
+        idxs = [i for i, commit in enumerate(commits) if commit.get("at") and win_lo <= commit["at"] <= win_hi]
+        if not idxs:
+            continue
+        n = len(idxs)
+        split = agent.get("_split") if isinstance(agent.get("_split"), dict) else None
+        split_total = 0
+        if split:
+            split_total = int(split.get("input") or 0) + int(split.get("output") or 0) + int(split.get("cache_read") or 0) + int(split.get("cache_write") or 0)
+        kind = "estimated" if agent.get("tokensEstimated") or not split_total else "recorded"
+        note = "even split of %s tokens across %d commits in the session window" % (kind, n)
+        for i in idxs:
+            shares[i]["tokens"] += float(tok) / n
+            shares[i]["parts"].append(note)
+            if split_total:
+                shares[i]["in"] += float(split.get("input") or 0) / n
+                shares[i]["out"] += float(split.get("output") or 0) / n
+                shares[i]["cr"] += float(split.get("cache_read") or 0) / n
+                shares[i]["cc"] += float(split.get("cache_write") or 0) / n
+    for commit, share in zip(commits, shares):
+        if share["tokens"] <= 0:
+            commit["tokens"] = None
+            commit["tokensEstimated"] = False
+            commit["tokenBasis"] = INSPECT_COMMIT_UNAVAILABLE
+            commit["costUsd"] = None
+            commit["costEstimated"] = False
+            commit["costBasis"] = INSPECT_COMMIT_UNAVAILABLE
+            continue
+        ntok = int(round(share["tokens"]))
+        commit["tokens"] = ntok
+        commit["tokensEstimated"] = True
+        commit["tokenBasis"] = "Estimate: " + "; ".join(dict.fromkeys(share["parts"]))
+        if share["in"] + share["out"] + share["cr"] + share["cc"] > 0:
+            commit["costUsd"] = estimate_inspect_cost(round(share["in"]), round(share["out"]), round(share["cr"]), round(share["cc"]))
+            commit["costBasis"] = "Estimate: recorded token split divided across commits in the session window. " + INSPECT_COST_BASIS
+        else:
+            commit["costUsd"] = cost_from_aggregate(ntok)
+            commit["costBasis"] = "Estimate: " + INSPECT_SPLIT_BASIS + " " + INSPECT_COST_BASIS
+        commit["costEstimated"] = commit["costUsd"] is not None
+
+
 class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
                  outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
-                 agy_transcript_path=None, extra_rows=None, repo_paths=None):
+                 agy_transcript_path=None, extra_rows=None, repo_paths=None, extra_transcript_path=None):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
         self.terminal_rows = terminal_rows
         self.external_rows = external_rows
@@ -509,8 +1021,10 @@ class LiveFeed:
         self.agy_transcript_path = agy_transcript_path
         self.extra_rows = extra_rows
         self.repo_paths = repo_paths
+        self.extra_transcript_path = extra_transcript_path
         self._cache = {}  # path -> (size, mtime_ns, parsed)
         self._repo_cache = (0.0, [])  # (ts, repos_list)
+        self._usage_cache = {}
         self._lock = threading.Lock()
 
     def _git_ro(self, repo_path, args, timeout=3):
@@ -531,6 +1045,114 @@ class LiveFeed:
             return res.stdout if res.returncode == 0 else ""
         except Exception:  # noqa: BLE001
             return ""
+
+    def _publish_history(self, parsed):
+        """Safe-text the recent history, keep 10 commits for the panel, and roll up contributors."""
+        history = []
+        for commit in (parsed or [])[:INSPECT_HISTORY]:
+            history.append({
+                "sha": str(commit.get("sha") or "")[:12],
+                "author": self.safe_text(commit.get("author") or "unknown", 48),
+                "age": commit.get("age"),
+                "at": commit.get("at"),
+                "subject": self.safe_text(commit.get("subject") or "", 140),
+                "files": commit.get("files"),
+                "insertions": commit.get("insertions"),
+                "deletions": commit.get("deletions"),
+            })
+        shown = []
+        for commit in history[:INSPECT_COMMITS]:
+            item = dict(commit)
+            item.update({
+                "tokens": None,
+                "tokensEstimated": False,
+                "tokenBasis": INSPECT_COMMIT_UNAVAILABLE,
+                "costUsd": None,
+                "costEstimated": False,
+                "costBasis": INSPECT_COMMIT_UNAVAILABLE,
+            })
+            shown.append(item)
+        return shown, contributor_rows(history)
+
+    def _usage_cached(self, path):
+        try:
+            st = os.stat(path)
+        except OSError:
+            return None
+        key = (st.st_size, getattr(st, "st_mtime_ns", st.st_mtime))
+        hit = self._usage_cache.get(path)
+        if hit and hit[0] == key:
+            return hit[1]
+        rec = scan_usage_tail(path, st.st_size)
+        self._usage_cache[path] = (key, rec)
+        if len(self._usage_cache) > 80:
+            for old in list(self._usage_cache)[:20]:
+                self._usage_cache.pop(old, None)
+        return rec
+
+    def _public_agent(self, agent, reason, repo_path):
+        path = str(agent.get("transcript") or "")
+        if (not path or not os.path.isfile(path)) and callable(self.extra_transcript_path):
+            try:
+                found = self.extra_transcript_path(agent.get("provider") or "", agent.get("id") or "")
+            except Exception:  # noqa: BLE001
+                found = None
+            if isinstance(found, str):
+                path = found
+        scan = self._usage_cached(path) if path and os.path.isfile(path) else None
+        usage = usage_from_scan(scan, agent.get("messageCount") or 0)
+        cwd = str(agent.get("cwd") or "")
+        label = path_label(cwd) if cwd and os.path.isabs(cwd) else path_label(repo_path)
+        provider = str(agent.get("provider") or "")
+        return {
+            "provider": self.safe_text(provider, 40),
+            "providerName": PROVIDER_NAMES.get(provider, self.safe_text(provider or "Agent", 40)),
+            "status": agent_status(agent.get("age") or 0),
+            "title": self.safe_text(agent.get("title") or "", 140),
+            "matchReason": reason,
+            "pathLabel": self.safe_text(label, 80),
+            "tokens": usage["tokens"],
+            "tokensEstimated": usage["tokensEstimated"],
+            "tokenBasis": self.safe_text(usage["tokenBasis"], 480),
+            "costUsd": usage["costUsd"],
+            "costEstimated": usage["costEstimated"],
+            "costBasis": self.safe_text(usage["costBasis"], 480),
+            "_split": usage.get("split"),
+            "_last": agent.get("lastActivity") or 0,
+            "_started": agent.get("startedAt") or 0,
+        }
+
+    def _decorate_repos(self, repos, agents, now):
+        """Copy cached repo rows and attach path-matched agents, usage, and per-commit estimates."""
+        del now  # commit timestamps are already absolute
+        fresh = []
+        paths = []
+        for repo in repos or []:
+            if not isinstance(repo, dict):
+                continue
+            rec = dict(repo)
+            rec["commits"] = [dict(c) for c in (repo.get("commits") or [])[:INSPECT_COMMITS]]
+            rec["contributors"] = list(repo.get("contributors") or [])
+            paths.append(rec.get("_path") or "")
+            fresh.append(rec)
+        grouped = [[] for _ in fresh]
+        for agent in agents or []:
+            if not isinstance(agent, dict):
+                continue
+            hit = match_agent_to_repo(agent.get("cwd") or "", agent.get("projectDir") or "", paths)
+            if not hit:
+                continue
+            idx, reason = hit
+            grouped[idx].append(self._public_agent(agent, reason, paths[idx]))
+        order = {"working": 0, "recent": 1, "idle": 2}
+        for rec, group in zip(fresh, grouped):
+            group.sort(key=lambda item: (order.get(item.get("status"), 9), item.get("providerName") or ""))
+            group = group[:12]
+            attribute_commit_usage(rec["commits"], group)
+            rec["agents"] = [{k: v for k, v in item.items() if not str(k).startswith("_")} for item in group]
+            rec["usage"] = usage_rollup(group)
+            rec.pop("_path", None)
+        return fresh
 
     def _gh_commits(self, slug, now):
         """Read-only GitHub commits heartbeat via `gh api` (cached 60s, zero writes)."""
@@ -554,7 +1176,7 @@ class LiveFeed:
         if os.name == "nt":
             kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
         try:
-            res = subprocess.run(["gh", "api", "repos/%s/commits?per_page=8" % slug], **kw)
+            res = subprocess.run(["gh", "api", "repos/%s/commits?per_page=%d" % (slug, INSPECT_COMMITS)], **kw)
             if res.returncode != 0 or not res.stdout.strip():
                 return None
             data = json.loads(res.stdout)
@@ -562,8 +1184,8 @@ class LiveFeed:
                 return None
         except Exception:  # noqa: BLE001
             return None
-        commits = []
-        for item in data[:8]:
+        parsed = []
+        for item in data[:INSPECT_COMMITS]:
             if not isinstance(item, dict):
                 continue
             sha = str(item.get("sha") or "")[:12]
@@ -573,12 +1195,17 @@ class LiveFeed:
             cts = _ts(au.get("date"))
             age_s = int(max(0, now - cts)) if cts > 0 else None
             subj = str(cm.get("message") or "").splitlines()[0] if cm.get("message") else ""
-            commits.append({
+            parsed.append({
                 "sha": sha,
-                "author": self.safe_text(author, 48),
+                "author": redact_author(author),
                 "age": age_s,
-                "subject": self.safe_text(subj, 140),
+                "at": int(cts) if cts > 0 else None,
+                "subject": subj,
+                "files": None,
+                "insertions": None,
+                "deletions": None,
             })
+        commits, contributors = self._publish_history(parsed)
         last = commits[0] if commits else None
         last_age = last["age"] if last else None
         committing_now = bool(last_age is not None and last_age <= 7200)
@@ -593,6 +1220,8 @@ class LiveFeed:
             "lastAuthor": last["author"] if last else "",
             "lastSubject": last["subject"] if last else "",
             "commits": commits,
+            "contributors": contributors,
+            "_path": "",
         }
         cache[slug] = (now, rec)
         return rec
@@ -654,24 +1283,11 @@ class LiveFeed:
                 continue
             status_raw = self._git_ro(norm, ["status", "--porcelain"])
             dirty_count = sum(1 for ln in status_raw.splitlines() if ln.strip())
-            log_raw = self._git_ro(norm, ["log", "-n", "8", "--format=%h%x1f%an%x1f%at%x1f%s"])
-            commits = []
-            for ln in log_raw.splitlines():
-                parts = ln.split("\x1f")
-                if len(parts) < 4:
-                    continue
-                sha, author, cts_s, subj = parts[0].strip(), parts[1].strip(), parts[2].strip(), parts[3].strip()
-                try:
-                    cts = float(cts_s)
-                except ValueError:
-                    cts = 0.0
-                age_s = int(max(0, now - cts)) if cts > 0 else None
-                commits.append({
-                    "sha": sha[:12],
-                    "author": self.safe_text(author, 48),
-                    "age": age_s,
-                    "subject": self.safe_text(subj, 140),
-                })
+            log_raw = self._git_ro(
+                norm,
+                ["log", "-n", str(INSPECT_HISTORY), "--pretty=format:%h%x1f%an%x1f%at%x1f%s", "--shortstat"],
+            )
+            commits, contributors = self._publish_history(parse_inspect_log(log_raw, now))
             last = commits[0] if commits else None
             last_age = last["age"] if last else None
             committing_now = bool(dirty_count > 0 or (last_age is not None and last_age <= 7200))
@@ -687,6 +1303,8 @@ class LiveFeed:
                 "lastAuthor": last["author"] if last else "",
                 "lastSubject": last["subject"] if last else "",
                 "commits": commits,
+                "contributors": contributors,
+                "_path": norm,
             })
         for slug in gh_slugs[:10]:
             rec = self._gh_commits(slug, now)
@@ -782,6 +1400,7 @@ class LiveFeed:
         with self._lock:
             now = now or time.time()
             sessions, calls, tokens, files, errors = [], 0, 0, set(), 0
+            inspect_agents = []
             live_paths = set()
             outcomes = {}
             if self.outcome_map:
@@ -831,6 +1450,12 @@ class LiveFeed:
                     "fileNames": sorted({self.safe_text(re.split(r"[\\/]", f)[-1], 60) for f in touched})[:12], "calls": n_calls, "tokens": n_tok,
                     "files": len(touched), "subagents": subs, "tool": ", ".join(info["pending"])[:60],
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
+                })
+                inspect_agents.append({
+                    "id": sid, "provider": "claude", "title": sessions[-1]["title"],
+                    "cwd": str(info.get("cwd") or ""), "projectDir": "",
+                    "age": int(age), "lastActivity": float(mtime), "startedAt": 0.0,
+                    "messageCount": 0, "transcript": path,
                 })
             try:
                 agy = self.agy_rows()
@@ -885,6 +1510,13 @@ class LiveFeed:
                     "calls": n_calls, "tokens": n_tok, "files": len(touched), "subagents": a_subs, "tool": a_tool,
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
+                inspect_agents.append({
+                    "id": aid, "provider": "agy", "title": sessions[-1]["title"],
+                    "cwd": str(r.get("cwd") or ""), "projectDir": "",
+                    "age": int(max(0, age)), "lastActivity": float(_ts(r.get("lastActivity"))),
+                    "startedAt": float(_ts(r.get("startedAt"))),
+                    "messageCount": _positive_count(r.get("messageCount")), "transcript": agy_path or "",
+                })
             if callable(self.extra_rows):
                 try:
                     ex_rows = self.extra_rows() or []
@@ -908,6 +1540,13 @@ class LiveFeed:
                         "note": "", "status": st, "age": int(max(0, age)),
                         "fileNames": [], "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": "",
                         "progress": pct, "stage": stage, "outcome": "", "commits": 0,
+                    })
+                    inspect_agents.append({
+                        "id": eid, "provider": esrc, "title": sessions[-1]["title"],
+                        "cwd": str(r.get("cwd") or ""), "projectDir": str(r.get("projectDir") or ""),
+                        "age": int(max(0, age)), "lastActivity": float(_ts(r.get("lastActivity"))),
+                        "startedAt": float(_ts(r.get("startedAt"))),
+                        "messageCount": _positive_count(r.get("messageCount")), "transcript": "",
                     })
             terminals = []
             if self.terminal_rows:
@@ -970,7 +1609,7 @@ class LiveFeed:
                 except Exception:  # noqa: BLE001
                     errors += 1
             can_reply = bool(self.can_reply()) if callable(self.can_reply) else bool(shutil.which("claude"))
-            repos_act = self._scan_repo_activity(now)
+            repos_act = self._decorate_repos(self._scan_repo_activity(now), inspect_agents, now)
             return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,
                     "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply}
 

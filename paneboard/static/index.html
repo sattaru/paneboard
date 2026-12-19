@@ -796,6 +796,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-bucket[aria-pressed="true"] em{color:var(--lv-strong)}
 .lv-bucket-link{margin-left:auto;font-size:12px;font-weight:700;color:var(--lv-accent);padding:4px 8px;border-radius:8px}
 .lv-bucket-link:hover{background:var(--lv-tint-h)}
+.lv-scenes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 10px}
+.lv-scene{background:var(--lv-tint);border:1px solid var(--lv-line);color:var(--lv-ink);border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.lv-scene:hover{background:var(--lv-tint-h);border-color:var(--lv-accent)}
+.lv-scene[aria-pressed="true"]{background:color-mix(in srgb,var(--lv-accent) 18%,var(--lv-surf));border-color:var(--lv-accent);color:var(--lv-strong)}
 .lv-bgrp{width:100%;display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--lv-surf);border:1px solid color-mix(in srgb,var(--bc,var(--lv-line2)) 35%,var(--lv-line))}
 .lv-bgrp-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:800;color:var(--lv-strong)}
 .lv-bgrp-h i{width:9px;height:9px;border-radius:50%;flex:none;background:var(--bc,var(--lv-muted))}
@@ -808,7 +812,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-stats .lv-stat[aria-pressed="true"] span{color:var(--lv-strong)}
 .lv-fbar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 10px;padding-bottom:8px;border-bottom:1px solid var(--lv-line)}
 .lv-fbar b{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--c,var(--lv-strong))}
-.lv-main{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:12px}
+.lv-main{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:12px}
 .lv-stage{position:relative;height:66vh;min-height:440px;overflow:hidden;border-radius:12px}.lv-stage canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:pan-y}
 .lv-zoom{position:absolute;top:10px;right:10px;z-index:2;display:flex;align-items:center;gap:4px;background:var(--lv-surf);border:1px solid var(--lv-zoom-line);border-radius:10px;padding:4px 6px;backdrop-filter:blur(8px);font-family:var(--mono);font-variant-numeric:tabular-nums}
 .lv-zoom button{background:none;border:1px solid var(--lv-line2);color:var(--lv-ink);border-radius:6px;min-width:26px;height:26px;padding:0 7px;font:inherit;font-size:12px;cursor:pointer}
@@ -864,6 +868,21 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-mhdr{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .lv-mitem{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:var(--lv-tint);border:1px solid color-mix(in srgb,var(--rc,var(--lv-muted)) 40%,var(--lv-line));margin-bottom:6px;font-size:12px}
 .lv-mitem span{min-width:0;overflow-wrap:anywhere}
+.lv-inspect{margin:8px 0 4px}
+.lv-kpis{display:flex;gap:6px;margin:0 0 6px}
+.lv-kpi{flex:1 1 0;min-width:0;padding:6px 8px;border:1px solid var(--lv-line);border-radius:8px;background:var(--lv-tint)}
+.lv-kpi b{display:block;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:13px;color:var(--lv-strong)}
+.lv-kpi span{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--lv-muted);font-weight:700}
+.lv-note{color:var(--lv-muted);font-size:11px;line-height:1.4;margin:2px 0 6px;overflow-wrap:anywhere}
+.lv-empty{color:var(--lv-muted);font-size:12px;margin:2px 0 8px}
+.lv-commit,.lv-agent{padding:7px 8px;border:1px solid var(--lv-line);border-radius:8px;margin:0 0 6px;background:var(--lv-tint)}
+.lv-ctop{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.lv-ast{font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:1px 6px;border-radius:99px;border:1px solid var(--lv-line);color:var(--lv-muted)}
+.lv-ast.working{color:var(--lv-ok);border-color:color-mix(in srgb,var(--lv-ok) 45%,var(--lv-line))}
+.lv-ast.recent{color:var(--lv-warn);border-color:color-mix(in srgb,var(--lv-warn) 45%,var(--lv-line))}
+.lv-contrib{list-style:none;margin:0 0 8px;padding:0;display:grid;gap:4px}
+.lv-contrib li{display:flex;justify-content:space-between;gap:8px;padding:4px 2px;border-bottom:1px solid var(--lv-line)}
+.lv-contrib span{color:var(--lv-muted);font-family:var(--mono);font-variant-numeric:tabular-nums}
 @media (max-width:900px){.lv-main{grid-template-columns:1fr}.lv-side{min-height:0}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}.spin{border-style:dashed}}
 .fv-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
@@ -7046,7 +7065,7 @@ window.Paneboard=window.Dock={state:()=>S,timer:T,tick:timerTick,sync:()=>SY};
 /* ---------- Live: every recent session & connected terminal as a node orbiting its repo. Server text is esc()'d or drawn as canvas text. ---------- */
 ICON.live='<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>';
 ROUTES.live=['Live',vLive,'live'];
-const LV={sel:'',term:'',repo:'',proj:'',filter:'',d:null,err:'',at:0,busy:false,raf:0,timer:0,hits:[],hover:null,z:1,px:0,py:0,drag:null,dragged:false,drafts:{},sending:{},replyErr:{},hidden:{repos:[],sessions:[]}};
+const LV={sel:'',term:'',repo:'',proj:'',filter:'',scene:'solar',d:null,err:'',at:0,busy:false,raf:0,timer:0,hits:[],hover:null,z:1,px:0,py:0,drag:null,dragged:false,drafts:{},sending:{},replyErr:{},hidden:{repos:[],sessions:[]}};
 try{
   const lh=JSON.parse(localStorage.getItem('paneboard.lvHidden')||'null');
   if(lh&&typeof lh==='object'){
@@ -7055,6 +7074,29 @@ try{
   }
 }catch(e){}
 function lvSaveHidden(){try{localStorage.setItem('paneboard.lvHidden',JSON.stringify(LV.hidden))}catch(e){}}
+try{const sc=localStorage.getItem('paneboard.lvScene');if(sc==='harbor'||sc==='solar'||sc==='synapse'||sc==='metro'||sc==='radar')LV.scene=sc}catch(e){}
+function lvScene(){const s=LV.scene;return s==='harbor'||s==='synapse'||s==='metro'||s==='radar'?s:'solar'}
+function lvSceneHint(){
+  const s=lvScene();
+  if(s==='harbor')return 'Click a dock or ship to inspect · Scroll to zoom · Drag to pan';
+  if(s==='synapse')return 'Click a neuron to inspect · Scroll to zoom · Drag to pan';
+  if(s==='metro')return 'Click a station to inspect · Scroll to zoom · Drag to pan';
+  if(s==='radar')return 'Click a blip to inspect · Scroll to zoom · Drag to pan';
+  return 'Click a planet to inspect · Scroll to zoom · Drag to pan · Double-click to focus';
+}
+function lvSetScene(id){
+  const next=id==='harbor'||id==='synapse'||id==='metro'||id==='radar'?id:'solar';
+  LV.scene=next;
+  try{localStorage.setItem('paneboard.lvScene',next)}catch(e){}
+  document.querySelectorAll('[data-lv="scene"]').forEach(btn=>btn.setAttribute('aria-pressed',btn.getAttribute('data-scene')===next?'true':'false'));
+  const hint=$('#lvHint');if(hint)hint.textContent=lvSceneHint();
+  if(lvStill())lvDraw(performance.now());
+}
+function lvSceneBar(){
+  const cur=lvScene();
+  const b=(id,label)=>'<button type="button" class="lv-scene" data-lv="scene" data-scene="'+id+'" aria-pressed="'+(cur===id?'true':'false')+'">'+label+'</button>';
+  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+'</div>';
+}
 function lvIsRepoHidden(name){const k=String(name||'').trim().toLowerCase();return !!k&&LV.hidden.repos.some(r=>r.toLowerCase()===k)}
 function lvIsSessHidden(id){const k=String(id||'');return !!k&&LV.hidden.sessions.some(x=>x.id===k)}
 function lvHiddenCount(){return LV.hidden.repos.length+LV.hidden.sessions.length}
@@ -7339,6 +7381,42 @@ function lvMutedSide(){
   const sHtml=sess.length?'<h3>Archived sessions ('+sess.length+')</h3>'+sess.map(x=>'<div class="lv-mitem" style="--rc:'+lvRepoCol(x.repo,false)+'"><span><b>'+esc(x.title)+'</b>'+(x.repo?'<br><small style="color:var(--lv-muted)">'+esc(x.repo)+'</small>':'')+'</span><button type="button" class="btn sm" data-lv="unhideSess" data-id="'+esc(x.id)+'">Restore</button></div>').join(''):'';
   return hdr+rHtml+sHtml;
 }
+function lvMoney(v){
+  const n=Number(v);
+  if(!Number.isFinite(n))return '';
+  if(n===0)return '$0.00';
+  if(Math.abs(n)<0.1)return '$'+n.toFixed(4);
+  return '$'+n.toFixed(2);
+}
+function lvWhen(c){
+  const rel=typeof c.age==='number'?lvAge(c.age):'';
+  let abs='';
+  if(c.at){try{abs=new Date(c.at*1000).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){abs=''}}
+  return [rel,abs].filter(Boolean).join(' · ');
+}
+function lvInspectHtml(g){
+  const commits=(g&&Array.isArray(g.commits))?g.commits.slice(0,10):[];
+  const contribs=(g&&Array.isArray(g.contributors))?g.contributors:[];
+  const agents=(g&&Array.isArray(g.agents))?g.agents:[];
+  const usage=(g&&g.usage&&typeof g.usage==='object')?g.usage:{};
+  const rollTokens=usage.tokens==null?'Unavailable':((usage.tokensEstimated?'est. ':'')+lvNum(usage.tokens));
+  const rollCost=usage.costUsd==null?'Unavailable':((usage.costEstimated?'est. ':'')+lvMoney(usage.costUsd));
+  const basis=[usage.tokenBasis,usage.costUsd!=null?usage.costBasis:''].filter(Boolean).join(' ');
+  const kpis='<div class="lv-kpis"><div class="lv-kpi"><b>'+esc(rollTokens)+'</b><span>Tokens</span></div><div class="lv-kpi"><b>'+esc(rollCost)+'</b><span>Approx. cost</span></div></div>'+(basis?'<p class="lv-note">'+esc(basis)+'</p>':'');
+  const commitHtml=commits.length?commits.map(c=>{
+    const stats=c.files==null?'':(c.files+' file'+(c.files===1?'':'s')+' · +'+(c.insertions||0)+' \u2212'+(c.deletions||0));
+    const tok=c.tokens==null?'Tokens and cost are unavailable for this commit.':((c.tokensEstimated?'Estimate: ':'Recorded: ')+lvNum(c.tokens)+' tokens'+(c.costUsd==null?'':' · '+(c.costEstimated?'est. ':'')+lvMoney(c.costUsd)));
+    return '<div class="lv-commit"><div class="lv-ctop"><button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(c.sha)+'" data-m="Commit SHA copied">'+esc(c.sha)+'</button><b>'+esc(c.author||'unknown')+'</b><span class="muted small">'+esc(lvWhen(c))+'</span></div><div>'+esc(c.subject||'(no message)')+'</div><div class="lv-note">'+(stats?esc(stats)+' · ':'')+esc(tok)+'</div></div>';
+  }).join(''):'<p class="lv-empty">No commits found in this repo.</p>';
+  const contribHtml=contribs.length?'<ul class="lv-contrib">'+contribs.map(c=>'<li><b>'+esc(c.name||'redacted')+'</b><span>'+esc(c.commits)+' commit'+(Number(c.commits)===1?'':'s')+'</span></li>').join('')+'</ul>':'<p class="lv-empty">No contributors in recent history.</p>';
+  const agentHtml=agents.length?agents.map(a=>{
+    const st=a.status==='working'?'working':a.status==='recent'?'recent':'idle';
+    const tok=a.tokens==null?'Tokens and cost are unavailable for this agent.':((a.tokensEstimated?'Estimate: ':'Recorded: ')+lvNum(a.tokens)+' tokens'+(a.costUsd==null?'':' · '+(a.costEstimated?'est. ':'')+lvMoney(a.costUsd)));
+    const why=[a.matchReason,a.pathLabel].filter(Boolean).join(' · ');
+    return '<div class="lv-agent"><div class="lv-ctop"><b>'+esc(a.providerName||a.provider||'Agent')+'</b><span class="lv-ast '+st+'">'+esc(st)+'</span></div>'+(a.title?'<div>'+esc(a.title)+'</div>':'')+(why?'<div class="lv-note">'+esc(why)+'</div>':'')+'<div class="lv-note">'+esc(tok)+'</div>'+(a.tokenBasis?'<div class="lv-note">'+esc(a.tokenBasis)+'</div>':'')+'</div>';
+  }).join(''):'<p class="lv-empty">No linked AI agent. Sessions are matched only when they have a workspace path.</p>';
+  return '<div class="lv-inspect" aria-label="Repository inspect">'+kpis+'<h3>Last 10 commits</h3>'+commitHtml+'<h3>Contributors</h3>'+contribHtml+'<h3>Connected agents</h3>'+agentHtml+'</div>';
+}
 function lvSide(){
   if(LV.filter==='muted')return lvMutedSide();
   if(LV.d){
@@ -7360,17 +7438,16 @@ function lvSide(){
       const hs=lvVisSessions().filter(x=>x.repo===LV.repo).map(x=>lvItem(x,x.status==='needs_you'||x.status==='unfinished')).join('');
       const ht=lvVisTerminals().filter(x=>(x.repo||'local terminals')===LV.repo).map(lvTermItem).join('');
       const g=hub&&hub.git;
-      let hg='';
+      let gMeta='';
       if(g){
         const stBadge=g.committingNow?'<span class="cls ss-live"><i aria-hidden="true"></i>Active commits</span>':(g.active?'<span class="cls">Recent commits (24h)</span>':'<span class="muted small">Quiet</span>');
-        const gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>';
-        const cms=(g.commits||[]).map(c=>'<div class="lv-item" style="--c:'+hubCol+';cursor:default"><div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap"><button type="button" class="imp-sha" data-act="ocCopy" data-v="'+esc(c.sha)+'" data-m="Commit SHA copied">'+esc(c.sha)+'</button><b>'+esc(c.author||'unknown')+'</b><span class="muted small">'+(typeof c.age==='number'?lvAge(c.age):'')+'</span></div><div class="small" style="margin-top:4px">'+esc(c.subject||'(no message)')+'</div></div>').join('');
-        hg='<h3>Git Commit Activity</h3>'+gMeta+(cms||'<p class="muted small">No recent commits found.</p>');
+        gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>';
       }
+      const inspect=isLocal?'':lvInspectHtml(g);
       return '<div class="lv-mhdr"><button type="button" class="btn sm" data-lv="back">Back</button>'+
         '<button type="button" class="btn sm" data-lv="hideRepo" data-id="'+esc(LV.repo)+'" title="Mute / hide this planet from Live view">Mute planet</button></div>'+
         '<h2 class="lv-h" style="--c:'+hubCol+'">'+esc(projRepoDisp(LV.repo))+'</h2>'+hubProj+hubPct+hubActs+
-        hg+(ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht||hg?'<h3>Sessions</h3>':''):'')+hs;
+        gMeta+inspect+(ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht||inspect?'<h3>Sessions</h3>':''):'')+hs;
     }
     if(LV.filter){
       const fk=LV.filter,th=lvTheme();
@@ -7426,12 +7503,13 @@ function vLive(){
   const bHtml=lvBucketsHtml();
   return '<h2 class="sr">Live sessions</h2><section class="lv" aria-label="Live sessions"><div class="lv-stats" id="lvStats">'+lvStats()+'</div>'+
     '<div class="lv-buckets" id="lvBuckets" role="group" aria-label="Project buckets"'+(bHtml?'':' hidden')+'>'+bHtml+'</div>'+
+    lvSceneBar()+
     '<div class="lv-main"><div class="lv-stage"><canvas id="lvCanvas" role="img" aria-label="Map of sessions and connected terminals grouped by repo. The same items are listed beside it."></canvas>'+
     '<div class="lv-zoom" role="group" aria-label="Map zoom controls">'+
       '<button type="button" data-lv="zout" aria-label="Zoom out" title="Zoom out">−</button>'+
       '<button type="button" class="lv-zlbl" id="lvZoomLbl" data-lv="zreset" aria-label="Reset zoom" title="Reset zoom and pan">'+Math.round(LV.z*100)+'%</button>'+
       '<button type="button" data-lv="zin" aria-label="Zoom in" title="Zoom in">+</button>'+
-    '</div><div class="lv-zhint">Click status or project to filter · Scroll to zoom · Drag to pan · Double-click star to focus</div></div>'+
+    '</div><div class="lv-zhint" id="lvHint">'+lvSceneHint()+'</div></div>'+
     '<aside class="lv-side'+(lvHasNeeds()?' has-needs':'')+'" id="lvSide" aria-label="Attention and details">'+lvSide()+'</aside></div><div class="lv-cards" id="lvCards">'+lvCards()+'</div></section>';
 }
 function lvSyncZoomLbl(){
@@ -7511,6 +7589,636 @@ if(lvMotionMQ){
   if(typeof lvMotionMQ.addEventListener==='function')lvMotionMQ.addEventListener('change',onMotion);
   else if(typeof lvMotionMQ.addListener==='function')lvMotionMQ.addListener(onMotion);
 }
+function lvRepoMotion(r,i){
+  const g=r&&r.git||null;
+  const agentList=g&&Array.isArray(g.agents)?g.agents:[];
+  const sessAgents=(r.list||[]).filter(s=>s&&(s.status==='working'||s.status==='needs_you')).length;
+  const termAgents=(r.terms||[]).filter(t=>t&&t.procKind==='agent').length;
+  const agents=Math.max(agentList.length,sessAgents+termAgents);
+  const committing=!!(g&&g.committingNow)||(r.working||0)>0;
+  const dirty=g&&typeof g.dirtyCount==='number'?g.dirtyCount:0;
+  const age=g&&typeof g.lastCommitAge==='number'?g.lastCommitAge:null;
+  const needs=(r.need||0)>0;
+  let speed=0.03;
+  if(committing)speed=0.17;
+  else if(needs)speed=0.105;
+  else if(dirty>0)speed=0.062+Math.min(0.045,dirty*0.007);
+  else if(age!=null&&age<7200)speed=0.05;
+  else if(age!=null&&age<86400)speed=0.038;
+  if(agents)speed+=Math.min(0.055,agents*0.014);
+  let band=1.05;
+  if(committing)band=0.62;
+  else if(age!=null&&age<3600)band=0.74;
+  else if(needs||dirty>0)band=0.88;
+  else if(age==null||age>172800)band=1.16;
+  const lane=(((Number(i)||0)%5)-2)*0.04;
+  const pulseAmp=committing?7:(needs?5.2:(dirty>0?3.4:(agents?2.6:(r.local&&r.terms&&r.terms.length?2:0))));
+  const pulseHz=committing?4.4:(needs?3.4:2.3);
+  return {speed,band:Math.max(0.52,Math.min(1.28,band+lane)),pulseAmp,pulseHz,agents,committing,dirty,needs,age};
+}
+function lvActiveCommit(r){
+  const g=r&&r.git;
+  if(!g)return false;
+  if(typeof g.lastCommitAge==='number'&&g.lastCommitAge<=7200)return true;
+  return Array.isArray(g.commits)&&g.commits.some(c=>c&&typeof c.age==='number'&&c.age<=7200);
+}
+function lvWorkingAgentCount(r){
+  const g=r&&r.git;
+  const fromGit=g&&Array.isArray(g.agents)?g.agents.filter(a=>a&&a.status==='working').length:0;
+  const fromSess=(r&&r.list||[]).filter(s=>s&&s.status==='working').length;
+  const fromTerm=(r&&r.terms||[]).filter(t=>t&&t.procKind==='agent'&&t.status==='working').length;
+  return Math.max(fromGit,fromSess+fromTerm);
+}
+function lvCommitTrainCount(r){
+  const g=r&&r.git;
+  if(!g)return 0;
+  const n=Array.isArray(g.commits)?g.commits.filter(c=>c&&typeof c.age==='number'&&c.age<=86400).length:0;
+  if(n)return Math.min(3,n);
+  if(typeof g.lastCommitAge==='number'&&g.lastCommitAge<=86400)return 1;
+  return 0;
+}
+function lvRadarBand(r){
+  if(lvActiveCommit(r)||lvWorkingAgentCount(r)>0)return 0;
+  if((r.need||0)>0)return 1;
+  const g=r&&r.git;
+  const age=g&&typeof g.lastCommitAge==='number'?g.lastCommitAge:null;
+  if(age==null)return 4;
+  if(age<21600)return 2;
+  if(age<86400)return 3;
+  return 4;
+}
+function lvMetroColor(kind,name,th){
+  if(kind==='active')return th.col.working;
+  if(kind==='needs')return th.col.needs_you;
+  if(kind==='quiet')return th.muted;
+  const pal=th.repoPal||[];
+  let h=0;const s=String(name||'');
+  for(let i=0;i<s.length;i++)h=(h*33+s.charCodeAt(i))>>>0;
+  return pal.length?pal[h%pal.length]:th.col.working;
+}
+function lvMetroSplit(line){
+  const n=line.items.length;
+  if(n<=5)return [line];
+  const parts=n>10?3:2,size=Math.ceil(n/parts),out=[];
+  for(let p=0;p<parts;p++){
+    const items=line.items.slice(p*size,(p+1)*size);
+    if(items.length)out.push({name:line.name,items,kind:line.kind});
+  }
+  return out;
+}
+function lvMetroLines(repos){
+  const folderKey=r=>{const f=r&&r.git&&r.git.folder?String(r.git.folder).trim():'';return f?f.toLowerCase():''};
+  const folders=new Map();
+  repos.forEach(r=>{
+    const k=folderKey(r);if(!k)return;
+    if(!folders.has(k))folders.set(k,{name:String(r.git.folder).trim(),items:[]});
+    folders.get(k).items.push(r);
+  });
+  const folderEntries=[...folders.values()];
+  const covered=folderEntries.reduce((n,e)=>n+e.items.length,0);
+  if(folderEntries.length>=2&&covered>=Math.ceil(repos.length*0.5)){
+    folderEntries.sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name));
+    const lines=folderEntries.slice(0,3).map(e=>({name:e.name,items:e.items,kind:'folder'}));
+    const rest=folderEntries.slice(3).flatMap(e=>e.items).concat(repos.filter(r=>!folderKey(r)));
+    if(rest.length)lines.push({name:'Other',items:rest,kind:'folder'});
+    return lines;
+  }
+  const projs=new Map();
+  repos.forEach(r=>{
+    const name=r&&r.proj&&r.proj.name?String(r.proj.name).trim():'';
+    if(!name)return;
+    const k=name.toLowerCase();
+    if(!projs.has(k))projs.set(k,{name,items:[]});
+    projs.get(k).items.push(r);
+  });
+  const projEntries=[...projs.values()];
+  if(projEntries.length>=2){
+    projEntries.sort((a,b)=>b.items.length-a.items.length||a.name.localeCompare(b.name));
+    const lines=projEntries.slice(0,3).map(e=>({name:e.name,items:e.items,kind:'project'}));
+    const rest=projEntries.slice(3).flatMap(e=>e.items).concat(repos.filter(r=>!(r&&r.proj&&r.proj.name)));
+    if(rest.length)lines.push({name:'Unassigned',items:rest,kind:'project'});
+    return lines;
+  }
+  const bands={active:[],needs:[],quiet:[]};
+  repos.forEach(r=>{
+    if(lvActiveCommit(r)||lvWorkingAgentCount(r)>0)bands.active.push(r);
+    else if((r.need||0)>0)bands.needs.push(r);
+    else bands.quiet.push(r);
+  });
+  const lines=[];
+  if(bands.active.length)lines.push({name:'Active',items:bands.active,kind:'active'});
+  if(bands.needs.length)lines.push({name:'Needs attention',items:bands.needs,kind:'needs'});
+  if(bands.quiet.length)lines.push({name:'Quiet',items:bands.quiet,kind:'quiet'});
+  if(lines.length===1)return lvMetroSplit(lines[0]);
+  return lines;
+}
+function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
+  const repos=lvRepos();LV.hits=[];
+  g.fillStyle=th.coreHole;g.fillRect(0,0,w,h);
+  g.fillStyle=th.pillBg;g.fillRect(0,0,w,34);
+  g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
+  g.fillText('METRO',14,17);
+  g.textBaseline='alphabetic';
+  if(LV.d&&!repos.length){
+    g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';
+    g.fillText(LV.proj?'No repos in this project bucket':'No repos on the map.',cx,h/2);
+    return;
+  }
+  const lines=lvMetroLines(repos);
+  if(!lines.length)return;
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  const top=56,bottom=Math.max(top+72,h-16);
+  const labels=[];
+  lines.forEach((line,li)=>{
+    const y=lines.length===1?(top+bottom)/2:top+(li+0.5)*((bottom-top)/lines.length);
+    const lineCol=lvMetroColor(line.kind,line.name,th);
+    const xL=28,xR=Math.max(xL+80,w-24);
+    g.globalAlpha=1;g.strokeStyle=lineCol;g.lineWidth=5;g.lineCap='round';
+    g.beginPath();g.moveTo(xL,y);g.lineTo(xR,y);g.stroke();
+    g.fillStyle=lineCol;g.font='bold 10px '+monoFont;g.textAlign='left';g.textBaseline='alphabetic';
+    g.fillText(String(line.name||'').toUpperCase().slice(0,24),xL,y-16);
+    const n=line.items.length;
+    const xs=line.items.map((_,i)=>n===1?(xL+xR)/2:xL+36+(xR-xL-72)*(i/(n-1)));
+    line.items.forEach((r,i)=>{
+      const x=xs[i];
+      const hubCol=r.col||lvRepoCol(r.name,r.local);
+      const dim=LV.filter&&!lvRepoMatchesFilter(r);
+      const alpha=dim?.28:1;
+      const agentN=Math.min(2,lvWorkingAgentCount(r));
+      const commitN=Math.min(3-agentN,lvCommitTrainCount(r));
+      const xStart=i===0?xL:xs[i-1];
+      const span=Math.max(18,x-xStart);
+      for(let k=0;k<agentN+commitN;k++){
+        const speed=lvActiveCommit(r)?0.18:0.11;
+        const phase=lvStill()?(0.62+(k*0.16)%0.3):((T*speed+k*0.31+i*0.17)%1);
+        const tx=xStart+span*phase;
+        const isAgent=k<agentN;
+        const tw=isAgent?15:11;
+        g.globalAlpha=alpha;g.fillStyle=isAgent?th.col.working:hubCol;
+        rrect(tx-tw/2,y-3.5,tw,7,3);g.fill();
+      }
+      g.globalAlpha=alpha;g.fillStyle=th.pillBg;
+      g.beginPath();g.arc(x,y,8,0,7);g.fill();
+      g.lineWidth=3;g.strokeStyle=hubCol;g.beginPath();g.arc(x,y,8,0,7);g.stroke();
+      if((r.need||0)>0){
+        const bob=lvStill()?0:Math.sin(T*4+i+li)*2.2;
+        g.strokeStyle=th.col.needs_you;g.lineWidth=1.5;g.globalAlpha=alpha;
+        g.beginPath();g.arc(x,y,13+bob,0,7);g.stroke();
+        g.beginPath();g.moveTo(x+11,y-7);g.lineTo(x+11,y-18);g.stroke();
+        dot(x+11,y-20,2.5,th.col.needs_you,alpha);
+      }
+      if(LV.repo===r.name){
+        g.globalAlpha=alpha;g.strokeStyle=th.title;g.lineWidth=1.5;
+        g.beginPath();g.arc(x,y,16,0,7);g.stroke();
+      }
+      const hs=toScr(x,y);
+      const hitR=Math.max(16,18*Math.max(.85,Math.min(1.6,Z)));
+      LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:hitR,repo:r.name});
+      labels.push({x:hs.x,y:hs.y+(n>6&&i%2?24:16),title:String(r.name||'').slice(0,16),col:hubCol,alpha});
+    });
+  });
+  g.restore();
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
+  labels.forEach(lb=>{
+    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
+    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
+    rrect(lb.x-tw/2,lb.y-9,tw,18,6);g.fill();
+    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
+  });
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
+function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
+  const repos=lvRepos();LV.hits=[];
+  g.fillStyle=th.coreHole;g.fillRect(0,0,w,h);
+  g.fillStyle=th.pillBg;g.fillRect(0,0,w,34);
+  g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
+  g.fillText('RADAR',14,17);
+  g.fillStyle=th.sub;g.font='10px '+monoFont;
+  g.fillText(w<640?'Inner active · outer older':'Inner active · next attention · outer by commit age',72,17);
+  g.textBaseline='alphabetic';
+  if(LV.d&&!repos.length){
+    g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';
+    g.fillText(LV.proj?'No repos in this project bucket':'No repos on the scope.',cx,h/2);
+    return;
+  }
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  const R=Math.max(78,Math.min(w,h)*0.36);
+  const radii=[R*0.28,R*0.46,R*0.64,R*0.8,R*0.96];
+  g.strokeStyle=th.ring;g.lineWidth=1;g.globalAlpha=.8;
+  radii.forEach(rad=>{g.beginPath();g.arc(cx,cy,rad,0,7);g.stroke()});
+  g.globalAlpha=.4;g.beginPath();g.moveTo(cx-R,cy);g.lineTo(cx+R,cy);g.moveTo(cx,cy-R);g.lineTo(cx,cy+R);g.stroke();
+  const sweep=lvStill()?-Math.PI/2:(T*0.85)%(Math.PI*2);
+  g.strokeStyle=th.col.working;g.lineWidth=1.5;
+  for(let k=6;k>=0;k--){
+    const a=sweep-k*0.08;
+    g.globalAlpha=k===0?.95:Math.max(0,.26-k*0.04);
+    g.beginPath();g.moveTo(cx,cy);g.lineTo(cx+Math.cos(a)*R,cy+Math.sin(a)*R);g.stroke();
+  }
+  g.globalAlpha=1;dot(cx,cy,3,th.col.working,.9);
+  const groups=[[],[],[],[],[]];
+  repos.forEach(r=>{const b=lvRadarBand(r);groups[b].push(r)});
+  const labels=[];
+  const showName=repos.length<=12;
+  groups.forEach((list,band)=>{
+    list.forEach((r,i)=>{
+      const ang=-Math.PI/2+(i+0.5)*Math.PI*2/Math.max(1,list.length)+band*0.37;
+      const rad=radii[band];
+      const x=cx+Math.cos(ang)*rad,y=cy+Math.sin(ang)*rad;
+      const hubCol=r.col||lvRepoCol(r.name,r.local);
+      const dim=LV.filter&&!lvRepoMatchesFilter(r);
+      const dang=Math.abs(Math.atan2(Math.sin(ang-sweep),Math.cos(ang-sweep)));
+      const lit=dang<0.5;
+      let alpha=band===0?1:(band===1?.9:.34);
+      if(lit)alpha=Math.min(band>=2?.48:1,alpha+.12);
+      if(dim)alpha*=.35;
+      const br=band===0?4.6:(band===1?4.2:3);
+      if(band===0){
+        const pr=8+(lvStill()?1.4:Math.sin(T*4.2+i)*3);
+        g.strokeStyle=hubCol;g.globalAlpha=.7*alpha;g.lineWidth=1.4;
+        g.beginPath();g.arc(x,y,pr,0,7);g.stroke();
+      }
+      dot(x,y,br,band>=2?th.muted:hubCol,alpha);
+      if(band===0)dot(x,y,1.6,th.coreHole,alpha);
+      if(LV.repo===r.name){
+        g.strokeStyle=th.title;g.globalAlpha=.95;g.lineWidth=1.5;
+        g.beginPath();g.arc(x,y,br+5,0,7);g.stroke();g.globalAlpha=1;
+      }
+      const hs=toScr(x,y);
+      LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:Math.max(14,16*Math.max(.85,Math.min(1.6,Z))),repo:r.name});
+      if(showName||band<=1||LV.repo===r.name){
+        labels.push({x:hs.x,y:hs.y+14,title:String(r.name||'').slice(0,14),col:band>=2?th.sub:hubCol,alpha:band>=2?Math.max(alpha,.55):alpha});
+      }
+    });
+  });
+  g.restore();
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 10px '+monoFont;
+  labels.forEach(lb=>{
+    const tw=Math.min(w-12,g.measureText(lb.title).width+12);
+    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
+    rrect(lb.x-tw/2,lb.y-8,tw,16,6);g.fill();
+    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
+  });
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
+function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
+  const repos=lvRepos();LV.hits=[];
+  g.fillStyle=th.coreHole;g.fillRect(0,0,w,h);
+  g.strokeStyle=th.ring;g.lineWidth=1;g.globalAlpha=Math.min(.5,th.ringA*3.2);
+  for(let i=0;i<6;i++){
+    const y=h*(0.3+i*0.1);
+    g.beginPath();
+    for(let x=0;x<=w;x+=16){
+      const wy=y+Math.sin((x+LV.px*0.2)*0.03+T*0.7+i)*5;
+      if(x===0)g.moveTo(x,wy);else g.lineTo(x,wy);
+    }
+    g.stroke();
+  }
+  g.globalAlpha=1;
+  g.fillStyle=th.pillBg;g.fillRect(0,0,w,34);
+  g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
+  g.fillText('HARBOR',14,17);
+  g.textBaseline='alphabetic';
+  if(LV.d&&!repos.length){
+    g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';
+    g.fillText(LV.proj?'No repos in this project bucket':'No repos in the harbor',cx,h/2);
+    return;
+  }
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  const n=Math.max(1,repos.length);
+  const cols=n<=3?n:n<=8?4:n<=15?5:n<=24?6:8;
+  const rows=Math.max(1,Math.ceil(repos.length/cols));
+  const top=52,slotW=w/cols,slotH=Math.max(96,(h-top-8)/rows);
+  const labels=[];
+  repos.forEach((r,i)=>{
+    const colI=i%cols,rowI=Math.floor(i/cols);
+    const mot=lvRepoMotion(r,i);
+    const git=r.git||null;
+    const commits=git&&Array.isArray(git.commits)?git.commits:[];
+    const cargoN=Math.min(4,commits.length||(git&&git.lastSubject?1:0));
+    const active=mot.committing;
+    const waiting=mot.needs&&!active;
+    const baseX=colI*slotW+slotW*0.62;
+    const pierTop=top+rowI*slotH+10;
+    const pierH=Math.min(58,slotH*0.4);
+    const pierW=Math.max(8,Math.min(14,slotW*0.08));
+    const hubCol=r.col||lvRepoCol(r.name,r.local);
+    const dim=LV.filter&&!lvRepoMatchesFilter(r);
+    const alpha=dim?.28:1;
+    g.save();g.globalAlpha=alpha;
+    g.fillStyle=th.isLight?'rgba(20,30,60,0.22)':'rgba(255,255,255,0.2)';
+    g.fillRect(baseX-pierW/2,pierTop,pierW,pierH);
+    dot(baseX,pierTop+7,2,th.sub,alpha);g.globalAlpha=alpha;
+    dot(baseX,pierTop+pierH-7,2,th.sub,alpha);g.globalAlpha=alpha;
+    for(let c=0;c<cargoN;c++){
+      g.fillStyle=hubCol;
+      g.fillRect(baseX-pierW/2-14-(c%2)*12,pierTop+6+Math.floor(c/2)*12,10,8);
+    }
+    const bob=lvStill()?0:(active?Math.sin(T*1.7+i)*2.5:(waiting?Math.sin(T*1.15+i)*3.5:0));
+    const shipW=Math.max(24,Math.min(42,slotW*0.32)),shipH=12;
+    let shipX,shipY;
+    if(waiting){shipX=baseX+pierW/2+Math.min(28,slotW*0.18);shipY=pierTop+pierH+12+bob}
+    else if(active){shipX=baseX+pierW/2+2;shipY=pierTop+pierH*0.4+bob}
+    else {shipX=baseX+pierW/2+1;shipY=pierTop+pierH*0.55}
+    g.fillStyle=hubCol;rrect(shipX,shipY,shipW,shipH,4);g.fill();
+    g.fillStyle=th.pillBg;g.fillRect(shipX+shipW*0.62,shipY-7,Math.max(8,shipW*0.28),8);
+    if(!active&&!waiting){
+      g.strokeStyle=th.sub;g.lineWidth=1;g.beginPath();g.moveTo(baseX,pierTop+pierH*0.45);g.lineTo(shipX+4,shipY+4);g.stroke();
+    }
+    if(active){
+      const swing=lvStill()?0.2:Math.sin(T*2.3+i);
+      const mastX=baseX-pierW/2-2,mastTop=pierTop-22;
+      g.strokeStyle=th.col.unfinished;g.lineWidth=2;
+      g.beginPath();g.moveTo(mastX,pierTop+6);g.lineTo(mastX,mastTop);g.stroke();
+      const tipX=mastX+swing*Math.min(30,slotW*0.22),tipY=mastTop+8+Math.abs(swing)*4;
+      g.beginPath();g.moveTo(mastX,mastTop);g.lineTo(tipX,tipY);g.stroke();
+      g.setLineDash([2,3]);g.beginPath();g.moveTo(tipX,tipY);g.lineTo(tipX,tipY+12);g.stroke();g.setLineDash([]);
+      g.fillStyle=hubCol;g.fillRect(tipX-4,tipY+11,8,6);
+    }
+    if(mot.needs){
+      const pr=3+(lvStill()?1:Math.sin(T*4+i)*2);
+      g.strokeStyle=th.col.needs_you;g.globalAlpha=alpha;g.lineWidth=1.4;
+      g.beginPath();g.arc(shipX+shipW*0.5,shipY-8,Math.max(3,pr),0,7);g.stroke();
+      dot(shipX+shipW*0.5,shipY-8,2.2,th.col.needs_you,alpha);g.globalAlpha=alpha;
+    }
+    if(LV.repo===r.name){
+      g.strokeStyle=hubCol;g.lineWidth=1.6;g.globalAlpha=alpha;
+      g.strokeRect(baseX-slotW*0.42,pierTop-28,slotW*0.84,pierH+shipH+52);
+    }
+    g.restore();
+    const shipHit=toScr(shipX+shipW/2,shipY+shipH/2);
+    const pierHit=toScr(baseX,pierTop+pierH/2);
+    const hitR=Math.max(18,Math.min(slotW,slotH)*0.22)*Math.max(.85,Math.min(1.6,Z));
+    LV.hits.push({x:shipHit.x,y:shipHit.y,wx:shipX+shipW/2,wy:shipY+shipH/2,r:hitR,repo:r.name});
+    LV.hits.push({x:pierHit.x,y:pierHit.y,wx:baseX,wy:pierTop+pierH/2,r:hitR*0.75,repo:r.name});
+    const nameAt=toScr(baseX,pierTop-12);
+    labels.push({x:nameAt.x,y:nameAt.y,title:String(r.name||'').slice(0,18),col:hubCol,alpha});
+  });
+  g.restore();
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
+  labels.forEach(lb=>{
+    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
+    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
+    rrect(lb.x-tw/2,lb.y-9,tw,18,6);g.fill();
+    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
+  });
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
+function lvHash(s){
+  let h=2166136261;
+  const str=String(s||'');
+  for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}
+  return h>>>0;
+}
+function lvSynapseState(r){
+  const g=r&&r.git||null;
+  const agents=g&&Array.isArray(g.agents)?g.agents:[];
+  const agentWorking=agents.some(a=>a&&a.status==='working')||(r.terms||[]).some(t=>t&&t.procKind==='agent'&&(t.status==='working'||t.status==='needs_you'));
+  const sessionHot=(r.working||0)>0;
+  const fresh=!!(g&&typeof g.lastCommitAge==='number'&&g.lastCommitAge<=7200);
+  const needs=(r.need||0)>0;
+  const dirty=!!(g&&g.dirtyCount>0);
+  const hasAgents=agents.length>0||agentWorking;
+  const committing=!!(g&&g.committingNow)||sessionHot;
+  let rank=0;
+  if(hasAgents)rank=1;
+  if(dirty)rank=2;
+  if(needs)rank=3;
+  if(fresh||sessionHot)rank=4;
+  return {rank,firing:committing||agentWorking,committing,needs};
+}
+function lvSynapseFolder(r){
+  const f=r&&r.git&&r.git.folder;
+  return String(f||'').trim().toLowerCase();
+}
+function lvSynapseProj(r){return r&&r.proj&&r.proj.id?String(r.proj.id):''}
+function lvSynapseAges(r){
+  const g=r&&r.git,out=[];
+  if(!g)return out;
+  if(typeof g.lastCommitAge==='number'&&g.lastCommitAge<=86400)out.push(g.lastCommitAge);
+  if(Array.isArray(g.commits))g.commits.forEach(c=>{if(c&&typeof c.age==='number'&&c.age<=86400)out.push(c.age)});
+  return out;
+}
+function lvSynapseAgents(r){
+  const set=new Set();
+  const agents=r&&r.git&&Array.isArray(r.git.agents)?r.git.agents:[];
+  agents.forEach(a=>{
+    if(!a||(a.status!=='working'&&a.status!=='recent'))return;
+    const p=String(a.provider||a.providerName||'').trim().toLowerCase();
+    if(p)set.add(p);
+  });
+  return set;
+}
+function lvSynapseNames(r){
+  const set=new Set();
+  const add=n=>{const s=String(n||'').trim().toLowerCase();if(s&&s!=='unknown'&&s!=='redacted')set.add(s)};
+  const g=r&&r.git;
+  if(!g)return set;
+  add(g.lastAuthor);
+  if(Array.isArray(g.contributors))g.contributors.forEach(c=>add(c&&c.name));
+  return set;
+}
+function lvSynapseClose(a,b){
+  for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)if(Math.abs(a[i]-b[j])<=2700)return true;
+  return false;
+}
+function lvSynapseModel(repos,w,h){
+  const sig=Math.round(w)+'x'+Math.round(h)+'|'+repos.map(r=>{
+    const g=r.git||{};
+    const ages=(Array.isArray(g.commits)?g.commits:[]).slice(0,4).map(c=>c&&typeof c.age==='number'?Math.round(c.age/120):'').join('.');
+    const ag=Array.from(lvSynapseAgents(r)).sort().join(',');
+    const who=Array.from(lvSynapseNames(r)).sort().slice(0,6).join(',');
+    return [r.name,lvSynapseFolder(r),lvSynapseProj(r),ages,ag,who].join('~');
+  }).join('\n');
+  if(LV.syn&&LV.syn.sig===sig)return LV.syn;
+  const n=repos.length,cx=w/2,cy=h/2+6;
+  const groups=new Map();
+  repos.forEach(r=>{
+    const k=lvSynapseFolder(r)||lvSynapseProj(r)||('\0'+r.name);
+    if(!groups.has(k))groups.set(k,[]);
+    groups.get(k).push(r);
+  });
+  const keys=Array.from(groups.keys());
+  const pos=new Map();
+  const gN=Math.max(1,keys.length);
+  const spread=Math.min(w,h)*0.32;
+  keys.forEach((k,gi)=>{
+    const members=groups.get(k);
+    const ga=-Math.PI/2+gi*2*Math.PI/gN;
+    const gx=gN===1?cx:cx+Math.cos(ga)*spread;
+    const gy=gN===1?cy:cy+Math.sin(ga)*spread*0.72;
+    const m=members.length;
+    members.forEach((r,mi)=>{
+      if(m===1){pos.set(r.name,{x:gx,y:gy});return}
+      const a=-Math.PI/2+mi*2*Math.PI/m;
+      const rad=32+Math.min(70,12*m);
+      pos.set(r.name,{x:gx+Math.cos(a)*rad,y:gy+Math.sin(a)*rad*0.82});
+    });
+  });
+  const meta=repos.map(r=>({name:r.name,folder:lvSynapseFolder(r),proj:lvSynapseProj(r),ages:lvSynapseAges(r),agents:lvSynapseAgents(r),names:lvSynapseNames(r)}));
+  const cands=[];
+  for(let i=0;i<n;i++){
+    for(let j=i+1;j<n;j++){
+      const A=meta[i],B=meta[j];
+      let score=0,kind='';
+      if(A.folder&&A.folder===B.folder){score+=8;kind='folder'}
+      let share=false;A.agents.forEach(p=>{if(B.agents.has(p))share=true});
+      if(share){score+=6;if(!kind)kind='agent'}
+      if(lvSynapseClose(A.ages,B.ages)){score+=5;if(!kind)kind='time'}
+      if(A.proj&&A.proj===B.proj){score+=4;if(!kind)kind='project'}
+      let person=false;A.names.forEach(nm=>{if(B.names.has(nm))person=true});
+      if(person){score+=3;if(!kind)kind='author'}
+      if(score<=0)continue;
+      const pa=pos.get(A.name),pb=pos.get(B.name);
+      cands.push({a:A.name,b:B.name,score,kind,dist:Math.hypot(pa.x-pb.x,pa.y-pb.y)});
+    }
+  }
+  cands.sort((p,q)=>q.score-p.score||p.dist-q.dist||p.a.localeCompare(q.a)||p.b.localeCompare(q.b));
+  const deg=new Map();
+  repos.forEach(r=>deg.set(r.name,0));
+  const edges=[];
+  const seen=new Set();
+  const pairKey=(a,b)=>a<b?a+'\0'+b:b+'\0'+a;
+  const addEdge=(c,real)=>{
+    const key=pairKey(c.a,c.b);
+    if(seen.has(key))return false;
+    seen.add(key);
+    deg.set(c.a,(deg.get(c.a)||0)+1);
+    deg.set(c.b,(deg.get(c.b)||0)+1);
+    edges.push({a:c.a,b:c.b,kind:c.kind,real});
+    return true;
+  };
+  cands.forEach(c=>{if((deg.get(c.a)||0)>=3||(deg.get(c.b)||0)>=3)return;addEdge(c,true)});
+  const best=new Map();
+  cands.forEach(c=>{if(!best.has(c.a))best.set(c.a,c);if(!best.has(c.b))best.set(c.b,c)});
+  repos.forEach(r=>{if((deg.get(r.name)||0)>0)return;const c=best.get(r.name);if(c)addEdge(c,true)});
+  const pts=repos.map(r=>({name:r.name,x:pos.get(r.name).x,y:pos.get(r.name).y}));
+  const idx=new Map(pts.map((p,i)=>[p.name,i]));
+  const minX=64,maxX=Math.max(minX+8,w-64),minY=52,maxY=Math.max(minY+8,h-28);
+  const realEdges=edges.filter(e=>e.real);
+  for(let iter=0;iter<32;iter++){
+    const fx=pts.map(()=>0),fy=pts.map(()=>0);
+    for(let i=0;i<pts.length;i++){
+      for(let j=i+1;j<pts.length;j++){
+        let dx=pts[j].x-pts[i].x,dy=pts[j].y-pts[i].y,d2=dx*dx+dy*dy;
+        if(d2<1){dx=1;dy=0;d2=1}
+        const d=Math.sqrt(d2),rep=2600/d2,ux=dx/d,uy=dy/d;
+        fx[i]-=ux*rep;fy[i]-=uy*rep;fx[j]+=ux*rep;fy[j]+=uy*rep;
+      }
+      fx[i]+=(cx-pts[i].x)*0.01;fy[i]+=(cy-pts[i].y)*0.01;
+    }
+    realEdges.forEach(e=>{
+      const i=idx.get(e.a),j=idx.get(e.b);
+      if(i==null||j==null)return;
+      const dx=pts[j].x-pts[i].x,dy=pts[j].y-pts[i].y,d=Math.hypot(dx,dy)||1;
+      const rest=e.kind==='folder'||e.kind==='project'?104:128;
+      const pull=(d-rest)*0.05,ux=dx/d,uy=dy/d;
+      fx[i]+=ux*pull;fy[i]+=uy*pull;fx[j]-=ux*pull;fy[j]-=uy*pull;
+    });
+    pts.forEach((p,i)=>{
+      let vx=fx[i],vy=fy[i],mag=Math.hypot(vx,vy);
+      if(mag>16){vx*=16/mag;vy*=16/mag}
+      p.x=Math.max(minX,Math.min(maxX,p.x+vx*0.38));
+      p.y=Math.max(minY,Math.min(maxY,p.y+vy*0.38));
+    });
+  }
+  pts.forEach(p=>pos.set(p.name,{x:p.x,y:p.y}));
+  repos.forEach(r=>{
+    if((deg.get(r.name)||0)>0)return;
+    const p=pos.get(r.name);
+    let bestName='',bestD=Infinity;
+    repos.forEach(o=>{
+      if(o.name===r.name)return;
+      const q=pos.get(o.name),d=Math.hypot(p.x-q.x,p.y-q.y);
+      if(d<bestD){bestD=d;bestName=o.name}
+    });
+    if(bestName)addEdge({a:r.name,b:bestName,kind:'near'},false);
+  });
+  LV.syn={sig,pos,edges};
+  return LV.syn;
+}
+function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
+  const repos=lvRepos();LV.hits=[];
+  g.fillStyle=th.coreHole;g.fillRect(0,0,w,h);
+  g.fillStyle=th.pillBg;g.fillRect(0,0,w,34);
+  g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
+  g.fillText('SYNAPSE',14,17);
+  g.textBaseline='alphabetic';
+  if(LV.d&&!repos.length){
+    g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';
+    g.fillText(LV.proj?'No repos in this project bucket':'No repos in the network.',cx,h/2);
+    return;
+  }
+  if(!repos.length)return;
+  const model=lvSynapseModel(repos,w,h);
+  const byName=new Map(repos.map(r=>[r.name,r]));
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  model.edges.forEach((e,ei)=>{
+    const ra=byName.get(e.a),rb=byName.get(e.b),pa=model.pos.get(e.a),pb=model.pos.get(e.b);
+    if(!ra||!rb||!pa||!pb)return;
+    const sa=lvSynapseState(ra),sb=lvSynapseState(rb);
+    const dim=(LV.filter&&!lvRepoMatchesFilter(ra))||(LV.filter&&!lvRepoMatchesFilter(rb));
+    const bend=((lvHash(e.a+'\0'+e.b)%2)?1:-1)*(e.real?14:5);
+    const dx=pb.x-pa.x,dy=pb.y-pa.y,len=Math.hypot(dx,dy)||1;
+    const mx=(pa.x+pb.x)/2+(-dy/len)*bend,my=(pa.y+pb.y)/2+(dx/len)*bend;
+    const col=e.real?(sa.rank>=sb.rank?(ra.col||th.col.working):(rb.col||th.col.working)):th.muted;
+    g.save();
+    g.strokeStyle=col;g.lineWidth=e.real?1.6:1;
+    g.globalAlpha=(e.real?0.62:0.16)*(dim?.35:1);
+    if(!e.real)g.setLineDash([3,6]);
+    g.beginPath();g.moveTo(pa.x,pa.y);g.quadraticCurveTo(mx,my,pb.x,pb.y);g.stroke();
+    g.restore();
+    if((sa.firing||sb.firing)&&!lvStill()){
+      const sparks=sa.firing&&sb.firing?2:1;
+      const fireCol=sa.firing?(ra.col||col):(rb.col||col);
+      for(let s=0;s<sparks;s++){
+        const p=(T*(sa.committing||sb.committing?.72:.46)+ei*.17+s*.5)%1,u=1-p;
+        dot(u*u*pa.x+2*u*p*mx+p*p*pb.x,u*u*pa.y+2*u*p*my+p*p*pb.y,e.real?2.6:1.5,fireCol,e.real?(dim?.45:.95):(dim?.2:.4));
+      }
+    }
+  });
+  const labels=[];
+  repos.forEach((r,i)=>{
+    const p=model.pos.get(r.name);if(!p)return;
+    const st=lvSynapseState(r);
+    const dim=LV.filter&&!lvRepoMatchesFilter(r);
+    const fade=dim?.28:1;
+    const hubCol=r.col||lvRepoCol(r.name,r.local);
+    const rad=[6.5,8.5,11,13.5,16.5][st.rank]||6.5;
+    const bright=[.32,.52,.7,.88,1][st.rank]||.32;
+    const pulse=st.firing&&!lvStill()?Math.sin(T*(st.committing?4.2:2.6)+i)*(st.committing?3.2:2):0;
+    const hsh=lvHash(r.name),spikes=st.rank?5:3;
+    g.save();g.strokeStyle=hubCol;g.lineWidth=1;g.globalAlpha=bright*.45*fade;
+    for(let k=0;k<spikes;k++){
+      const ang=(hsh%628)/100+k*2.399,len=rad+(st.rank?8:4);
+      g.beginPath();g.moveTo(p.x,p.y);g.lineTo(p.x+Math.cos(ang)*len,p.y+Math.sin(ang)*len);g.stroke();
+    }
+    g.restore();
+    if(st.firing||st.needs)dot(p.x,p.y,rad+7+Math.max(0,pulse),hubCol,(st.firing?.16:.08)*fade);
+    dot(p.x,p.y,Math.max(4,rad+pulse*.25),hubCol,bright*fade);
+    dot(p.x,p.y,Math.max(2,rad*.28),st.rank?th.nodeText:th.coreHole,(st.rank?.92:.7)*fade);
+    if(LV.repo===r.name){
+      g.save();g.strokeStyle=hubCol;g.globalAlpha=.95*fade;g.lineWidth=1.8;
+      g.beginPath();g.arc(p.x,p.y,rad+6,0,7);g.stroke();g.restore();
+    }
+    const hs=toScr(p.x,p.y);
+    LV.hits.push({x:hs.x,y:hs.y,wx:p.x,wy:p.y,r:Math.max(16,rad+8)*Math.max(.85,Math.min(1.6,Z)),repo:r.name});
+    const nameAt=toScr(p.x,p.y+rad+14);
+    labels.push({x:nameAt.x,y:nameAt.y,title:String(r.name||'').slice(0,18),col:hubCol,alpha:Math.max(.55,bright)*fade});
+  });
+  g.restore();
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
+  labels.forEach(lb=>{
+    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
+    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
+    rrect(lb.x-tw/2,lb.y-9,tw,18,6);g.fill();
+    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
+  });
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
 function lvNodeAngle(j,n,i,moving,T){
   if(moving)return -Math.PI/2+j*2*Math.PI/Math.max(1,n)+T*.22;
   if(n===1)return -Math.PI/2+((i%3)-1)*.32;
@@ -7529,17 +8237,20 @@ function lvDraw(t){
   const ring=(x,y,rx,ry,c,a,dash)=>{g.globalAlpha=a;g.strokeStyle=c;g.lineWidth=1/Math.max(1,Z*.75);if(dash)g.setLineDash(dash);g.beginPath();g.ellipse(x,y,rx,ry,0,0,7);g.stroke();if(dash)g.setLineDash([]);g.globalAlpha=1};
   const rrect=(x,y,rw,rh,rad)=>{const rr=Math.min(rad,rw/2,rh/2);g.beginPath();g.moveTo(x+rr,y);g.lineTo(x+rw-rr,y);g.quadraticCurveTo(x+rw,y,x+rw,y+rr);g.lineTo(x+rw,y+rh-rr);g.quadraticCurveTo(x+rw,y+rh,x+rw-rr,y+rh);g.lineTo(x+rr,y+rh);g.quadraticCurveTo(x,y+rh,x,y+rh-rr);g.lineTo(x,y+rr);g.quadraticCurveTo(x,y,x+rr,y);g.closePath()};
   const toScr=(wx,wy)=>({x:cx+LV.px+(wx-cx)*Z,y:cy+LV.py+(wy-cy)*Z});
+  if(lvScene()==='harbor'){lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
+  if(lvScene()==='synapse'){lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
+  if(lvScene()==='metro'){lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
+  if(lvScene()==='radar'){lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
   for(let i=0;i<140;i++)dot(((i*7919.3+LV.px*.15)%w+w)%w,((i*3571.7+LV.py*.15)%h+h)%h,(i%9?.6:1.2),th.star,th.starA+.16*Math.sin(T+i));
   g.save();
   g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
   for(let i=1;i<=6;i++)ring(cx,cy,w*.085*i,h*.085*i,th.ring,th.ringA);
   const repos=lvRepos();LV.hits=[];
-  if(LV.d&&!repos.length){g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';g.fillText(LV.proj?'No active sessions or terminals in this project bucket':'No sessions or terminals active in the last 24 hours',cx,cy)}
+  if(LV.d&&!repos.length){g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';g.fillText(LV.proj?'No repos in this project bucket':'No repos in this view',cx,cy)}
   const sc=repos.length<=3?1:repos.length<=6?.82:.68;
   const ringX=Math.min(w*.34,Math.max(84,w/2-116*sc-28)),ringY=Math.min(h*.32,Math.max(70,h/2-88*sc-32));
   const hubLabels=[],nodeLabels=[];
   const bucketLabels=[];
-  const orbit=lvStill()?0:T*0.045;
   /* Compute spatial planet positions: cluster into project-bucket constellations when All projects view has linked projects */
   const posMap=new Map();
   const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvProjectBuckets(repos).filter(b=>b.repos.length>0):[];
@@ -7559,27 +8270,43 @@ function lvDraw(t){
       const topScr=toScr(bx,by-haloRY-4);
       bucketLabels.push({sx:topScr.x,sy:topScr.y,wx:bx,wy:by,id:b.id,title:b.name.toUpperCase().slice(0,narrow?14:22),meta:b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'%':''),col:bCol});
       b.repos.forEach((r,ri)=>{
-        const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn)+orbit;
-        const x=rn===1?bx:bx+Math.cos(ra)*subRX,y=rn===1?by:by+Math.sin(ra)*subRY;
-        posMap.set(r.name,{x,y,sc:bn>1?Math.min(sc,.72):sc});
+        const mot=lvRepoMotion(r,ri);
+        const spin=lvStill()?0:T*mot.speed;
+        const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn)+spin;
+        const radK=0.72+Math.max(0,Math.min(1,(mot.band-0.52)/0.76))*0.46;
+        const x=rn===1?bx:bx+Math.cos(ra)*subRX*radK,y=rn===1?by:by+Math.sin(ra)*subRY*radK;
+        posMap.set(r.name,{x,y,sc:bn>1?Math.min(sc,.72):sc,mot});
       });
     });
+  }
+  if(!useBuckets&&repos.length){
+    dot(cx,cy,18,th.col.working,th.isLight?.12:.18);
+    dot(cx,cy,7,th.col.working,.95);
+    g.fillStyle=th.title;g.font='bold 9px '+monoFont;g.textAlign='center';
+    g.fillText('HUB',cx,cy+22);
   }
   repos.forEach((r,i)=>{
     const pos=posMap.get(r.name);
     const rsc=pos?pos.sc:sc;
-    const a=-Math.PI/2+i*2*Math.PI/repos.length+orbit,one=repos.length===1;
-    const x=pos?pos.x:(one?cx:cx+Math.cos(a)*ringX),y=pos?pos.y:(one?cy:cy+Math.sin(a)*ringY);
+    const mot=pos&&pos.mot?pos.mot:lvRepoMotion(r,i);
+    const spin=lvStill()?0:T*mot.speed;
+    const a=-Math.PI/2+i*2*Math.PI/Math.max(1,repos.length)+spin;
+    const orbitRx=ringX*mot.band,orbitRy=ringY*mot.band;
+    const x=pos?pos.x:cx+Math.cos(a)*orbitRx,y=pos?pos.y:cy+Math.sin(a)*orbitRy;
     const hubCol=r.col||lvRepoCol(r.name,r.local);
     const rMatch=lvRepoMatchesFilter(r),rDim=LV.filter&&!rMatch;
     const rAlpha=rDim?.2:1;
+    if(!pos)ring(cx,cy,orbitRx,orbitRy,hubCol,(th.isLight?.2:.12)*rAlpha);
     ring(x,y,58*rsc,34*rsc,hubCol,(th.isLight?.42:.34)*rAlpha,r.local?[4,4]:null);ring(x,y,94*rsc,56*rsc,hubCol,(th.isLight?.22:.15)*rAlpha);
-    const busy=r.working>0||(r.local&&r.terms.length>0)||!!(r.git&&r.git.committingNow),pulse=busy?3*Math.sin(T*3):0;
+    const busy=mot.committing||(r.local&&r.terms.length>0);
+    const pulse=mot.pulseAmp?mot.pulseAmp*Math.sin(T*mot.pulseHz):0;
     const hs=toScr(x,y);
     LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:18*Math.max(.85,Math.min(1.5,Z)),repo:r.name});
     dot(x,y,(24+pulse)*Math.max(.8,rsc),hubCol,(th.isLight?.14:.16)*rAlpha);
-    dot(x,y,13*Math.max(.82,rsc),hubCol,(busy?1:(th.isLight?.75:.62))*rAlpha);
+    dot(x,y,13*Math.max(.82,rsc)+Math.min(4,mot.dirty*0.55),hubCol,(busy?1:(th.isLight?.75:.62))*rAlpha);
     if(!busy&&!rDim)dot(x,y,6*Math.max(.82,rsc),th.coreHole,th.isLight?.65:.45);
+    const moonN=!r.list.length?Math.min(3,mot.agents):0;
+    if(moonN){for(let m=0;m<moonN;m++){const ma=T*(mot.committing?2.2:1.3)+m*2.1+i;dot(x+Math.cos(ma)*28*Math.max(.8,rsc),y+Math.sin(ma)*18*Math.max(.8,rsc),2.5,hubCol,.9*rAlpha)}}
     /* Orbital progress halo ring around each repo planet representing total % work done */
     if(typeof r.pct==='number'){
       const pr=18.5*Math.max(.82,rsc);
@@ -7894,7 +8621,8 @@ document.addEventListener('click',e=>{
   const p=lvHit(e);if(p){if(p.projId){lvToggleProj(p.projId);return}lvShow(p.s?p.s.id:'',p.repo||'',p.t?p.t.id:'');return}
   const b=e.target.closest&&e.target.closest('[data-lv]');if(!b)return;
   const act=b.dataset.lv;
-  if(act==='zin')lvZoomAt(1.25);
+  if(act==='scene')lvSetScene(b.dataset.scene||'solar');
+  else if(act==='zin')lvZoomAt(1.25);
   else if(act==='zout')lvZoomAt(1/1.25);
   else if(act==='zreset')lvResetView();
   else if(act==='filter')lvToggleFilter(b.dataset.st||'');

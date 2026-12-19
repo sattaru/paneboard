@@ -566,6 +566,16 @@ class ExtraSessions:
             self._index = idx
         return rows
 
+    def transcript_path(self, source, sid):
+        """Absolute transcript path for a listed session, or None. Not for API responses."""
+        if source not in SOURCE_IDS or not isinstance(sid, str) or not SAFE_ID_RE.match(sid):
+            return None
+        with self._lock:
+            path = self._index.get((source, sid))
+        if path and os.path.isfile(path):
+            return path
+        return None
+
     # ------------------------------------------------------------------ detail
     def _read_turns(self, path):
         turns = deque(maxlen=TURN_CAP)
