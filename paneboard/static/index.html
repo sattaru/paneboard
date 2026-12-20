@@ -827,6 +827,12 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-zoom button:hover{border-color:var(--lv-accent);background:var(--lv-tint-h)}
 .lv-zoom .lv-zlbl{min-width:46px;font-size:11px;color:var(--lv-muted)}
 .lv-zhint{position:absolute;bottom:8px;left:10px;z-index:2;font-size:11px;color:var(--lv-muted);pointer-events:none;background:var(--lv-surf);border:1px solid var(--lv-line);padding:3px 8px;border-radius:6px;max-width:calc(100% - 20px)}
+.lv-side-tabs{margin:0 0 8px;justify-content:flex-start}
+.lv-cm-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}
+.lv-cm-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.lv-cm{border:1px solid var(--lv-line);border-left:3px solid var(--c,var(--lv-accent));background:var(--lv-tint);border-radius:8px;padding:6px 9px;cursor:pointer}
+.lv-cm:hover{background:var(--lv-tint-h)}
+.lv-cm-top{display:flex;justify-content:space-between;gap:8px}.lv-cm-sub{font-weight:600;color:var(--lv-strong);overflow-wrap:anywhere}
 .lv-side{max-height:66vh;min-height:440px;overflow:auto;border:1px solid var(--lv-line2);background:var(--lv-surf);border-radius:12px;padding:10px;font-size:12.5px}
 .lv-side.has-needs{border-color:var(--lv-side-line)}
 .lv-side h3{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--lv-muted);margin:10px 0 6px;font-weight:800}
@@ -1535,9 +1541,27 @@ function projAssignRepo(projects,repoName,targetProjId){
   }
   return changed;
 }
-function lvBucketLayout(buckets,w,h,cx,cy,ringX,ringY,sc){
+function lvBucketLayout(buckets,w,h,cx,cy,ringX,ringY,sc,noSplit){
   const bn=Array.isArray(buckets)?buckets.length:0;
   if(!bn)return [];
+  /* Active projects stay in the centre; older (inactive) projects stack in a right-hand column. Only when both groups exist. */
+  if(!noSplit&&buckets.some(b=>b.active===true)&&buckets.some(b=>b.active===false)){
+    const gut=Math.max(110,Math.min(200,w*.2)),aw=Math.max(200,w-gut);
+    const actIdx=[],oldIdx=[];
+    buckets.forEach((b,i)=>{(b.active===false?oldIdx:actIdx).push(i)});
+    const actL=lvBucketLayout(actIdx.map(i=>buckets[i]),aw,h,cx-gut/2,cy,Math.min(ringX,aw*.34),ringY,sc,true);
+    const out=new Array(bn);
+    actIdx.forEach((i,k)=>{out[i]=actL[k]});
+    const on=oldIdx.length,slotH=Math.max(60,(h-30)/on),bxo=w-gut/2-4;
+    oldIdx.forEach((i,k)=>{
+      const rn=buckets[i].repos.length,sq=Math.sqrt(Math.max(1,rn));
+      /* every older project is a mini solar system: sun at centre, its repos on one orbit ring */
+      const subRX=Math.max(14,Math.min(gut/2-40,(14+sq*14)));
+      const subRY=Math.max(12,Math.min(slotH/2-30,(12+sq*11)));
+      out[i]={bx:bxo,by:15+slotH*(k+.5),subRX,subRY,haloRX:subRX+30,haloRY:subRY+24,older:true,divX:w-gut};
+    });
+    return out;
+  }
   const scEff=Math.max(.72,sc||.72);
   if(bn===1){
     const rn=buckets[0].repos.length;
@@ -7545,7 +7569,9 @@ window.Paneboard=window.Dock={state:()=>S,timer:T,tick:timerTick,sync:()=>SY};
 /* ---------- Live: every recent session & connected terminal as a node orbiting its repo. Server text is esc()'d or drawn as canvas text. ---------- */
 ICON.live='<circle cx="12" cy="12" r="3"/><path d="M6.3 6.3a8 8 0 0 0 0 11.4M17.7 6.3a8 8 0 0 1 0 11.4"/>';
 ROUTES.live=['Live',vLive,'live'];
-const LV={sel:'',term:'',repo:'',proj:'',filter:'',scene:'solar',d:null,err:'',at:0,busy:false,raf:0,timer:0,hits:[],hover:null,z:1,px:0,py:0,drag:null,dragged:false,drafts:{},sending:{},replyErr:{},hidden:{repos:[],sessions:[]}};
+const LV={sel:'',term:'',repo:'',proj:'',filter:'',scene:'solar',d:null,err:'',at:0,busy:false,raf:0,timer:0,hits:[],hover:null,z:1,px:0,py:0,drag:null,dragged:false,drafts:{},sending:{},replyErr:{},hidden:{repos:[],sessions:[]},days:30,tab:'details',hideOld:false};
+try{LV.hideOld=localStorage.getItem('paneboard.lvHideOld')==='1'}catch(e){}
+try{const dv=Number(localStorage.getItem('paneboard.lvDays'));if(dv>=1&&dv<=365)LV.days=Math.round(dv)}catch(e){}
 try{
   const lh=JSON.parse(localStorage.getItem('paneboard.lvHidden')||'null');
   if(lh&&typeof lh==='object'){
@@ -7576,7 +7602,8 @@ function lvSetScene(id){
 function lvSceneBar(){
   const cur=lvScene();
   const b=(id,label)=>'<button type="button" class="lv-scene" data-lv="scene" data-scene="'+id+'" aria-pressed="'+(cur===id?'true':'false')+'">'+label+'</button>';
-  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+'</div>';
+  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+'</div>'+
+    '<div class="lv-scenes"><label class="small" style="display:inline-flex;align-items:center;gap:8px" for="lvDays">Centre shows last <b id="lvDaysV">'+LV.days+'</b> days<input type="range" id="lvDays" min="1" max="365" step="1" value="'+LV.days+'" aria-label="Days of activity kept in the centre"></label><button type="button" class="lv-scene" id="lvHideOld" data-lv="hideOld" aria-pressed="'+LV.hideOld+'">Hide projects idle &gt; <span id="lvHideOldV">'+LV.days+'</span> days</button></div>';
 }
 function lvIsRepoHidden(name){const k=String(name||'').trim().toLowerCase();return !!k&&LV.hidden.repos.some(r=>r.toLowerCase()===k)}
 function lvIsSessHidden(id){const k=String(id||'');return !!k&&LV.hidden.sessions.some(x=>x.id===k)}
@@ -7683,6 +7710,19 @@ function lvScopedTerminals(){
   const ts=lvVisTerminals();
   return LV.proj?ts.filter(t=>lvRepoMatchesProj(t.repo||'local terminals',LV.proj)):ts;
 }
+function lvRepoRecent(r){
+  const dayS=(LV.days||30)*86400,nowMs=Date.now();
+  return !!(r&&(lvActiveCommit(r)||(r.git&&typeof r.git.lastCommitAge==='number'&&r.git.lastCommitAge<=dayS)||(r.list||[]).some(s=>{const t=Date.parse(s&&s.lastActivity);return t>0&&(nowMs-t)/1000<=dayS})||r.working>0||r.need>0||r.unfin>0||(r.terms&&r.terms.length)||(r.list||[]).some(s=>s&&(s.active||s.status==='working'||s.status==='needs_you'))));
+}
+function lvSplitOlder(buckets){
+  const out=[];
+  buckets.forEach(b=>{
+    const rec=b.repos.filter(lvRepoRecent),old=b.repos.filter(r=>!lvRepoRecent(r));
+    if(!rec.length||!old.length){out.push(b);return}
+    out.push(Object.assign({},b,{repos:rec,active:true}),Object.assign({},b,{repos:old,active:false}));
+  });
+  return out;
+}
 function lvProjectBuckets(repos){
   const byId=new Map(),unassigned=[],projs=liveProjects();
   projs.forEach(p=>{if(Array.isArray(p.repos)&&p.repos.length)byId.set(p.id,{id:p.id,name:p.name,color:p.color||'var(--accent)',repos:[],sessions:0,pct:null,isUnassigned:false})});
@@ -7690,7 +7730,9 @@ function lvProjectBuckets(repos){
     if(r.proj&&byId.has(r.proj.id)){const b=byId.get(r.proj.id);b.repos.push(r);b.sessions+=r.list.length}
     else unassigned.push(r);
   });
+  const repoActive=lvRepoRecent;
   const finish=b=>{
+    b.active=b.repos.some(repoActive);
     const withPct=b.repos.filter(r=>typeof r.pct==='number');
     if(withPct.length)b.pct=Math.round(withPct.reduce((a,r)=>a+r.pct,0)/withPct.length);
     return b;
@@ -7904,7 +7946,31 @@ function lvInspectHtml(g){
   }).join(''):'<p class="lv-empty">No linked AI agent. Sessions are matched only when they have a workspace path.</p>';
   return '<div class="lv-inspect" aria-label="Repository inspect">'+kpis+'<h3>Last 10 commits</h3>'+commitHtml+'<h3>Contributors</h3>'+contribHtml+'<h3>Connected agents</h3>'+agentHtml+'</div>';
 }
+function lvCmAge(c){
+  const at=c&&c.at?Math.max(0,Math.floor(Date.now()/1000-c.at)):(c&&typeof c.age==='number'?c.age:null);
+  if(at==null)return '';
+  return at<60?'just now':at<3600?Math.floor(at/60)+' min ago':at<86400?Math.floor(at/3600)+' h ago':Math.floor(at/86400)+' d ago';
+}
+function lvCommitsFeed(){
+  if(!LV.d)return '<p class="muted small">Loading commits…</p>';
+  let repos=lvRepos();
+  if(LV.hideOld)repos=repos.filter(lvRepoRecent);
+  const rows=[];
+  repos.forEach(r=>{const g=r.git;if(!g||!Array.isArray(g.commits))return;g.commits.forEach(c=>{if(c)rows.push({r,c,t:c.at||(typeof c.age==='number'?Date.now()/1000-c.age:0)})})});
+  rows.sort((a,b)=>b.t-a.t);
+  const top=rows.slice(0,60);
+  const head='<div class="lv-cm-h"><span class="ss-live"><i aria-hidden="true"></i>Live commits</span><span class="muted small">'+rows.length+' recent · refreshes every 3s</span></div>';
+  if(!top.length)return head+'<p class="muted small">No commits yet. Add repos in Settings, Watched Git Repos, or link repos to projects.</p>';
+  return head+'<ul class="lv-cm-list">'+top.map(x=>{
+    const col=x.r.col||lvRepoCol(x.r.name,x.r.local);
+    return '<li class="lv-cm" data-lv="commitRepo" data-repo="'+esc(x.r.name)+'" tabindex="0" style="--c:'+esc(col)+'"><div class="lv-cm-top"><b>'+esc(x.r.name)+'</b><span class="muted small">'+esc(lvCmAge(x.c))+'</span></div><div class="lv-cm-sub">'+esc(x.c.subject||'(no message)')+'</div><div class="muted small">'+esc(x.c.author||'')+(x.c.sha?' · <code>'+esc(String(x.c.sha).slice(0,7))+'</code>':'')+'</div></li>';
+  }).join('')+'</ul>';
+}
 function lvSide(){
+  const tab=(id,l)=>'<button type="button" class="lv-scene" data-lv="tab" data-tab="'+id+'" aria-pressed="'+(LV.tab===id)+'">'+l+'</button>';
+  return '<div class="lv-scenes lv-side-tabs" role="group" aria-label="Side panel view">'+tab('details','Details')+tab('commits','Commits')+'</div>'+(LV.tab==='commits'?lvCommitsFeed():lvSideDetails());
+}
+function lvSideDetails(){
   if(LV.filter==='muted')return lvMutedSide();
   if(LV.d){
     const ss=lvScopedSessions(),ts=lvScopedTerminals();
@@ -8095,9 +8161,13 @@ function lvRepoMotion(r,i){
   else if(needs||dirty>0)band=0.88;
   else if(age==null||age>172800)band=1.12;
   const lane=(((Number(i)||0)%5)-2)*0.04;
-  const pulseAmp=committing?7:(needs?5.2:(dirty>0?3.6:(agents?2.8:1.6)));
+  /* untouched for more than LV.days days (slider) (no commits, sessions, terminals, dirty files or agents): outermost orbit, barely moving */
+  const D30=(LV.days||30)*86400,nowMs=Date.now();
+  const stale=!committing&&!needs&&!dirty&&!agents&&(age==null||age>D30)&&!(r.terms&&r.terms.length)&&!(r.unfin>0)&&(r.list||[]).every(s=>{const t=Date.parse(s&&s.lastActivity);return !(t>0)||(nowMs-t)/1000>D30});
+  if(stale){speed=0.02;band=1.24}
+  const pulseAmp=stale?.4:committing?7:(needs?5.2:(dirty>0?3.6:(agents?2.8:1.6)));
   const pulseHz=committing?4.4:(needs?3.4:2.0);
-  return {speed,band:Math.max(0.52,Math.min(1.24,band+lane)),pulseAmp,pulseHz,agents,committing,dirty,needs,age};
+  return {speed,band:stale?1.24:Math.max(0.52,Math.min(1.24,band+lane)),stale,pulseAmp,pulseHz,agents,committing,dirty,needs,age};
 }
 function lvActiveCommit(r){
   const g=r&&r.git;
@@ -8714,7 +8784,7 @@ function lvDraw(t){
   const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;if(!w||!h)return;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
   const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
-  const cx=w/2,cy=h/2,now=(typeof t==='number'?t:performance.now())/1000,T=lvStill()?0:now,orbitT=now,Z=LV.z,detail=Z>=1.35,deep=Z>=1.85,far=Z<.8,narrow=w<500,th=lvTheme();
+  const cx=w/2,cy=h/2,now=(typeof t==='number'?t:performance.now())/1000,T=lvStill()?0:now*.4,orbitT=now*.3,Z=LV.z,detail=Z>=1.35,deep=Z>=1.85,far=Z<.8,narrow=w<500,th=lvTheme();
   const monoFont='"JetBrains Mono",ui-monospace,Consolas,monospace';
   const dot=(x,y,r,c,a)=>{g.globalAlpha=a==null?1:a;g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.globalAlpha=1};
   const sq=(x,y,r,c,a)=>{g.globalAlpha=a==null?1:a;g.fillStyle=c;g.fillRect(x-r,y-r,r*2,r*2);g.globalAlpha=1};
@@ -8737,30 +8807,33 @@ function lvDraw(t){
   const bucketLabels=[];
   /* Compute spatial planet positions: cluster into project-bucket constellations when All projects view has linked projects */
   const posMap=new Map();
-  const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvProjectBuckets(repos).filter(b=>b.repos.length>0):[];
+  const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvSplitOlder(lvProjectBuckets(repos).filter(b=>b.repos.length>0)).filter(b=>!(LV.hideOld&&b.active===false)):[];
   const useBuckets=activeBuckets.length>=1&&activeBuckets.some(b=>!b.isUnassigned);
   if(useBuckets){
     const bn=activeBuckets.length;
     const layout=lvBucketLayout(activeBuckets,w,h,cx,cy,ringX,ringY,sc);
+    let dividerDrawn=false;
     activeBuckets.forEach((b,bi)=>{
       const L=layout[bi];if(!L)return;
       const {bx,by,subRX,subRY,haloRX,haloRY}=L;
       const rn=b.repos.length;
+      if(L.older&&!dividerDrawn){dividerDrawn=true;g.save();g.globalAlpha=.35;g.strokeStyle=th.ring;g.setLineDash([4,6]);g.lineWidth=1/Math.max(1,Z*.75);g.beginPath();g.moveTo(L.divX,10);g.lineTo(L.divX,h-10);g.stroke();g.setLineDash([]);g.globalAlpha=.7;g.fillStyle=th.title;g.font='bold 9px '+monoFont;g.textAlign='center';g.fillText('OLDER PROJECTS',(L.divX+w)/2,12);g.restore()}
       const bCol=b.color||th.ring;
       g.save();
       g.globalAlpha=th.isLight?.07:.055;g.fillStyle=bCol;g.beginPath();g.ellipse(bx,by,haloRX,haloRY,0,0,7);g.fill();
       g.restore();
       ring(bx,by,haloRX,haloRY,bCol,th.isLight?.42:.34,b.isUnassigned?[5,5]:null);
+      if(L.older){ring(bx,by,subRX,subRY,bCol,th.isLight?.5:.4);dot(bx,by,11,bCol,.18);dot(bx,by,5.5,bCol,.95)}
       const topScr=toScr(bx,by-haloRY-4);
       bucketLabels.push({sx:topScr.x,sy:topScr.y,wx:bx,wy:by,id:b.id,title:b.name.toUpperCase().slice(0,narrow?14:22),meta:b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'%':''),col:bCol});
       b.repos.forEach((r,ri)=>{
         const mot=lvRepoMotion(r,ri);
-        const spin=orbitT*mot.speed;
+        const spin=orbitT*mot.speed*(L.older?.35:1);
         const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn)+spin;
         const radK=0.72+Math.max(0,Math.min(1,(mot.band-0.52)/0.76))*0.46;
-        const rx=rn===1?Math.max(28,haloRX*0.42):subRX*radK,ry=rn===1?Math.max(20,haloRY*0.42):subRY*radK;
+        const rx=L.older?subRX:(rn===1?Math.max(28,haloRX*0.42):subRX*radK),ry=L.older?subRY:(rn===1?Math.max(20,haloRY*0.42):subRY*radK);
         const x=bx+Math.cos(ra)*rx,y=by+Math.sin(ra)*ry;
-        posMap.set(r.name,{x,y,sc:bn>1?Math.min(sc,.72):sc,mot});
+        posMap.set(r.name,{x,y,sc:L.older?.34:(bn>1?Math.min(sc,.72):sc),mot});
       });
     });
   }
@@ -8772,9 +8845,10 @@ function lvDraw(t){
     g.fillText('HUB',cx,cy+23);
   }
   repos.forEach((r,i)=>{
+    if(useBuckets&&LV.hideOld&&!posMap.has(r.name))return;
     const pos=posMap.get(r.name);
-    const rsc=pos?pos.sc:sc;
     const mot=pos&&pos.mot?pos.mot:lvRepoMotion(r,i);
+    const rsc=(pos?pos.sc:sc)*(mot.stale?.72:1);
     const spin=orbitT*mot.speed;
     const a=-Math.PI/2+i*2*Math.PI/Math.max(1,repos.length)+spin;
     const orbitRx=ringX*mot.band,orbitRy=ringY*mot.band;
@@ -9102,13 +9176,23 @@ document.addEventListener('keydown',e=>{
     lvSendReply(t.dataset.lvIn,t.dataset.id,t.value,'',t.dataset.source||'');
   }
 });
+document.addEventListener('input',e=>{
+  if(!e.target||e.target.id!=='lvDays')return;
+  LV.days=Math.max(1,Math.min(365,Math.round(Number(e.target.value))||30));
+  try{localStorage.setItem('paneboard.lvDays',String(LV.days))}catch(e2){}
+  const v=$('#lvDaysV');if(v)v.textContent=LV.days;const hv=$('#lvHideOldV');if(hv)hv.textContent=LV.days;
+  if(lvStill())lvDraw(performance.now());
+});
 document.addEventListener('click',e=>{
   if(route()!=='live')return;
   if(LV.dragged){LV.dragged=false;return}
   const p=lvHit(e);if(p){if(p.projId){lvToggleProj(p.projId);return}lvShow(p.s?p.s.id:'',p.repo||'',p.t?p.t.id:'');return}
   const b=e.target.closest&&e.target.closest('[data-lv]');if(!b)return;
   const act=b.dataset.lv;
-  if(act==='scene')lvSetScene(b.dataset.scene||'solar');
+  if(act==='tab'){LV.tab=b.dataset.tab==='commits'?'commits':'details';lvPatch()}
+  else if(act==='commitRepo'){LV.tab='details';lvShow('',b.dataset.repo||'','')}
+  else if(act==='hideOld'){LV.hideOld=!LV.hideOld;try{localStorage.setItem('paneboard.lvHideOld',LV.hideOld?'1':'0')}catch(e){}b.setAttribute('aria-pressed',String(LV.hideOld));lvPatch();if(lvStill())lvDraw(performance.now())}
+  else if(act==='scene')lvSetScene(b.dataset.scene||'solar');
   else if(act==='zin')lvZoomAt(1.25);
   else if(act==='zout')lvZoomAt(1/1.25);
   else if(act==='zreset')lvResetView();
