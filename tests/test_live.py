@@ -504,6 +504,16 @@ class RepoInspectTests(unittest.TestCase):
         self.assertEqual(exact[1], "cwd matches this repo")
         encoded = live.match_agent_to_repo("", live.encode_cursor_project(repo_b), [repo_a, repo_b])
         self.assertEqual(encoded, (1, "cursor project folder encodes this repo path"))
+        # Colliding Cursor project encodings must stay unmatched rather than picking the first repo.
+        col_a = os.path.join(tempfile.gettempdir(), "work", "foo", "bar")
+        col_b = os.path.join(tempfile.gettempdir(), "work", "foo-bar")
+        self.assertEqual(
+            live.encode_cursor_project(col_a).lower(),
+            live.encode_cursor_project(col_b).lower(),
+        )
+        self.assertIsNone(
+            live.match_agent_to_repo("", live.encode_cursor_project(col_a), [col_a, col_b])
+        )
 
     def test_usage_scan_cost_and_heuristics(self):
         self.assertEqual(live.estimate_inspect_cost(1000000, 0, 0, 0), 3.0)
@@ -531,12 +541,32 @@ class RepoInspectTests(unittest.TestCase):
                 fh.write(raw)
             scan = live.scan_usage_tail(path)
         self.assertEqual((scan["input"], scan["output"], scan["cache_read"]), (10000, 2000, 50))
+        self.assertFalse(scan["partial"])
         recorded = live.usage_from_scan(scan, 4)
-        self.assertEqual(recorded["tokens"], 12050)
+        self.assertEqual(recorded["tokens"], 12000)
         self.assertFalse(recorded["tokensEstimated"])
         self.assertTrue(recorded["costEstimated"])
         self.assertEqual(recorded["costUsd"], live.estimate_inspect_cost(10000, 2000, 50, 0))
+        self.assertIn("cache read excluded", recorded["tokenBasis"])
         self.assertIn("Not measured spend", recorded["costBasis"])
+        # Antigravity-style large cache_read events must not inflate active token totals.
+        agy_raw = "\n".join([
+            json.dumps({"step_index": 1, "usage": {"input_tokens": 500, "output_tokens": 50, "cache_read_tokens": 9000}}),
+            json.dumps({"step_index": 2, "usage": {"input_tokens": 1200, "output_tokens": 300, "cache_read_tokens": 50000}}),
+        ]) + "\n"
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "agy.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(agy_raw)
+            agy_scan = live.scan_usage_tail(path)
+        agy_usage = live.usage_from_scan(agy_scan, 2)
+        self.assertEqual(agy_usage["tokens"], 2050)
+        self.assertFalse(agy_usage["tokensEstimated"])
+        # A partial tail scan (> TAIL_BYTES) must be marked as an estimate.
+        partial_usage = live.usage_from_scan({**agy_scan, "partial": True}, 2)
+        self.assertEqual(partial_usage["tokens"], 2050)
+        self.assertTrue(partial_usage["tokensEstimated"])
+        self.assertIn("Partial recorded usage", partial_usage["tokenBasis"])
 
     def test_log_parser_shortstat(self):
         now = 1_700_000_000
@@ -669,6 +699,39 @@ class RepoInspectTests(unittest.TestCase):
             self.assertEqual(b["commits"][0]["tokens"], 2010)
             self.assertTrue(b["commits"][0]["tokensEstimated"])
             self.assertIn("even split", b["commits"][0]["tokenBasis"])
+
+    def test_same_basename_repos_do_not_collapse(self):
+        import shutil
+        if not shutil.which("git"):
+            self.skipTest("git not installed")
+        with tempfile.TemporaryDirectory() as td:
+            repo_work = os.path.join(td, "work", "paneboard")
+            repo_src = os.path.join(td, "src", "paneboard")
+            os.makedirs(repo_work)
+            os.makedirs(repo_src)
+            try:
+                self._git(repo_work, "init", "-b", "main")
+                self._git(repo_src, "init", "-b", "main")
+                self._commit(repo_work, "a.txt", "work", "Work checkout commit")
+                self._commit(repo_src, "b.txt", "src", "Src checkout commit")
+            except AssertionError as exc:
+                self.skipTest("git commit unavailable: %s" % exc)
+            projects = os.path.join(td, "projects")
+            os.makedirs(projects)
+            now = time.time()
+            feed = live.LiveFeed(
+                projects, list, lambda s, n: str(s)[:n],
+                repo_paths=lambda: [repo_work, repo_src],
+            )
+            snap = feed.snapshot(now)
+            names = [r["name"] for r in snap["repos"]]
+            self.assertEqual(len(names), 2)
+            self.assertEqual(len(set(names)), 2)
+            by_name = {r["name"]: r for r in snap["repos"]}
+            self.assertIn("work/paneboard", by_name)
+            self.assertIn("src/paneboard", by_name)
+            self.assertEqual(by_name["work/paneboard"]["commits"][0]["subject"], "Work checkout commit")
+            self.assertEqual(by_name["src/paneboard"]["commits"][0]["subject"], "Src checkout commit")
 
     def _git(self, cwd, *args, env_extra=None):
         import subprocess

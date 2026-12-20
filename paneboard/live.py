@@ -595,6 +595,66 @@ def path_label(path):
     return parts[-2] + "/" + parts[-1]
 
 
+def _disambiguate_repo_names(repos, safe_text):
+    """Ensure every discovered repo has a unique display name when two checkouts share a folder basename."""
+    counts = {}
+    for rec in repos or []:
+        key = str(rec.get("name") or "").lower()
+        counts[key] = counts.get(key, 0) + 1
+    dup_keys = {k for k, n in counts.items() if n > 1}
+    if not dup_keys:
+        return
+    # Expand colliding local paths by adding parent directory segments until unique.
+    groups = {}
+    for idx, rec in enumerate(repos):
+        key = str(rec.get("name") or "").lower()
+        if key in dup_keys:
+            groups.setdefault(key, []).append(idx)
+    for idxs in groups.values():
+        depth = 2
+        while depth <= 6:
+            candidates = []
+            for i in idxs:
+                raw_path = str(repos[i].get("_path") or "").replace("\\", "/").rstrip("/")
+                parts = [p for p in raw_path.split("/") if p and p != "." and not p.endswith(":")]
+                if len(parts) >= depth:
+                    cand = "/".join(parts[-depth:])
+                elif parts:
+                    cand = "/".join(parts)
+                else:
+                    cand = str(repos[i].get("name") or "")
+                candidates.append(safe_text(cand, 60))
+            if len({c.lower() for c in candidates}) == len(candidates):
+                for i, cand in zip(idxs, candidates):
+                    repos[i]["name"] = cand
+                break
+            depth += 1
+        else:
+            seen_local = {}
+            for i in idxs:
+                base = safe_text(path_label(repos[i].get("_path") or "") or repos[i].get("name") or "", 54)
+                low = base.lower()
+                n = seen_local.get(low, 0) + 1
+                seen_local[low] = n
+                repos[i]["name"] = base if n == 1 else safe_text("%s #%d" % (base, n), 60)
+    # Final uniqueness guard across the full list (e.g. if a disambiguated name matched another repo).
+    used = set()
+    for rec in repos:
+        name = str(rec.get("name") or "")
+        low = name.lower()
+        if low not in used:
+            used.add(low)
+            continue
+        n = 2
+        while True:
+            cand = safe_text("%s #%d" % (name[:54], n), 60)
+            if cand.lower() not in used:
+                rec["name"] = cand
+                used.add(cand.lower())
+                break
+            n += 1
+
+
 def match_agent_to_repo(cwd, project_dir, repo_paths):
     """Return (index, reason) or None.
 
@@ -627,12 +687,17 @@ def match_agent_to_repo(cwd, project_dir, repo_paths):
     pdir = str(project_dir or "").strip()
     if pdir:
         pdir_l = pdir.lower()
+        enc_hits = []
         for i, raw in enumerate(repo_paths or []):
             if not raw:
                 continue
             enc = encode_cursor_project(raw).lower()
             if enc and enc == pdir_l:
-                return i, "cursor project folder encodes this repo path"
+                enc_hits.append(i)
+        if len(enc_hits) == 1:
+            return enc_hits[0], "cursor project folder encodes this repo path"
+        if len(enc_hits) > 1:
+            return None
     return None
 
 
@@ -767,13 +832,21 @@ def scan_usage_tail(path, size=None):
         else:
             anon_i += 1
             by_key[("line", anon_i)] = parts
-    acc = {"input": 0, "output": 0, "cache_read": 0, "cache_write": 0, "text_chars": chars, "recorded": False}
+    acc = {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0,
+        "text_chars": chars,
+        "partial": bool(off > 0),
+        "recorded": False,
+    }
     for inp, outp, cr, cc in by_key.values():
         acc["input"] += inp
         acc["output"] += outp
         acc["cache_read"] += cr
         acc["cache_write"] += cc
-    acc["recorded"] = (acc["input"] + acc["output"] + acc["cache_read"] + acc["cache_write"]) > 0
+    acc["recorded"] = (acc["input"] + acc["output"] + acc["cache_write"]) > 0
     return acc
 
 
@@ -801,12 +874,17 @@ def usage_from_scan(scan, message_count=0):
         outp = int(scan.get("output") or 0)
         cr = int(scan.get("cache_read") or 0)
         cc = int(scan.get("cache_write") or 0)
-        total = inp + outp + cr + cc
+        total = inp + outp + cc
         if total > 0:
+            partial = bool(scan.get("partial"))
+            if partial:
+                basis = "Partial recorded usage from the recent 384KB transcript tail (input + output + cache write; cache read excluded). Older history is not included."
+            else:
+                basis = "Recorded usage in transcript (input + output + cache write; cache read excluded)."
             return {
                 "tokens": total,
-                "tokensEstimated": False,
-                "tokenBasis": "Recorded usage in the recent transcript tail (input + output + cache read + cache write).",
+                "tokensEstimated": partial,
+                "tokenBasis": basis,
                 "costUsd": estimate_inspect_cost(inp, outp, cr, cc),
                 "costEstimated": True,
                 "costBasis": INSPECT_COST_BASIS,
@@ -1310,6 +1388,7 @@ class LiveFeed:
             rec = self._gh_commits(slug, now)
             if rec:
                 out.append(rec)
+        _disambiguate_repo_names(out, self.safe_text)
         self._repo_cache = (now, out)
         return out
 
