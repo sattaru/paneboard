@@ -73,11 +73,15 @@ _STAGE_IMPACT_WEIGHT = {
 AI_PROVIDERS = (
     ("claude", "Claude Code"),
     ("agy", "Antigravity (agy)"),
+    ("grok", "Grok CLI"),
+    ("grok-agent", "Grok Build Agent CLI"),
+    ("cursor-agent", "Cursor Agent CLI"),
+    ("agent", "Cursor / Grok Agent CLI"),
+    ("windsurf-agent", "Windsurf Agent CLI"),
+    ("cascade", "Windsurf Cascade CLI"),
     ("codex", "Codex CLI"),
     ("gemini", "Gemini CLI"),
     ("copilot", "GitHub Copilot"),
-    ("grok", "Grok CLI"),
-    ("cursor-agent", "Cursor Agent CLI"),
     ("aider", "Aider"),
     ("opencode", "OpenCode"),
     ("goose", "Goose"),
@@ -85,7 +89,16 @@ AI_PROVIDERS = (
     ("ollama", "Ollama"),
 )
 # Editor launchers, not print-mode summarizers. Never start these for a leadership summary.
-_AI_SKIP_BASENAMES = frozenset(("grok-build", "grok-build.cmd", "grok-build.exe", "cursor", "cursor.cmd", "cursor.exe"))
+_AI_SKIP_BASENAMES = frozenset((
+    "grok-build", "grok-build.cmd", "grok-build.exe",
+    "cursor", "cursor.cmd", "cursor.exe",
+    "windsurf", "windsurf.cmd", "windsurf.exe",
+))
+DESKTOP_AI_APPS = (
+    ("grok-build", "Grok Build"),
+    ("cursor", "Cursor"),
+    ("windsurf", "Windsurf"),
+)
 
 
 class AiSummaryError(Exception):
@@ -829,8 +842,11 @@ def _extra_ai_candidates(name):
         os.path.join(local, "GitHubCopilot"),
         os.path.join(local, "Programs", "Ollama"),
         os.path.join(local, "cursor-agent"),
+        os.path.join(home, ".cursor", "bin"),
         os.path.join(home, ".grok", "bin"),
         os.path.join(local, "Programs", "Grok", "bin"),
+        os.path.join(local, "Programs", "Windsurf", "resources", "app", "bin"),
+        os.path.join(home, ".windsurf", "bin"),
         os.path.join(home, ".local", "bin"),
         os.path.join(home, ".cargo", "bin"),
         os.path.join(home, ".bun", "bin"),
@@ -843,7 +859,7 @@ def _extra_ai_candidates(name):
 
 
 def _resolve_ai_exe(name, finder):
-    """Return a print-mode CLI path, or None. Skips IDE launchers such as grok-build."""
+    """Return a print-mode CLI path, or None. Skips IDE launchers such as grok-build/cursor/windsurf."""
     try:
         hit = finder(name)
     except Exception:  # noqa: BLE001
@@ -865,6 +881,45 @@ def detect_ai_summarizers(which_fn=None):
     for pid, label in AI_PROVIDERS:
         if _resolve_ai_exe(pid, finder):
             found.append({"id": pid, "label": label})
+    return found
+
+
+def detect_desktop_ai_apps(which_fn=None):
+    """Detect installed desktop AI IDEs (Grok Build, Cursor, Windsurf) without launching them."""
+    finder = which_fn or shutil.which
+    home = os.path.expanduser("~")
+    local = os.environ.get("LOCALAPPDATA") or os.path.join(home, "AppData", "Local")
+    app_dirs = {
+        "grok-build": (
+            os.path.join(home, ".grok", "agent-host-daemon"),
+            os.path.join(home, ".grok", "build-desktop"),
+            os.path.join(local, "Programs", "Cursor", "resources", "app", "bin", "grok-build.cmd"),
+        ),
+        "cursor": (
+            os.path.join(local, "Programs", "Cursor", "Cursor.exe"),
+            "/Applications/Cursor.app",
+        ),
+        "windsurf": (
+            os.path.join(local, "Programs", "Windsurf", "Windsurf.exe"),
+            os.path.join(home, ".windsurf"),
+            "/Applications/Windsurf.app",
+        ),
+    }
+    found = []
+    for app_id, label in DESKTOP_AI_APPS:
+        hit = False
+        try:
+            if finder(app_id):
+                hit = True
+        except Exception:  # noqa: BLE001
+            pass
+        if not hit and finder is shutil.which:
+            for p in app_dirs.get(app_id, ()):
+                if os.path.exists(p):
+                    hit = True
+                    break
+        if hit:
+            found.append({"id": app_id, "label": label})
     return found
 
 
@@ -956,8 +1011,46 @@ def build_ai_summary_prompt(impact_data, style="executive"):
     return "\n".join(lines) + "\n"
 
 
+def _pick_ollama_model(exe):
+    """Return the first locally pulled Ollama model, falling back to llama3.2."""
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        r = subprocess.run([exe, "list"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=5, **kw)
+        if r.returncode == 0:
+            for ln in (r.stdout or "").splitlines()[1:]:
+                tok = ln.strip().split()
+                if tok and tok[0] and not tok[0].startswith("-"):
+                    return tok[0]
+    except Exception:  # noqa: BLE001
+        pass
+    return "llama3.2"
+
+
+def _summarize_cli_error(provider, returncode, stderr_text, stdout_text=""):
+    """Turn a local CLI stderr/stdout failure into a safe, redacted, actionable 1-line hint."""
+    raw = ((stderr_text or "").strip() or (stdout_text or "").strip())
+    low = raw.lower()
+    if any(k in low for k in ("not logged in", "login", "unauthorized", "401", "api key", "api_key", "authenticate", "credentials", "sign in")):
+        hint = "Sign in to %s first (or copy the prompt into Grok Build / Cursor / Windsurf)." % provider
+        return "The local %s CLI is not signed in or missing credentials (exit %d). %s" % (provider, returncode, hint)
+    if any(k in low for k in ("quota", "rate limit", "429", "billing", "insufficient")):
+        return "The local %s CLI hit a rate/quota limit (exit %d). Try another CLI or copy the prompt into Grok Build / Cursor / Windsurf." % (provider, returncode)
+    snippet = ""
+    for ln in raw.splitlines():
+        s = _clean_text(ln, 140)
+        if s and not s.lower().startswith(("traceback", "at ", "usage:")):
+            snippet = s
+            break
+    if snippet:
+        return "The local %s CLI returned an error (exit %d): %s" % (provider, returncode, snippet)
+    return "The local %s CLI returned an error (exit %d)." % (provider, returncode)
+
+
 def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
-    """Run local claude or agy CLI in non-interactive, tool-free print mode via stdin."""
+    """Run a local AI CLI in non-interactive, tool-free print mode via stdin."""
+    out_tmp = None
     if provider == "claude":
         argv = [
             exe,
@@ -977,15 +1070,24 @@ def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
             "%ds" % max(10, int(timeout) - 5),
         ]
     elif provider == "codex":
+        fd, out_tmp = tempfile.mkstemp(prefix="pb-codex-", suffix=".md")
+        os.close(fd)
         argv = [
             exe,
             "exec",
             "--sandbox",
             "read-only",
             "--skip-git-repo-check",
+            "--ephemeral",
+            "--color",
+            "never",
+            "-o",
+            out_tmp,
             "-",
         ]
-    elif provider in ("gemini", "copilot", "grok", "cursor-agent"):
+    elif provider in ("cursor-agent", "agent", "grok-agent"):
+        argv = [exe, "-p", "--output-format", "text"]
+    elif provider in ("gemini", "copilot", "grok", "windsurf-agent", "cascade"):
         # One-shot print mode. Prompt is passed on stdin; no tools are requested.
         argv = [exe, "-p"]
     elif provider == "opencode":
@@ -997,7 +1099,7 @@ def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
     elif provider == "llm":
         argv = [exe]
     elif provider == "ollama":
-        argv = [exe, "run", "llama3.2"]
+        argv = [exe, "run", _pick_ollama_model(exe)]
     else:
         raise AiSummaryError("bad_request", "Unsupported AI provider.")
 
@@ -1021,10 +1123,20 @@ def _default_ai_runner(provider, exe, prompt, timeout=AI_SUMMARY_TIMEOUT):
         raise AiSummaryError("timeout", "%s took longer than %d seconds to respond." % (provider, int(timeout)))
     except OSError:
         raise AiSummaryError("unavailable", "Could not start the local %s CLI." % provider)
+    finally:
+        file_text = ""
+        if out_tmp:
+            try:
+                if os.path.isfile(out_tmp):
+                    with open(out_tmp, encoding="utf-8", errors="replace") as fh:
+                        file_text = fh.read().strip()
+                    os.remove(out_tmp)
+            except OSError:
+                pass
 
     if proc.returncode != 0:
-        raise AiSummaryError("failed", "The local %s CLI returned an error (exit %d)." % (provider, proc.returncode))
-    text = (proc.stdout or "").strip()
+        raise AiSummaryError("failed", _summarize_cli_error(provider, proc.returncode, proc.stderr, proc.stdout))
+    text = file_text or (proc.stdout or "").strip()
     if not text:
         raise AiSummaryError("failed", "The local %s CLI returned an empty summary." % provider)
     return text
@@ -1039,7 +1151,7 @@ def generate_ai_summary(
     safe_fn=None,
     timeout=AI_SUMMARY_TIMEOUT,
 ):
-    """Generate a Leadership Wins summary using the first available local AI CLI."""
+    """Generate a Leadership Wins summary using the first working local AI CLI (with auto fallback)."""
     prov = (provider or "auto").strip().lower()
     valid_provs = tuple(pid for pid, _ in AI_PROVIDERS)
     if prov not in ("auto",) + valid_provs:
@@ -1055,41 +1167,45 @@ def generate_ai_summary(
         raise AiSummaryError("bad_request", "Style must be eli5, executive, or engineering.")
 
     finder = which_fn or shutil.which
-    resolved = None
-    exe = None
     candidates = valid_provs if prov == "auto" else (prov,)
+    found_pairs = []
     for cand in candidates:
         hit = _resolve_ai_exe(cand, finder)
         if hit:
-            resolved = cand
-            exe = hit
-            break
+            found_pairs.append((cand, hit))
 
-    if not resolved or not exe:
+    if not found_pairs:
         if prov == "auto":
             raise AiSummaryError(
                 "unavailable",
-                "No local AI CLI was found (claude, agy, codex, gemini, copilot, or grok).",
+                "No headless local AI CLI was found (claude, agent / cursor-agent, grok, codex, gemini, copilot, or ollama). Use 'Copy Prompt' to paste straight into Grok Build, Cursor, or Windsurf.",
             )
         raise AiSummaryError("unavailable", "The %s CLI was not found." % prov)
 
     prompt = build_ai_summary_prompt(impact_data, style=st)
     run_fn = runner or _default_ai_runner
-    raw_out = run_fn(resolved, exe, prompt, timeout=timeout)
-    cleaned = _clean_ai_markdown(raw_out, safe_fn=safe_fn)
-    if not cleaned:
-        raise AiSummaryError("failed", "The local %s CLI returned an empty summary." % resolved)
-
-    label = dict(AI_PROVIDERS).get(resolved, resolved)
-    return {
-        "provider": resolved,
-        "providerLabel": label,
-        "style": st,
-        "days": int((impact_data or {}).get("days") or DEFAULT_DAYS),
-        "markdown": cleaned,
-        "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "cached": False,
-    }
+    last_err = None
+    for resolved, exe in found_pairs:
+        try:
+            raw_out = run_fn(resolved, exe, prompt, timeout=timeout)
+            cleaned = _clean_ai_markdown(raw_out, safe_fn=safe_fn)
+            if not cleaned:
+                raise AiSummaryError("failed", "The local %s CLI returned an empty summary." % resolved)
+            label = dict(AI_PROVIDERS).get(resolved, resolved)
+            return {
+                "provider": resolved,
+                "providerLabel": label,
+                "style": st,
+                "days": int((impact_data or {}).get("days") or DEFAULT_DAYS),
+                "markdown": cleaned,
+                "generatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "cached": False,
+            }
+        except AiSummaryError as e:
+            last_err = e
+            if prov != "auto":
+                raise
+    raise last_err or AiSummaryError("failed", "No local AI CLI succeeded.")
 
 
 class ImpactSummary:
@@ -1309,6 +1425,7 @@ class ImpactSummary:
             "markdownExecutive": render_markdown_executive(days, summary, categories_out, top_impacts=top_impacts),
             "markdownEngineering": render_markdown_engineering(days, summary, categories_out),
             "aiProviders": detect_ai_summarizers(),
+            "desktopAiApps": detect_desktop_ai_apps(),
         }
 
     def get(
@@ -1396,7 +1513,8 @@ class ImpactSummary:
         )
         fp = hashlib.sha256(fp_src.encode("utf-8")).hexdigest()[:16]
         prov = (provider or "auto").strip().lower()
-        st = "engineering" if (style or "").strip().lower() in ("eng", "engineering") else "executive"
+        raw_st = (style or "").strip().lower()
+        st = "engineering" if raw_st in ("eng", "engineering") else ("eli5" if raw_st == "eli5" else "executive")
         cache_key = (int(data.get("days") or DEFAULT_DAYS), prov, st, fp)
         with self._lock:
             hit = self._ai_cache.get(cache_key)

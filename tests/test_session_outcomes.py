@@ -777,11 +777,12 @@ class OutcomesHttpEndpointTests(unittest.TestCase):
              "message": {"role": "assistant", "content": [{"type": "text", "text": "[feat/demo %s] add demo feature" % cls.sha_feat[:7]}]}},
         ])
 
-        cls._old = (serve.PROJECTS_ROOT, serve.GEMINI_ROOT, serve.REPOS, serve.CFG)
+        cls._old = (serve.PROJECTS_ROOT, serve.GEMINI_ROOT, serve.REPOS, serve.CFG, serve.outcomes.extra_sessions)
         serve.PROJECTS_ROOT = cls.claude_root
         serve.GEMINI_ROOT = cls.agy_root
         serve.REPOS = [cls.repo]
         serve.CFG = config.Config({"sources": {"git": {"repos": [cls.repo]}}})
+        serve.outcomes.extra_sessions = None
         serve.outcomes._resp_cache.clear()
 
         cls.srv = _TestServer(("127.0.0.1", 0), serve.Handler)
@@ -796,7 +797,7 @@ class OutcomesHttpEndpointTests(unittest.TestCase):
             cls.srv.server_close()
         if getattr(cls, "thread", None) is not None:
             cls.thread.join(5)
-        serve.PROJECTS_ROOT, serve.GEMINI_ROOT, serve.REPOS, serve.CFG = cls._old
+        serve.PROJECTS_ROOT, serve.GEMINI_ROOT, serve.REPOS, serve.CFG, serve.outcomes.extra_sessions = cls._old
         serve.outcomes._resp_cache.clear()
         shutil.rmtree(cls.tmp, ignore_errors=True)
 
@@ -876,6 +877,88 @@ class OutcomesHttpEndpointTests(unittest.TestCase):
         p_ref = json.loads(b_ref)
         self.assertEqual(p_ref["items"][0]["resolution"], "in_prod")
         self.assertEqual(p_ref["counts"]["in_prod"], 1)
+
+
+class ExtraSessionsOutcomesTests(unittest.TestCase):
+    def test_grok_build_and_codex_sessions_correlate_with_git_commits(self):
+        tmp = tempfile.mkdtemp(prefix="pb-extra-oc-")
+        try:
+            parent_ws = os.path.join(tmp, "workspace")
+            repo = os.path.join(parent_ws, "my-app")
+            os.makedirs(repo)
+            _git(repo, "init", "-b", "main")
+            _git(repo, "config", "user.email", "dev@example.com")
+            _git(repo, "config", "user.name", "Dev")
+            now = datetime.now(timezone.utc)
+            with open(os.path.join(repo, "app.py"), "w", encoding="utf-8") as f:
+                f.write("print('v1')\n")
+            _git(repo, "add", ".")
+            _git(repo, "commit", "-m", "feat: initial app")
+            sha_prod = _git(repo, "rev-parse", "HEAD")
+
+            # Grok Build transcript whose cwd is the parent workspace, with tool_use pointing into my-app
+            grok_tr = os.path.join(tmp, "grok.jsonl")
+            with open(grok_tr, "w", encoding="utf-8") as f:
+                f.write(json.dumps({
+                    "role": "assistant",
+                    "message": {
+                        "content": [
+                            {"type": "tool_use", "name": "Read", "input": {"path": os.path.join(repo, "app.py")}},
+                            {"type": "text", "text": "Committed [main %s] feat: initial app" % sha_prod[:7]},
+                        ]
+                    }
+                }) + "\n")
+
+            class _FakeExtra:
+                def list_rows(self_inner):
+                    return [
+                        {
+                            "id": "gb-session-1",
+                            "source": "grok-build",
+                            "project": "workspace",
+                            "projectDir": "",
+                            "cwd": parent_ws,
+                            "gitBranch": "main",
+                            "firstPrompt": "Build initial app",
+                            "title": "Build initial app",
+                            "startedAt": _iso(now - timedelta(minutes=5)),
+                            "lastActivity": _iso(now),
+                        },
+                        {
+                            "id": "cx-session-1",
+                            "source": "codex",
+                            "project": "my-app",
+                            "projectDir": "",
+                            "cwd": repo,
+                            "gitBranch": "main",
+                            "firstPrompt": "Review app.py",
+                            "title": "Review app.py",
+                            "startedAt": _iso(now - timedelta(minutes=3)),
+                            "lastActivity": _iso(now),
+                        },
+                    ]
+
+                def transcript_path(self_inner, source, sid):
+                    return grok_tr if (source, sid) == ("grok-build", "gb-session-1") else None
+
+            oc = so.SessionOutcomes(
+                os.path.join(tmp, "no-claude"),
+                os.path.join(tmp, "no-agy"),
+                repos=[repo],
+                extra_sessions=_FakeExtra(),
+            )
+            res = oc.scan(days=7)
+            self.assertEqual(res["counts"]["total"], 2)
+            by_src = {it["source"]: it for it in res["items"]}
+            self.assertIn("grok-build", by_src)
+            self.assertIn("codex", by_src)
+            self.assertEqual(by_src["grok-build"]["repo"], "my-app")
+            self.assertEqual(by_src["grok-build"]["resolution"], "in_prod")
+            self.assertTrue(any(c["fullSha"] == sha_prod for c in by_src["grok-build"]["commits"]))
+            self.assertEqual(by_src["codex"]["repo"], "my-app")
+            self.assertEqual(by_src["codex"]["resolution"], "in_prod")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

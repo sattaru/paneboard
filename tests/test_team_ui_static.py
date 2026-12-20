@@ -57,10 +57,22 @@ class TeamManagerUiStatic(unittest.TestCase):
             'data-act="tmiAssign"',
             'data-act="editMem"',
             'data-act="mdAsk"',
+            'data-act="memArchive"',
+            'data-act="memUnarchive"',
+            'data-act="memUndelete"',
+            'data-act="mdPurgeAsk"',
+            'data-act="tmiView"',
+            'data-act="tmiAddSug"',
+            'data-act="tmiAddAllSug"',
+            'data-act="tmiDisSug"',
+            'data-act="tmiDisAllSug"',
+            "Can I add these repo committers to your team?",
         ):
             self.assertIn(tok, self.TMI, tok)
 
-        for act in ("tmiDays", "tmiRefresh", "tmiRetry", "tmiClear", "tmiAssign"):
+        for act in ("tmiDays", "tmiView", "tmiRefresh", "tmiRetry", "tmiClear", "tmiAssign",
+                    "tmiAddSug", "tmiAddAllSug", "tmiDisSug", "tmiDisAllSug",
+                    "memArchive", "memUnarchive", "memUndelete", "mdPurgeAsk", "mdPurgeYes", "mdPurgeNo"):
             self.assertIn("case '" + act + "'", HTML, act)
 
         # Task dialog supports pre-selecting assignee from + Assign task
@@ -104,6 +116,8 @@ class TeamManagerUiStatic(unittest.TestCase):
             "X-Dock-Token",
             "dock-favourites",
             "window.Paneboard=window.Dock=",
+            "Shipping Harbor &amp; Docks",
+            "Click a dock or ship to inspect",
         )
         for m in re.finditer(r"dock", script, re.I):
             line_start = script.rfind("\n", 0, m.start()) + 1

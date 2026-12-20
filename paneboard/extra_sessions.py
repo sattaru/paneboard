@@ -140,17 +140,16 @@ def _classify_cursor_source(sid, raw_head, meta):
             return "cursor-build"
     if isinstance(raw_head, (bytes, bytearray)):
         low = raw_head[:16384].lower()
-        if b"bugbot" in low or b"cursor bot" in low:
-            return "cursor-bot"
         if b"<user_query>" in low or b"grok build" in low or b"cursor build" in low:
             return "cursor-build"
     return "cursor"
 
 
 class ExtraSessions:
-    def __init__(self, codex_root, cursor_root, safe_text, active_secs=120, cursor_vscdb=None):
+    def __init__(self, codex_root, cursor_root, safe_text, active_secs=120, cursor_vscdb=None, grok_root=None):
         self.codex_root = codex_root
         self.cursor_root = cursor_root
+        self.grok_root = grok_root if grok_root is not None else os.path.join(os.path.expanduser("~"), ".grok")
         self.safe = safe_text
         self.active_secs = active_secs
         self.cursor_vscdb = cursor_vscdb if cursor_vscdb is not None else _default_cursor_vscdb()
@@ -341,19 +340,81 @@ class ExtraSessions:
                 pass
         return rows
 
-    def _list_cursor(self, now, idx):
-        rows = []
+    def _grok_session_meta(self):
+        """Read-only lookup of Grok Build daemon session metadata (meta.json + live sqlite WAL mtimes)."""
+        out = {}
+        root = self.grok_root
+        if not root:
+            return out
+        sdir = os.path.join(root, "agent-host-daemon", "sessions")
+        if not os.path.isdir(sdir):
+            return out
+        try:
+            entries = os.listdir(sdir)
+        except OSError:
+            return out
+        for sid in entries:
+            if not SAFE_ID_RE.match(sid):
+                continue
+            sp = os.path.join(sdir, sid)
+            if not os.path.isdir(sp):
+                continue
+            mp = os.path.join(sp, "meta.json")
+            data = {}
+            live_mt = 0.0
+            if os.path.isfile(mp):
+                try:
+                    with open(mp, "rb") as f:
+                        o = json.loads(f.read(65536))
+                    if isinstance(o, dict):
+                        data = o
+                except Exception:  # noqa: BLE001
+                    data = {}
+            updated = _parse_ts(data.get("updatedAtMs") or data.get("updatedAt"))
+            if updated:
+                live_mt = updated
+            else:
+                try:
+                    live_mt = os.path.getmtime(mp)
+                except OSError:
+                    pass
+            wal = os.path.join(sp, "session.sqlite-wal")
+            try:
+                wst = os.stat(wal)
+                if wst.st_size > 0:
+                    live_mt = max(live_mt, wst.st_mtime)
+            except OSError:
+                pass
+            ws = data.get("workspacePaths")
+            cwd = ""
+            if isinstance(ws, list):
+                for item in ws:
+                    if isinstance(item, str) and item.strip():
+                        cwd = item.strip()
+                        break
+            out[sid] = {
+                "title": str(data.get("title") or "").strip(),
+                "cwd": cwd,
+                "createdAt": _parse_ts(data.get("createdAtMs") or data.get("createdAt")),
+                "updatedAt": updated,
+                "liveMtime": live_mt,
+                "isArchived": bool(data.get("isArchived")),
+            }
+        return out
+
+    def _cursor_transcript_map(self):
+        """Map session id -> (pdir, path, stat) under ~/.cursor/projects/*/agent-transcripts."""
+        out = {}
         root = self.cursor_root
         if not root or not os.path.isdir(root):
-            return rows
+            return out
         projects_dir = os.path.join(root, "projects")
         if not os.path.isdir(projects_dir):
-            return rows
-        headers = self._cursor_headers()
+            return out
         try:
             pdirs = os.listdir(projects_dir)
         except OSError:
-            return rows
+            return out
         for pdir in pdirs:
             tdir = os.path.join(projects_dir, pdir, "agent-transcripts")
             if not os.path.isdir(tdir):
@@ -380,81 +441,153 @@ class ExtraSessions:
                     continue
                 if st.st_size <= 0:
                     continue
-                head = self._scan_jsonl_head(p, st.st_size)
-                meta = headers.get(sid) or {}
-                src = _classify_cursor_source(sid, head["raw"], meta)
-                idx[(src, sid)] = p
-                last_ts = max(st.st_mtime, _parse_ts(meta.get("lastUpdatedAt")))
-                start_ts = _parse_ts(meta.get("createdAt")) or head["started"] or st.st_mtime
-                rows.append({
-                    "id": sid,
-                    "source": src,
-                    "project": _project_label(pdir),
-                    "projectDir": pdir,
-                    "cwd": "",
-                    "gitBranch": self.safe(head["branch"], 60),
-                    "firstPrompt": self.safe(head["prompt"], 160),
-                    "title": self.safe(str(meta.get("name") or ""), 120),
-                    "lastActivity": iso(last_ts),
-                    "startedAt": iso(start_ts),
-                    "sizeBytes": st.st_size,
-                    "messageCount": head["count"],
-                    "active": (now - last_ts) <= self.active_secs,
-                })
+                prev = out.get(sid)
+                if prev is None or st.st_mtime > prev[2].st_mtime:
+                    out[sid] = (pdir, p, st)
+        return out
+
+    def _list_cursor(self, now, idx, seen_grok_ids=None, headers=None, cursor_map=None):
+        rows = []
+        seen_grok = seen_grok_ids or set()
+        if cursor_map is None:
+            cursor_map = self._cursor_transcript_map()
+        if not cursor_map:
+            return rows
+        if headers is None:
+            headers = self._cursor_headers()
+        for sid, (pdir, p, st) in cursor_map.items():
+            if sid in seen_grok:
+                continue
+            head = self._scan_jsonl_head(p, st.st_size)
+            meta = headers.get(sid) or {}
+            src = _classify_cursor_source(sid, head["raw"], meta)
+            idx[(src, sid)] = p
+            last_ts = max(st.st_mtime, _parse_ts(meta.get("lastUpdatedAt")))
+            start_ts = _parse_ts(meta.get("createdAt")) or head["started"] or st.st_mtime
+            rows.append({
+                "id": sid,
+                "source": src,
+                "project": _project_label(pdir),
+                "projectDir": pdir,
+                "cwd": "",
+                "gitBranch": self.safe(head["branch"], 60),
+                "firstPrompt": self.safe(head["prompt"], 160),
+                "title": self.safe(str(meta.get("name") or ""), 120),
+                "lastActivity": iso(last_ts),
+                "startedAt": iso(start_ts),
+                "sizeBytes": st.st_size,
+                "messageCount": head["count"],
+                "active": (now - last_ts) <= self.active_secs,
+            })
         return rows
 
-    def _list_grok_build(self, now, idx, seen_cursor_ids):
+    def _list_grok_build(self, now, idx, seen_cursor_ids=None, headers=None, cursor_map=None):
         rows = []
-        base = os.path.join(os.path.expanduser("~"), ".grok", "agent-host-daemon", "projects")
-        if not os.path.isdir(base):
+        root = self.grok_root
+        if not root or not os.path.isdir(root):
             return rows
-        try:
-            pdirs = os.listdir(base)
-        except OSError:
-            return rows
-        for pdir in pdirs:
-            tdir = os.path.join(base, pdir, "agent-transcripts")
-            if not os.path.isdir(tdir):
-                continue
+        seen_cursor = seen_cursor_ids or set()
+        if headers is None:
+            headers = self._cursor_headers()
+        if cursor_map is None:
+            cursor_map = self._cursor_transcript_map()
+        daemon_meta = self._grok_session_meta()
+        by_sid = {}  # sid -> (pdir, path, st)
+
+        base = os.path.join(root, "agent-host-daemon", "projects")
+        if os.path.isdir(base):
             try:
-                entries = os.listdir(tdir)
+                pdirs = os.listdir(base)
             except OSError:
-                continue
-            for entry in entries:
-                ep = os.path.join(tdir, entry)
-                if os.path.isdir(ep):
-                    sid = entry
-                    p = os.path.join(ep, sid + ".jsonl")
-                elif entry.endswith(".jsonl"):
-                    sid = entry[:-6]
-                    p = ep
-                else:
-                    continue
-                if not SAFE_ID_RE.match(sid) or sid in seen_cursor_ids or not os.path.isfile(p):
+                pdirs = []
+            for pdir in pdirs:
+                tdir = os.path.join(base, pdir, "agent-transcripts")
+                if not os.path.isdir(tdir):
                     continue
                 try:
-                    st = os.stat(p)
+                    entries = os.listdir(tdir)
                 except OSError:
                     continue
-                if st.st_size <= 0:
-                    continue
-                head = self._scan_jsonl_head(p, st.st_size)
-                idx[("grok-build", sid)] = p
-                rows.append({
-                    "id": sid,
-                    "source": "grok-build",
-                    "project": _project_label(pdir),
-                    "projectDir": pdir,
-                    "cwd": "",
-                    "gitBranch": self.safe(head["branch"], 60),
-                    "firstPrompt": self.safe(head["prompt"], 160),
-                    "title": "",
-                    "lastActivity": iso(st.st_mtime),
-                    "startedAt": iso(head["started"] or st.st_mtime),
-                    "sizeBytes": st.st_size,
-                    "messageCount": head["count"],
-                    "active": (now - st.st_mtime) <= self.active_secs,
-                })
+                for entry in entries:
+                    ep = os.path.join(tdir, entry)
+                    if os.path.isdir(ep):
+                        sid = entry
+                        p = os.path.join(ep, sid + ".jsonl")
+                    elif entry.endswith(".jsonl"):
+                        sid = entry[:-6]
+                        p = ep
+                    else:
+                        continue
+                    if not SAFE_ID_RE.match(sid) or sid in seen_cursor or not os.path.isfile(p):
+                        continue
+                    try:
+                        st = os.stat(p)
+                    except OSError:
+                        continue
+                    if st.st_size <= 0:
+                        continue
+                    prev = by_sid.get(sid)
+                    if prev is None or st.st_mtime > prev[2].st_mtime:
+                        by_sid[sid] = (pdir, p, st)
+
+        # Include live or titled Grok Build sessions present in agent-host-daemon/sessions
+        # even before their .jsonl flushes under ~/.grok/.../projects (or when only mirrored in ~/.cursor).
+        for sid, gm in daemon_meta.items():
+            if sid in by_sid or sid in seen_cursor:
+                continue
+            if gm.get("isArchived"):
+                continue
+            cm = cursor_map.get(sid)
+            if cm is not None:
+                by_sid[sid] = cm
+                continue
+            is_live = gm.get("liveMtime", 0.0) > 0 and (now - gm["liveMtime"]) <= self.active_secs
+            if gm.get("title") or is_live:
+                by_sid[sid] = ("", "", None)
+
+        for sid, (pdir, p, st) in by_sid.items():
+            gm = daemon_meta.get(sid) or {}
+            cm = cursor_map.get(sid)
+            # Prefer the freshest transcript mirror if both ~/.grok and ~/.cursor hold this sid.
+            best_p, best_st = p, st
+            if cm is not None:
+                _, cp, cst = cm
+                if best_st is None or cst.st_mtime > best_st.st_mtime:
+                    best_p, best_st = cp, cst
+                if not pdir:
+                    pdir = cm[0]
+            head = self._scan_jsonl_head(best_p, best_st.st_size) if (best_p and best_st) else {
+                "prompt": "", "started": 0.0, "cwd": "", "branch": "", "count": 0, "raw": b"",
+            }
+            if best_p:
+                idx[("grok-build", sid)] = best_p
+            meta = headers.get(sid) or {}
+            cwd = gm.get("cwd") or head["cwd"] or ""
+            title = gm.get("title") or str(meta.get("name") or "")
+            last_ts = max(
+                best_st.st_mtime if best_st else 0.0,
+                st.st_mtime if st else 0.0,
+                gm.get("updatedAt") or 0.0,
+                gm.get("liveMtime") or 0.0,
+                _parse_ts(meta.get("lastUpdatedAt")),
+            )
+            start_ts = gm.get("createdAt") or _parse_ts(meta.get("createdAt")) or head["started"] or last_ts
+            proj = _project_label(cwd) if cwd else _project_label(pdir)
+            rows.append({
+                "id": sid,
+                "source": "grok-build",
+                "project": proj,
+                "projectDir": pdir,
+                "cwd": cwd,
+                "gitBranch": self.safe(head["branch"], 60),
+                "firstPrompt": self.safe(head["prompt"] or title, 160),
+                "title": self.safe(title, 120),
+                "lastActivity": iso(last_ts),
+                "startedAt": iso(start_ts),
+                "sizeBytes": best_st.st_size if best_st else 0,
+                "messageCount": head["count"],
+                "active": last_ts > 0 and (now - last_ts) <= self.active_secs,
+            })
         return rows
 
     def _list_gemini(self, now, idx):
@@ -553,12 +686,15 @@ class ExtraSessions:
     def list_rows(self):
         now = time.time()
         idx = {}
-        cursor_rows = self._list_cursor(now, idx)
-        seen_cursor = {r["id"] for r in cursor_rows}
+        headers = self._cursor_headers()
+        cursor_map = self._cursor_transcript_map()
+        grok_rows = self._list_grok_build(now, idx, headers=headers, cursor_map=cursor_map)
+        seen_grok = {r["id"] for r in grok_rows}
+        cursor_rows = self._list_cursor(now, idx, seen_grok_ids=seen_grok, headers=headers, cursor_map=cursor_map)
         rows = (
             self._list_codex(now, idx)
+            + grok_rows
             + cursor_rows
-            + self._list_grok_build(now, idx, seen_cursor)
             + self._list_gemini(now, idx)
             + self._list_copilot(now, idx)
         )

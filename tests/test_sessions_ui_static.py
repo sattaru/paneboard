@@ -52,7 +52,8 @@ class SessionsUiStatic(unittest.TestCase):
         self.assertNotIn("backdrop-filter", m.group(0))
 
     def test_home_card_breakdown(self):
-        self.assertRegex(HTML, r"Claude '\+t\.claude\+'[^']*agy '\+t\.agy")
+        self.assertIn("['claude','Claude'],['agy','agy'],['grok-build','Grok Build'],['codex','Codex']", HTML)
+        self.assertRegex(HTML, r"Claude '\+t\.claude,'agy '\+t\.agy")
 
 
 class OutcomesUiStatic(unittest.TestCase):

@@ -73,8 +73,10 @@ JIRA = jira_feed.Store(JIRA_FILE)
 BRAIN_FILE = config.env("BRAIN_FILE") or CFG.data_path("paneboard-brain.local.json", DATA_DIR)
 BRAIN = brain_rag.BrainVaultStore(BRAIN_FILE)
 MAX_JIRA_BODY = 16 * 1024
+MAX_CAL_BODY = 2_500_000
 CAL_ID = re.compile(r"^[a-z0-9]{1,16}$")
-ERR_STATUS = {"bad_url": 400, "bad_name": 400, "bad_request": 400, "blocked_host": 400, "read_only": 400, "duplicate": 409,
+ERR_STATUS = {"bad_url": 400, "bad_name": 400, "bad_file": 400, "desktop_unavailable": 400, "bad_request": 400,
+              "blocked_host": 400, "read_only": 400, "duplicate": 409,
               "limit": 409, "rate_limited": 429, "not_found": 404}
 JIRA_STATUS = {"bad_request": 400, "rate_limited": 429}
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -1050,6 +1052,49 @@ def _save_watched_repos(items):
     return clean
 
 
+def _team_repo_paths(limit=None):
+    """Expand tracked repos + watched folders into deduplicated local git repository directories (read-only)."""
+    cap = int(limit or getattr(team_insights, "MAX_REPOS", 10))
+    raw_targets = list(REPOS) + _load_watched_repos() + list(_insights_extra_repos)
+    skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
+    found = []
+    seen = set()
+
+    def _walk(root_dir, depth=0):
+        if depth > 3 or len(found) >= cap:
+            return
+        has_git = os.path.exists(os.path.join(root_dir, ".git"))
+        if has_git and depth > 0:
+            norm = os.path.normpath(root_dir)
+            key = norm.lower()
+            if key not in seen:
+                seen.add(key)
+                found.append(norm)
+            return
+        before = len(found)
+        try:
+            for entry in os.scandir(root_dir):
+                if len(found) >= cap:
+                    break
+                if entry.is_dir(follow_symlinks=False) and entry.name not in skip_dirs and not entry.name.startswith("."):
+                    _walk(entry.path, depth + 1)
+        except OSError:
+            pass
+        if has_git and depth == 0 and len(found) < cap:
+            norm = os.path.normpath(root_dir)
+            key = norm.lower()
+            if key not in seen and (len(found) == before or os.path.isfile(os.path.join(norm, ".git", "HEAD"))):
+                seen.add(key)
+                found.append(norm)
+
+    for t in raw_targets:
+        if len(found) >= cap:
+            break
+        if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()):
+            _walk(t.strip(), 0)
+    return found
+
+
 def _watched_repos_public():
     out = []
     for t in _load_watched_repos():
@@ -1064,7 +1109,7 @@ extra_sess = extra_sessions.ExtraSessions(CODEX_ROOT, CURSOR_ROOT, safe_text)
 usage = usage_summary.UsageSummary(insights, agy)
 token_eff = token_efficiency.TokenEfficiency(insights, agy, memory_dir=MEMORY_DIR)
 outcomes = session_outcomes.SessionOutcomes(
-    PROJECTS_ROOT, GEMINI_ROOT, repos=REPOS, outcomes_cfg=CFG.outcomes, safe_text=safe_text, ttl=impact_summary.DEFAULT_TTL
+    PROJECTS_ROOT, GEMINI_ROOT, repos=REPOS, outcomes_cfg=CFG.outcomes, safe_text=safe_text, ttl=impact_summary.DEFAULT_TTL, extra_sessions=extra_sess
 )
 impact = impact_summary.ImpactSummary(
     outcomes,
@@ -1201,6 +1246,7 @@ live_feed = live.LiveFeed(
     _live_repo_matcher,
     reply_states=live_replies.states,
     can_reply=live_replies.available,
+    reply_sources=live_replies.sources,
     agy_transcript_path=agy_sess.transcript_path,
     extra_rows=lambda: extra_sess.list_rows(),
     repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
@@ -1285,10 +1331,17 @@ def mcp_payload(refresh=False):
         if not refresh and _mcp_cache["data"] is not None and time.time() - _mcp_cache["at"] < MCP_TTL:
             return _mcp_cache["data"]
         paths = MCP_PATHS or ms.Paths()
-        data = ms.scan(paths, list(REPOS))
+        scan_repos = list(REPOS)
+        _seen_r = {os.path.normcase(os.path.abspath(p)) for p in scan_repos if isinstance(p, str) and p.strip()}
+        for _rp in _team_repo_paths():
+            _k = os.path.normcase(os.path.abspath(_rp))
+            if _k not in _seen_r:
+                _seen_r.add(_k)
+                scan_repos.append(_rp)
+        data = ms.scan(paths, scan_repos)
         checked = []
         try:
-            repos = ms._repo_list(list(REPOS))
+            repos = ms._repo_list(scan_repos)
             for ad in ms.ADAPTERS:
                 for spec in ad.locate(paths, repos):
                     p = ms._display(spec.path, paths.home)
@@ -1297,7 +1350,7 @@ def mcp_payload(refresh=False):
         except Exception:  # noqa: BLE001  (the list is a hint for the empty state only)
             pass
         data["checked"] = checked[:MCP_MAX_CHECKED]
-        data["trackedRepos"] = len(REPOS)
+        data["trackedRepos"] = len(scan_repos)
         body = _mcp_fit(data)
         _mcp_cache.update(at=time.time(), data=body)
         return body
@@ -1730,7 +1783,14 @@ def onboarding_status():
     """Read-only environment & setup detection for GET /api/onboarding/status.
     Uses shutil.which ONLY (never executes binaries, never reads credentials, never leaks full paths)."""
     repos, seen = [], set()
-    for p in REPOS:
+    all_repos = list(REPOS)
+    _seen_p = {os.path.normcase(os.path.abspath(p)) for p in all_repos if isinstance(p, str) and p.strip()}
+    for _rp in _team_repo_paths():
+        _k = os.path.normcase(os.path.abspath(_rp))
+        if _k not in _seen_p:
+            _seen_p.add(_k)
+            all_repos.append(_rp)
+    for p in all_repos:
         if not isinstance(p, str) or not p.strip():
             continue
         rid = "r" + hashlib.sha1(os.path.normcase(os.path.abspath(p)).encode("utf-8")).hexdigest()[:10]
@@ -2130,12 +2190,19 @@ class Handler(SimpleHTTPRequestHandler):
             days = max(1, min(120, days))
             refresh = (q.get("refresh") or ["0"])[0] in ("1", "true")
             try:
+                _oc_repos = list(REPOS)
+                _oc_seen = {os.path.normcase(os.path.abspath(p)) for p in _oc_repos if isinstance(p, str) and p.strip()}
+                for _rp in _team_repo_paths():
+                    _k = os.path.normcase(os.path.abspath(_rp))
+                    if _k not in _oc_seen:
+                        _oc_seen.add(_k)
+                        _oc_repos.append(_rp)
                 self._json(200, outcomes.get(
                     days=days,
                     refresh=refresh,
                     claude_root=PROJECTS_ROOT,
                     agy_root=GEMINI_ROOT,
-                    repos=REPOS,
+                    repos=_oc_repos,
                     outcomes_cfg=getattr(CFG, "outcomes", None),
                     jira_issues=_cached_jira_issues(),
                 ))
@@ -2159,7 +2226,7 @@ class Handler(SimpleHTTPRequestHandler):
                     refresh=refresh,
                     claude_root=PROJECTS_ROOT,
                     agy_root=GEMINI_ROOT,
-                    repos=REPOS,
+                    repos=_team_repo_paths(),
                     outcomes_cfg=getattr(CFG, "outcomes", None),
                     jira_issues=_cached_jira_issues(),
                     token_eff=token_eff,
@@ -2183,7 +2250,7 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(200, team.get(
                     days=days,
                     refresh=refresh,
-                    repos=REPOS,
+                    repos=_team_repo_paths(),
                     outcomes_cfg=getattr(CFG, "outcomes", None),
                     jira_issues=_cached_jira_issues(),
                 ))
@@ -2918,6 +2985,8 @@ class Handler(SimpleHTTPRequestHandler):
             route = ("live_reply", None)
         elif path == "/api/calendars" and method == "POST":
             route = ("add", None)
+        elif path == "/api/calendars/import" and method == "POST":
+            route = ("cal_import", None)
         elif path == "/api/watched-repos" and method in ("POST", "DELETE"):
             route = ("watched_add" if method == "POST" else "watched_del", None)
         elif path == "/api/calendars/refresh" and method == "POST":
@@ -2941,7 +3010,8 @@ class Handler(SimpleHTTPRequestHandler):
             n = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             n = -1
-        if n < 0 or n > (MAX_STATE_BODY if route[0] == "state" else MAX_JIRA_BODY if route[0] == "jira_set"
+        if n < 0 or n > (MAX_STATE_BODY if route[0] == "state" else MAX_CAL_BODY if route[0] == "cal_import"
+                         else MAX_JIRA_BODY if route[0] == "jira_set"
                          else TERM_MAX_BODY if route[0] in ("term", "live_reply") else MAX_BODY):
             left = n if 0 < n <= 16 * 1024 * 1024 else 0  # drain so the client gets the 413 instead of a reset
             while left > 0:
@@ -2974,6 +3044,7 @@ class Handler(SimpleHTTPRequestHandler):
                         body.get("sessionId") or body.get("id"),
                         body.get("text"),
                         confirm_token=body.get("confirm_token"),
+                        source=body.get("source") or "claude",
                     )
                     self._json(200 if res.get("needs_confirm") else 202, res)
                 except live.LiveReplyError as e:
@@ -3080,7 +3151,7 @@ class Handler(SimpleHTTPRequestHandler):
                     refresh=refresh,
                     claude_root=PROJECTS_ROOT,
                     agy_root=GEMINI_ROOT,
-                    repos=REPOS,
+                    repos=_team_repo_paths(),
                     outcomes_cfg=getattr(CFG, "outcomes", None),
                     jira_issues=_cached_jira_issues(),
                     token_eff=token_eff,
@@ -3088,8 +3159,15 @@ class Handler(SimpleHTTPRequestHandler):
                 )
                 self._json(200, res)
                 return
-            if kind == "add":
-                self._json(201, {"feed": CAL.add(body.get("name"), body.get("url"), body.get("color"))})
+            if kind in ("add", "cal_import"):
+                self._json(201, {"feed": CAL.add(
+                    body.get("name"),
+                    body.get("url"),
+                    body.get("color"),
+                    kind="ics_file" if kind == "cal_import" else (body.get("kind") or "web"),
+                    file_path=body.get("filePath"),
+                    ics_text=body.get("icsText") if kind == "cal_import" else None,
+                )})
             elif kind == "refresh":
                 self._json(200, {"feeds": CAL.refresh_all()})
             elif kind == "patch":

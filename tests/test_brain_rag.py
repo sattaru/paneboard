@@ -270,9 +270,15 @@ class BrainVaultStoreTests(unittest.TestCase):
             fake_escaped = os.path.join(vault, "escaped.md")
             _write(fake_escaped, "# Escaped\noutsideword")
             orig_realpath = os.path.realpath
+            escaped_name = os.path.normcase("escaped.md")
 
             def fake_realpath(p):
-                if os.path.normcase(os.path.abspath(p)) == os.path.normcase(os.path.abspath(fake_escaped)):
+                # Windows realpath expands 8.3 names, so string equality with the temp path misses.
+                try:
+                    same = os.path.samefile(p, fake_escaped)
+                except OSError:
+                    same = os.path.normcase(os.path.basename(str(p))) == escaped_name
+                if same:
                     return orig_realpath(outside_file)
                 return orig_realpath(p)
 

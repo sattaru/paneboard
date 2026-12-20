@@ -422,12 +422,13 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
             os.makedirs(os.path.join(cls.fake_home, rel), exist_ok=True)
         os.makedirs(os.path.join(cls.fake_home, "Projects/not-a-git-dir"), exist_ok=True)
 
-        cls._old = (serve.PROJECTS_ROOT, serve.GEMINI_ROOT, list(serve.REPOS), serve.CFG, serve.JIRA.cache, serve.log)
+        cls._old = (serve.PROJECTS_ROOT, serve.GEMINI_ROOT, list(serve.REPOS), serve.CFG, serve.JIRA.cache, serve.log, serve.outcomes.extra_sessions)
         serve.log = lambda msg: None
         serve.PROJECTS_ROOT = cls.claude_root
         serve.GEMINI_ROOT = cls.agy_root
         serve.REPOS[:] = [cls.repo]
         serve.CFG = config.Config({"sources": {"git": {"repos": [cls.repo]}}})
+        serve.outcomes.extra_sessions = None
         serve.JIRA.cache = {
             "items": [{
                 "key": "PROJ-77",
@@ -455,13 +456,14 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
             cls.srv.server_close()
         if getattr(cls, "thread", None) is not None:
             cls.thread.join(5)
-        pr, gr, repos, cfg, jcache, lg = cls._old
+        pr, gr, repos, cfg, jcache, lg, ex_s = cls._old
         serve.PROJECTS_ROOT = pr
         serve.GEMINI_ROOT = gr
         serve.REPOS[:] = repos
         serve.CFG = cfg
         serve.JIRA.cache = jcache
         serve.log = lg
+        serve.outcomes.extra_sessions = ex_s
         serve.outcomes._resp_cache.clear()
         serve.impact._resp_cache.clear()
         shutil.rmtree(cls.tmp, ignore_errors=True)
@@ -713,6 +715,41 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
         self.assertIn("mains", wt_res)
         self.assertEqual(len(wt_res["mains"]), 1)
         self.assertEqual(wt_res["mains"][0]["repo"], "tracked-app")
+
+    def test_ai_auto_fallback_desktop_detection_and_error_hints(self):
+        sample = {
+            "days": 7,
+            "summary": {"deliverables": 1, "shippedProd": 1, "inDev": 0, "pendingMerge": 0, "openAsks": 0,
+                        "headlineText": "1 deliverable shipped."},
+            "categories": [{"id": "features", "label": "New Features", "count": 1,
+                            "items": [{"id": "1", "title": "Added desktop sync", "stageLabel": "Shipped to prod",
+                                       "repo": "paneboard"}]}],
+        }
+        tried = []
+
+        def fallback_runner(provider, exe, prompt, timeout=65):
+            tried.append(provider)
+            if provider == "agent":
+                raise imp.AiSummaryError("failed", "not logged in")
+            return "## Summary\nShipped desktop sync via %s" % provider
+
+        res = imp.generate_ai_summary(
+            sample,
+            provider="auto",
+            style="eli5",
+            which_fn=lambda n: ("/usr/bin/" + n) if n in ("agent", "windsurf-agent", "grok-build", "cursor") else None,
+            runner=fallback_runner,
+        )
+        self.assertEqual(tried, ["agent", "windsurf-agent"])
+        self.assertEqual(res["provider"], "windsurf-agent")
+        self.assertEqual(res["style"], "eli5")
+
+        desk = imp.detect_desktop_ai_apps(which_fn=lambda n: ("/bin/" + n) if n in ("grok-build", "windsurf") else None)
+        self.assertEqual([d["id"] for d in desk], ["grok-build", "windsurf"])
+
+        msg = imp._summarize_cli_error("codex", 1, "Error: 401 Unauthorized — not logged in with token %s" % SECRET_GH)
+        self.assertIn("not signed in", msg)
+        self.assertNotIn(SECRET_GH, msg)
 
 
 if __name__ == "__main__":

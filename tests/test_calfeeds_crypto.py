@@ -138,5 +138,88 @@ class FallbackTests(Base):
         self.assertEqual(s.list_public()[0]["lastError"], calfeeds.UNREADABLE)
 
 
+SAMPLE_ICS = (
+    "BEGIN:VCALENDAR\r\n"
+    "VERSION:2.0\r\n"
+    "BEGIN:VEVENT\r\n"
+    "UID:evt-1@paneboard\r\n"
+    "DTSTART:20261220T170000Z\r\n"
+    "DTEND:20261220T180000Z\r\n"
+    "SUMMARY:Sprint Review\r\n"
+    "LOCATION:Room 4B\r\n"
+    "END:VEVENT\r\n"
+    "END:VCALENDAR\r\n"
+)
+
+
+class LocalCalendarTests(Base):
+    def test_ics_file_upload_persists_parses_and_cleans_up_on_delete(self):
+        s = calfeeds.Store(self.path, fetch=lambda u: ICS, crypto=calfeeds.NoCrypto())
+        pub = s.add("Work Export", None, "#7c9cff", kind="ics_file", file_path="work.ics", ics_text=SAMPLE_ICS)
+        self.assertEqual(pub["kind"], "ics_file")
+        self.assertEqual(pub["eventCount"], 1)
+        self.assertEqual(pub["urlMasked"], "uploaded .ics file")
+        ev = s.events("2026-12-01", "2026-12-31")["events"]
+        self.assertEqual(len(ev), 1)
+        self.assertEqual(ev[0]["title"], "Sprint Review")
+
+        # Managed file exists on disk and survives reload
+        managed_path = s.feeds[0]["filePath"]
+        self.assertTrue(os.path.isfile(managed_path))
+        s2 = calfeeds.Store(self.path, fetch=lambda u: ICS, crypto=calfeeds.NoCrypto())
+        self.assertEqual(len(s2.feeds), 1)
+        self.assertEqual(s2.feeds[0]["kind"], "ics_file")
+        self.assertEqual(len(s2.events("2026-12-01", "2026-12-31")["events"]), 1)
+
+        # Deleting removes managed uploaded .ics copy
+        s2.delete(pub["id"])
+        self.assertFalse(os.path.exists(managed_path))
+
+    def test_watched_local_ics_path_refreshes_and_does_not_delete_user_file(self):
+        user_ics = os.path.join(self.d, "outlook_export.ics")
+        with open(user_ics, "w", encoding="utf-8") as fh:
+            fh.write(SAMPLE_ICS)
+        s = calfeeds.Store(self.path, fetch=lambda u: ICS, crypto=calfeeds.NoCrypto())
+        pub = s.add("Watched Outlook", None, "#36c98e", kind="ics_file", file_path=user_ics)
+        self.assertEqual(pub["eventCount"], 1)
+
+        # Duplicate watched path rejected
+        with self.assertRaises(ics.FeedError) as cm:
+            s.add("Dup", None, "#36c98e", kind="ics_file", file_path=user_ics)
+        self.assertEqual(cm.exception.code, "duplicate")
+
+        # Deleting watched feed leaves user's file untouched
+        s.delete(pub["id"])
+        self.assertTrue(os.path.isfile(user_ics))
+
+    def test_local_desktop_sync_reads_mocked_events_and_rejects_duplicate(self):
+        sample_ev = [{
+            "uid": "desk-1",
+            "title": "1:1 with Manager",
+            "start": "2026-12-20T18:00:00Z",
+            "end": "2026-12-20T18:30:00Z",
+            "allDay": False,
+            "location": "Teams",
+        }]
+        s = calfeeds.Store(
+            self.path,
+            fetch=lambda u: ICS,
+            crypto=calfeeds.NoCrypto(),
+            desktop_fetch=lambda: list(sample_ev),
+        )
+        pub = s.add("Outlook Desktop", None, "#a98bff", kind="local_desktop")
+        self.assertEqual(pub["kind"], "local_desktop")
+        self.assertEqual(pub["eventCount"], 1)
+        self.assertEqual(pub["urlMasked"], "local desktop calendar (read-only)")
+        evs = s.events("2026-12-01", "2026-12-31")["events"]
+        self.assertEqual(len(evs), 1)
+        self.assertEqual(evs[0]["title"], "1:1 with Manager")
+        self.assertEqual(evs[0]["feedId"], pub["id"])
+
+        with self.assertRaises(ics.FeedError) as cm:
+            s.add("Second Desktop", None, "#a98bff", kind="local_desktop")
+        self.assertEqual(cm.exception.code, "duplicate")
+
+
 if __name__ == "__main__":
     unittest.main()

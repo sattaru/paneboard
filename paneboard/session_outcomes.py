@@ -1723,12 +1723,171 @@ def _untracked_repo_name(sess):
     return ""
 
 
+def parse_extra_session(path, row, st=None):
+    """Stream one extra AI tool transcript (Grok Build, Codex, Cursor, Gemini, Copilot) in memory."""
+    source = str(row.get("source") or "cursor")
+    sid = str(row.get("id") or "")
+    pdir = str(row.get("projectDir") or row.get("project") or "")
+    cwd = str(row.get("cwd") or "")
+    branch = str(row.get("gitBranch") or "")
+    prompt = str(row.get("firstPrompt") or row.get("title") or "")
+    shas = []
+    seen_shas = set()
+    commit_branches = []
+    tool_paths = []
+    has_image = False
+
+    started_ts = _parse_ts(row.get("startedAt")) or 0.0
+    updated_ts = _parse_ts(row.get("lastActivity")) or 0.0
+    if st is not None:
+        if not updated_ts:
+            updated_ts = st.st_mtime
+        if not started_ts:
+            started_ts = st.st_mtime
+    if not started_ts:
+        started_ts = updated_ts
+    if not updated_ts:
+        updated_ts = started_ts
+
+    _PATH_KEYS = ("path", "file_path", "working_directory", "cwd", "AbsolutePath", "TargetFile", "FilePath")
+
+    def _collect_paths(obj):
+        if not isinstance(obj, dict) or len(tool_paths) >= 40:
+            return
+        for k in _PATH_KEYS:
+            v = obj.get(k)
+            if isinstance(v, str) and v.strip() and ("/" in v or "\\" in v):
+                tool_paths.append(v.strip())
+                if len(tool_paths) >= 40:
+                    return
+
+    def _scan_obj(o):
+        nonlocal cwd, branch, has_image
+        if not isinstance(o, dict):
+            return
+        if not cwd:
+            for ck in ("cwd", "workspace"):
+                cv = o.get(ck)
+                if isinstance(cv, str) and cv.strip():
+                    cwd = cv.strip()
+                    break
+            pl = o.get("payload")
+            if not cwd and isinstance(pl, dict) and isinstance(pl.get("cwd"), str) and pl["cwd"].strip():
+                cwd = pl["cwd"].strip()
+        if not branch:
+            gb = o.get("gitBranch") or (o.get("payload", {}).get("git", {}).get("branch") if isinstance(o.get("payload"), dict) and isinstance(o.get("payload", {}).get("git"), dict) else "")
+            if isinstance(gb, str) and gb.strip():
+                branch = gb.strip()
+        # Extract text & tool inputs from common schemas (Grok/Cursor/Claude-like, Codex, Copilot)
+        msg = o.get("message") if isinstance(o.get("message"), dict) else o
+        content = msg.get("content")
+        if isinstance(content, str):
+            _extract_shas_from_text(content, shas, seen_shas, commit_branches)
+        elif isinstance(content, list):
+            for b in content:
+                if not isinstance(b, dict):
+                    continue
+                bt = b.get("type")
+                if bt in ("image", "image_url", "input_image"):
+                    has_image = True
+                if isinstance(b.get("text"), str):
+                    _extract_shas_from_text(b["text"], shas, seen_shas, commit_branches)
+                if bt in ("tool_use", "function_call") and isinstance(b.get("input"), dict):
+                    _collect_paths(b["input"])
+                if bt == "tool_result":
+                    tc = b.get("content")
+                    if isinstance(tc, str):
+                        _extract_shas_from_text(tc, shas, seen_shas, commit_branches)
+                    elif isinstance(tc, list):
+                        for tb in tc:
+                            if isinstance(tb, dict) and isinstance(tb.get("text"), str):
+                                _extract_shas_from_text(tb["text"], shas, seen_shas, commit_branches)
+        pl = o.get("payload")
+        if isinstance(pl, dict):
+            _collect_paths(pl)
+            for tk in ("output", "text", "message", "arguments"):
+                tv = pl.get(tk)
+                if isinstance(tv, str):
+                    _extract_shas_from_text(tv, shas, seen_shas, commit_branches)
+                    if tk == "arguments" and len(tool_paths) < 40 and ("/" in tv or "\\" in tv):
+                        try:
+                            _collect_paths(json.loads(tv))
+                        except ValueError:
+                            pass
+            pc = pl.get("content")
+            if isinstance(pc, list):
+                for b in pc:
+                    if isinstance(b, dict) and isinstance(b.get("text"), str):
+                        _extract_shas_from_text(b["text"], shas, seen_shas, commit_branches)
+
+    if path and os.path.isfile(path) and st is not None and st.st_size > 0:
+        try:
+            if path.endswith(".json"):
+                with open(path, "rb") as fh:
+                    o = json.loads(fh.read(min(st.st_size, 512 * 1024)))
+                if isinstance(o, dict) and isinstance(o.get("messages"), list):
+                    for m in o["messages"][:200]:
+                        _scan_obj(m)
+            else:
+                with open(path, "rb") as fh:
+                    read_bytes = 0
+                    # Scan head for cwd, toolPaths, and SHAs (up to 512 KB)
+                    while read_bytes < 512 * 1024:
+                        raw = fh.readline()
+                        if not raw:
+                            break
+                        read_bytes += len(raw)
+                        if len(raw) > 2 * 1024 * 1024:
+                            continue
+                        try:
+                            o = json.loads(raw)
+                        except ValueError:
+                            continue
+                        _scan_obj(o)
+                    # Scan remainder in aligned chunks only for SHA hints / image markers
+                    while len(shas) < MAX_CANDIDATE_SHAS or not has_image:
+                        need_shas = len(shas) < MAX_CANDIDATE_SHAS
+                        chunk = _read_aligned_chunk(fh)
+                        if not chunk:
+                            break
+                        extra = (b'"type":"image"', b'"type": "image"') if not has_image else ()
+                        spans = set()
+                        _collect_sha_line_spans(chunk, spans, need_shas, extra_tokens=extra)
+                        for ls, le in sorted(spans):
+                            try:
+                                o = json.loads(chunk[ls:le])
+                            except ValueError:
+                                continue
+                            _scan_obj(o)
+                            if len(shas) >= MAX_CANDIDATE_SHAS and has_image:
+                                break
+        except (OSError, ValueError):
+            pass
+
+    raw_problem = re.sub(r"\s+", " ", prompt or "(no prompt text)").strip()
+    return {
+        "id": "%s:%s" % (source, sid),
+        "source": source,
+        "sid": sid,
+        "pdir": pdir,
+        "rawProblem": raw_problem,
+        "hasImage": has_image,
+        "cwd": cwd,
+        "toolPaths": tool_paths,
+        "branch": _sanitize_branch(branch or (commit_branches[-1] if commit_branches else "")),
+        "startedTs": started_ts,
+        "updatedTs": updated_ts,
+        "candidateShas": shas,
+    }
+
+
 class SessionOutcomes:
     """Read-only Session Outcomes Tracker with lightweight TTL caching and per-file parse cache."""
 
-    def __init__(self, claude_root, agy_root, repos=(), outcomes_cfg=None, safe_text=None, ttl=DEFAULT_TTL, item_cap=ITEM_CAP):
+    def __init__(self, claude_root, agy_root, repos=(), outcomes_cfg=None, safe_text=None, ttl=DEFAULT_TTL, item_cap=ITEM_CAP, extra_sessions=None):
         self.claude_root = claude_root
         self.agy_root = agy_root
+        self.extra_sessions = extra_sessions
         self.repos = list(repos or [])
         self.outcomes_cfg = outcomes_cfg if isinstance(outcomes_cfg, dict) else config.default_outcomes()
         self.safe_text = safe_text
@@ -1843,11 +2002,58 @@ class SessionOutcomes:
                     rows.append(parsed)
         return rows, live
 
-    def scan(self, days=DEFAULT_DAYS, claude_root=None, agy_root=None, repos=None, outcomes_cfg=None, now=None, jira_issues=None):
-        """Scan Claude & Antigravity sessions and correlate read-only git outcomes."""
+    def _discover_extra(self, extra_sess, cutoff):
+        rows = []
+        live = set()
+        if extra_sess is None:
+            return rows, live
+        try:
+            listed = extra_sess.list_rows()
+        except Exception:  # noqa: BLE001
+            return rows, live
+        for r in listed:
+            if not isinstance(r, dict):
+                continue
+            source = str(r.get("source") or "")
+            sid = str(r.get("id") or "")
+            if not source or not sid:
+                continue
+            upd = _parse_ts(r.get("lastActivity")) or 0.0
+            if upd and upd < cutoff - 86400:
+                continue
+            tpath = None
+            try:
+                tpath = extra_sess.transcript_path(source, sid)
+            except Exception:  # noqa: BLE001
+                tpath = None
+            st = None
+            if tpath:
+                try:
+                    st = os.stat(tpath)
+                except OSError:
+                    st = None
+            cache_key = ("extra", source, sid, tpath or "")
+            if tpath and st is not None:
+                live.add(cache_key)
+                ekey = (source, str(r.get("title") or "")[:40], str(r.get("cwd") or "")[:80])
+                hit = self._parse_cache.get(cache_key)
+                if hit and hit[0] == st.st_size and hit[1] == st.st_mtime_ns and hit[2] == ekey:
+                    parsed = hit[3]
+                else:
+                    parsed = parse_extra_session(tpath, r, st=st)
+                    self._parse_cache[cache_key] = (st.st_size, st.st_mtime_ns, ekey, parsed)
+            else:
+                parsed = parse_extra_session(None, r, st=None)
+            if parsed["updatedTs"] >= cutoff:
+                rows.append(parsed)
+        return rows, live
+
+    def scan(self, days=DEFAULT_DAYS, claude_root=None, agy_root=None, repos=None, outcomes_cfg=None, now=None, jira_issues=None, extra_sessions=None):
+        """Scan Claude, Antigravity, and extra AI tool sessions (Grok Build, Codex, Cursor, Gemini, Copilot) and correlate read-only git outcomes."""
         days = max(1, min(MAX_DAYS, int(days)))
         c_root = self.claude_root if claude_root is None else claude_root
         a_root = self.agy_root if agy_root is None else agy_root
+        e_sess = self.extra_sessions if extra_sessions is None else extra_sessions
         repo_list = self.repos if repos is None else list(repos)
         ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
         now_ts = time.time() if now is None else float(now)
@@ -1857,11 +2063,12 @@ class SessionOutcomes:
 
         c_rows, c_live = self._discover_claude(c_root, cutoff)
         a_rows, a_live = self._discover_agy(a_root, cutoff)
-        live = c_live | a_live
+        e_rows, e_live = self._discover_extra(e_sess, cutoff)
+        live = c_live | a_live | e_live
         for k in [p for p in self._parse_cache if p not in live]:
             self._parse_cache.pop(k, None)
 
-        all_rows = c_rows + a_rows
+        all_rows = c_rows + a_rows + e_rows
         all_rows.sort(key=lambda r: (r["updatedTs"], r["id"]), reverse=True)
         all_rows = all_rows[: self.item_cap]
 
@@ -1891,6 +2098,8 @@ class SessionOutcomes:
                             votes[m.repo_path] = (votes.get(m.repo_path, (0, m))[0] + 1, m)
                     if votes:
                         matched = max(votes.values(), key=lambda x: x[0])[1]
+                if matched is None and sess.get("pdir"):
+                    matched = repo_index.match_claude(sess["pdir"], sess["cwd"])
             matched_list.append(matched)
             if matched is not None:
                 bucket = repo_sessions.get(matched.repo_path)
@@ -2118,11 +2327,12 @@ class SessionOutcomes:
             }
         return None
 
-    def get(self, days=DEFAULT_DAYS, refresh=False, claude_root=None, agy_root=None, repos=None, outcomes_cfg=None, jira_issues=None):
+    def get(self, days=DEFAULT_DAYS, refresh=False, claude_root=None, agy_root=None, repos=None, outcomes_cfg=None, jira_issues=None, extra_sessions=None):
         """Cached outcomes lookup (TTL seconds); refresh=True bypasses cache."""
         days = max(1, min(MAX_DAYS, int(days)))
         c_root = self.claude_root if claude_root is None else claude_root
         a_root = self.agy_root if agy_root is None else agy_root
+        e_sess = self.extra_sessions if extra_sessions is None else extra_sessions
         repo_list = self.repos if repos is None else list(repos)
         ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
         jira_list = _normalize_jira_issues(jira_issues)
@@ -2131,7 +2341,7 @@ class SessionOutcomes:
             for it in jira_list
         )
         cfg_key = json.dumps(ocfg, sort_keys=True)
-        base_key = (c_root, a_root, tuple(repo_list), cfg_key, jira_fp)
+        base_key = (c_root, a_root, id(e_sess) if e_sess is not None else 0, tuple(repo_list), cfg_key, jira_fp)
         key = (days,) + base_key
 
         with self._lock:
@@ -2153,6 +2363,7 @@ class SessionOutcomes:
                 repos=repo_list,
                 outcomes_cfg=ocfg,
                 jira_issues=jira_list,
+                extra_sessions=e_sess,
             )
             if len(self._resp_cache) > 16:
                 self._resp_cache.clear()

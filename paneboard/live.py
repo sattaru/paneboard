@@ -20,6 +20,16 @@ RATE_SECS = 60
 TAIL_BYTES = 384 * 1024
 MAX_SESSIONS = 60
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+REPLY_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{7,200}$")
+GROK_DESKTOP_SOURCES = ("grok-build", "cursor", "cursor-build", "cursor-bot")
+REPLY_SOURCE_LABEL = {
+    "claude": "Claude",
+    "grok-build": "Grok Build",
+    "cursor": "Cursor",
+    "cursor-build": "Cursor Build",
+    "cursor-bot": "Cursor Bot",
+    "codex": "Codex",
+}
 FILE_KEYS = ("file_path", "notebook_path")
 AGY_FILE_KEYS = (
     "Path", "FilePath", "TargetFile", "AbsolutePath", "ScriptPath",
@@ -38,7 +48,7 @@ WAITING_RE = re.compile(
     r"(?:"
     r"waiting\s+on\s+you|"
     r"waiting\s+for\s+(?:your|you)|"
-    r"need\s+your\s+(?:answer|answers|approval|input|confirm|go-ahead)|"
+    r"need\s+your\s+(?:answer|answers|approval|input|information|decision|choice|confirm|go-ahead)|"
     r"reply\s+[\"']|"
     r"\bsay\s+[\"'](?:merge|push|yes|go|signed\s+in)[\"']|"
     r"tell\s+me\s+to\s+|"
@@ -326,6 +336,117 @@ def parse_agy_tail(path, size):
     out["pending"] = list(dict.fromkeys(pending))
     out["recent_tools"] = recent_tools
     out["last_tool_ts"] = last_tool_ts
+    return out
+
+
+def _extra_bits(content):
+    """Pull visible text and tool names out of a Grok, Cursor, Codex, or Gemini content value."""
+    texts, tools = [], []
+    if isinstance(content, str):
+        texts.append(content)
+    elif isinstance(content, list):
+        for part in content:
+            if isinstance(part, str):
+                texts.append(part)
+            elif isinstance(part, dict):
+                if part.get("type") == "tool_use":
+                    name = str(part.get("name") or "").strip()
+                    if name:
+                        tools.append(name)
+                txt = part.get("text") or part.get("content")
+                if isinstance(txt, str):
+                    texts.append(txt)
+    elif isinstance(content, dict):
+        txt = content.get("text") or content.get("content")
+        if isinstance(txt, str):
+            texts.append(txt)
+    return "\n".join(t for t in texts if t).strip(), tools
+
+
+def _extra_turn(obj):
+    """Return (role, text, tool_names) for one extra-tool transcript line, or (None, '', [])."""
+    if not isinstance(obj, dict):
+        return None, "", []
+    role = obj.get("role")
+    msg = obj.get("message") if isinstance(obj.get("message"), dict) else None
+    if role in ("user", "assistant"):
+        content = msg.get("content") if msg else obj.get("content")
+        text, tools = _extra_bits(content)
+        return role, text, tools
+    if role in ("model",) or (msg and msg.get("role") in ("model", "assistant")):
+        content = msg.get("content") if msg else obj.get("content")
+        text, tools = _extra_bits(content)
+        return "assistant", text, tools
+    typ = obj.get("type")
+    payload = obj.get("payload") if isinstance(obj.get("payload"), dict) else {}
+    if typ == "response_item":
+        prole = payload.get("role")
+        if prole in ("user", "assistant"):
+            text, tools = _extra_bits(payload.get("content"))
+            return prole, text, tools
+        if payload.get("type") in ("function_call", "tool_call"):
+            name = str(payload.get("name") or "").strip()
+            return "assistant", "", [name] if name else []
+    if typ == "event_msg":
+        pt = payload.get("type")
+        if pt == "user_message":
+            return "user", str(payload.get("message") or payload.get("text") or ""), []
+        if pt == "agent_message":
+            return "assistant", str(payload.get("message") or payload.get("text") or ""), []
+    if typ in ("user", "assistant") and msg:
+        text, tools = _extra_bits(msg.get("content"))
+        return typ, text, tools
+    return None, "", []
+
+
+def parse_extra_tail(path, tail_bytes=TAIL_BYTES):
+    """Parse the tail of a Grok, Codex, Cursor, Gemini, or Copilot transcript into a status_of() info dict.
+
+    Returns {} when the file has no recognizable turns, so callers keep the age-only status.
+    """
+    try:
+        size = os.path.getsize(path)
+        with open(path, "rb") as fh:
+            if size > tail_bytes:
+                fh.seek(size - tail_bytes)
+                fh.readline()
+            raw = fh.read()
+    except OSError:
+        return {}
+    pending = []
+    out = {"last": "", "text": "", "pending": [], "ask_questions": [], "recent_tools": []}
+    saw = False
+    for line in raw.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            obj = json.loads(line)
+        except ValueError:
+            continue
+        role, text, tools = _extra_turn(obj)
+        if role not in ("user", "assistant"):
+            continue
+        saw = True
+        if role == "user":
+            pending = []
+            out["last"] = "prompt"
+            continue
+        if tools:
+            pending = list(tools)
+            out["recent_tools"] = list(dict.fromkeys(tools))
+            out["last"] = "tool_use"
+            for name in tools:
+                if name in ASKING_TOOLS:
+                    out["ask_questions"].append({"question": text or name, "options": []})
+        if text:
+            out["text"] = text
+            if not tools:
+                pending = []
+                out["last"] = "reply"
+    if not saw or not out["last"]:
+        return {}
+    out["pending"] = list(dict.fromkeys(pending))
     return out
 
 
@@ -1088,7 +1209,8 @@ def attribute_commit_usage(commits, agents):
 class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
                  outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
-                 agy_transcript_path=None, extra_rows=None, repo_paths=None, extra_transcript_path=None):
+                 agy_transcript_path=None, extra_rows=None, repo_paths=None, extra_transcript_path=None,
+                 reply_sources=None):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
         self.terminal_rows = terminal_rows
         self.external_rows = external_rows
@@ -1100,6 +1222,7 @@ class LiveFeed:
         self.extra_rows = extra_rows
         self.repo_paths = repo_paths
         self.extra_transcript_path = extra_transcript_path
+        self.reply_sources = reply_sources
         self._cache = {}  # path -> (size, mtime_ns, parsed)
         self._repo_cache = (0.0, [])  # (ts, repos_list)
         self._usage_cache = {}
@@ -1323,9 +1446,11 @@ class LiveFeed:
         def _walk_repos(root_dir, depth=0):
             if depth > 3 or len(local_paths) >= 40:
                 return
-            if os.path.exists(os.path.join(root_dir, ".git")):
+            has_git = os.path.exists(os.path.join(root_dir, ".git"))
+            if has_git and depth > 0:
                 local_paths.append(root_dir)
                 return
+            before = len(local_paths)
             try:
                 for entry in os.scandir(root_dir):
                     if len(local_paths) >= 40:
@@ -1334,6 +1459,9 @@ class LiveFeed:
                         _walk_repos(entry.path, depth + 1)
             except OSError:
                 pass
+            if has_git and depth == 0 and len(local_paths) < 40:
+                if len(local_paths) == before or os.path.isfile(os.path.join(root_dir, ".git", "HEAD")):
+                    local_paths.append(root_dir)
 
         for t in raw_targets:
             if not isinstance(t, str) or not t.strip():
@@ -1607,7 +1735,23 @@ class LiveFeed:
                         continue
                     eid = str(r.get("id") or "")
                     esrc = str(r.get("source") or "cursor")
-                    st = "working" if age <= WORKING_SECS else "dormant"
+                    info = {}
+                    tp = ""
+                    if callable(self.extra_transcript_path) and eid:
+                        try:
+                            tp = self.extra_transcript_path(esrc, eid) or ""
+                        except Exception:  # noqa: BLE001
+                            tp, errors = "", errors + 1
+                        if tp and os.path.isfile(tp):
+                            info = parse_extra_tail(tp) or {}
+                    if info.get("last"):
+                        st = status_of(age, info)
+                        qs, sugs = extract_questions(info, self.safe_text)
+                        note = self.safe_text(re.sub(r"\s+", " ", info.get("text") or ""), 200)
+                        tool = self.safe_text((info.get("recent_tools") or [""])[0], 40)
+                    else:
+                        st = "working" if age <= WORKING_SECS else "dormant"
+                        qs, sugs, note, tool = [], [], "", ""
                     pct, stage = progress_of(st)
                     raw_cwd = str(r.get("cwd") or r.get("project") or "")
                     repo_label = self.safe_text(_repo_name(raw_cwd, esrc), 60)
@@ -1616,16 +1760,17 @@ class LiveFeed:
                         "id": eid, "source": esrc,
                         "repo": repo_label, "repoId": rid,
                         "title": self.safe_text(r.get("title") or r.get("firstPrompt") or "(untitled)", 80),
-                        "note": "", "status": st, "age": int(max(0, age)),
-                        "fileNames": [], "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": "",
+                        "note": note, "status": st, "age": int(max(0, age)),
+                        "fileNames": [], "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": tool,
                         "progress": pct, "stage": stage, "outcome": "", "commits": 0,
+                        "questions": qs, "suggestions": sugs,
                     })
                     inspect_agents.append({
                         "id": eid, "provider": esrc, "title": sessions[-1]["title"],
                         "cwd": str(r.get("cwd") or ""), "projectDir": str(r.get("projectDir") or ""),
                         "age": int(max(0, age)), "lastActivity": float(_ts(r.get("lastActivity"))),
                         "startedAt": float(_ts(r.get("startedAt"))),
-                        "messageCount": _positive_count(r.get("messageCount")), "transcript": "",
+                        "messageCount": _positive_count(r.get("messageCount")), "transcript": tp or "",
                     })
             terminals = []
             if self.terminal_rows:
@@ -1688,9 +1833,17 @@ class LiveFeed:
                 except Exception:  # noqa: BLE001
                     errors += 1
             can_reply = bool(self.can_reply()) if callable(self.can_reply) else bool(shutil.which("claude"))
+            if callable(self.reply_sources):
+                try:
+                    reply_sources = [str(s) for s in (self.reply_sources() or [])]
+                except Exception:  # noqa: BLE001
+                    reply_sources, errors = [], errors + 1
+            else:
+                reply_sources = ["claude"] if can_reply else []
             repos_act = self._decorate_repos(self._scan_repo_activity(now), inspect_agents, now)
             return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,
-                    "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply}
+                    "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply,
+                    "replySources": reply_sources}
 
 
 REPLY_MAX_TEXT = 8000
@@ -1772,14 +1925,46 @@ def _default_claude_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT):
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
+def _hidden_run(argv, text, timeout, cwd=None):
+    kw = {}
+    if os.name == "nt":
+        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    proc = subprocess.run(
+        argv,
+        input=text,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=cwd,
+        timeout=timeout,
+        **kw,
+    )
+    return proc.returncode, proc.stdout or "", proc.stderr or ""
+
+
+def _default_grok_reply_runner(exe, sid, text, cwd, timeout=45):
+    """Send text to a running Grok Build / Cursor desktop thread. Does not launch the GUI."""
+    return _hidden_run([exe, "desktop", "send", sid, text], None, min(int(timeout or 45), 45), None)
+
+
+def _default_codex_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT):
+    """Resume a Codex session non-interactively and pass the reply on stdin."""
+    return _hidden_run([exe, "exec", "resume", sid], text, timeout, cwd if cwd and os.path.isdir(cwd) else None)
+
+
 class LiveReplyManager:
     """Safely send follow-up replies to Claude Code sessions directly from the Live browser panel."""
 
-    def __init__(self, projects_root, safe_text, on_change=None, runner=None, which=None, kill_check=None):
+    def __init__(self, projects_root, safe_text, on_change=None, runner=None, which=None, kill_check=None,
+                 grok_runner=None, codex_runner=None):
         self.root = projects_root
         self.safe_text = safe_text
         self.on_change = on_change
         self._runner = runner or _default_claude_reply_runner
+        self._grok_runner = grok_runner or _default_grok_reply_runner
+        self._codex_runner = codex_runner or _default_codex_reply_runner
         self._which = which or shutil.which
         self._kill_check = kill_check
         self._confirms = safety.ConfirmTokens()
@@ -1788,6 +1973,17 @@ class LiveReplyManager:
 
     def available(self):
         return bool(self._which("claude"))
+
+    def sources(self):
+        """Tools that can take a reply typed in Paneboard."""
+        out = []
+        if self._which("claude"):
+            out.append("claude")
+        if self._which("grok-build"):
+            out.extend(GROK_DESKTOP_SOURCES)
+        if self._which("codex"):
+            out.append("codex")
+        return out
 
     def states(self):
         now = time.time()
@@ -1805,19 +2001,37 @@ class LiveReplyManager:
             except Exception:  # noqa: BLE001
                 pass
 
-    def submit(self, sid, text, confirm_token=None):
-        """Validate, classify, and start a background Claude reply. Returns a JSON-ready dict."""
+    def submit(self, sid, text, confirm_token=None, source="claude"):
+        """Validate, classify, and start a background reply. Returns a JSON-ready dict."""
         if callable(self._kill_check) and self._kill_check():
             raise LiveReplyError("kill_switch", "Kill switch is tripped; reset it before sending replies.", 403)
-        sid = str(sid or "").strip().lower()
-        if not UUID_RE.fullmatch(sid):
-            raise LiveReplyError("bad_session", "Only Claude Code session UUIDs can receive browser replies.", 400)
+        source = str(source or "claude").strip().lower()
+        raw_sid = str(sid or "").strip()
+        if source == "claude":
+            sid = raw_sid.lower()
+            if not UUID_RE.fullmatch(sid):
+                raise LiveReplyError("bad_session", "Only Claude Code session UUIDs can receive browser replies.", 400)
+        elif source in GROK_DESKTOP_SOURCES:
+            sid = raw_sid.lower()
+            if not UUID_RE.fullmatch(sid):
+                raise LiveReplyError("bad_session", "That Grok / Cursor thread id is not a session UUID.", 400)
+        elif source == "codex":
+            sid = raw_sid
+            if not (UUID_RE.fullmatch(sid.lower()) or REPLY_ID_RE.fullmatch(sid)):
+                raise LiveReplyError("bad_session", "That Codex session id cannot receive a browser reply.", 400)
+        else:
+            label = REPLY_SOURCE_LABEL.get(source) or source or "This tool"
+            raise LiveReplyError(
+                "bad_session",
+                "%s has no Paneboard reply path. Open that app and answer there." % label,
+                400,
+            )
         if not isinstance(text, str) or not text.strip() or len(text) > REPLY_MAX_TEXT:
             raise LiveReplyError("bad_input", "Message must be non-empty text of at most 8 KB.", 400)
         if confirm_token is not None and not (isinstance(confirm_token, str) and len(confirm_token) <= 200):
             raise LiveReplyError("bad_request", "confirm_token must be a short string.", 400)
 
-        verdict = safety.classify_input(text, "claude")
+        verdict = safety.classify_input(text, source, mode="heuristic")
         level = verdict.get("level")
         reasons = list(verdict.get("reasons") or [])
         if level == "block":
@@ -1835,12 +2049,30 @@ class LiveReplyManager:
                     "expires_in": int(self._confirms.ttl),
                 }
 
-        exe = self._which("claude")
-        if not exe:
-            raise LiveReplyError("unavailable", "Claude Code CLI (`claude`) was not found on PATH.", 503)
-        cwd = _find_session_cwd(self.root, sid)
-        if not cwd:
-            raise LiveReplyError("not_found", "Could not locate that Claude session's working folder on disk.", 404)
+        label = REPLY_SOURCE_LABEL.get(source, source)
+        if source == "claude":
+            exe = self._which("claude")
+            runner = self._runner
+            timeout = REPLY_TIMEOUT
+            if not exe:
+                raise LiveReplyError("unavailable", "Claude Code CLI (`claude`) was not found on PATH.", 503)
+            cwd = _find_session_cwd(self.root, sid)
+            if not cwd:
+                raise LiveReplyError("not_found", "Could not locate that Claude session's working folder on disk.", 404)
+        elif source in GROK_DESKTOP_SOURCES:
+            exe = self._which("grok-build")
+            runner = self._grok_runner
+            timeout = 45
+            cwd = None
+            if not exe:
+                raise LiveReplyError("unavailable", "Grok Build CLI (`grok-build`) was not found on PATH. Open Grok Build and answer there.", 503)
+        else:
+            exe = self._which("codex")
+            runner = self._codex_runner
+            timeout = REPLY_TIMEOUT
+            cwd = None
+            if not exe:
+                raise LiveReplyError("unavailable", "Codex CLI (`codex`) was not found on PATH.", 503)
 
         now = time.time()
         with self._lock:
@@ -1862,7 +2094,7 @@ class LiveReplyManager:
 
         def _worker():
             try:
-                rc, out, err = self._runner(exe, sid, text, cwd, REPLY_TIMEOUT)
+                rc, out, err = runner(exe, sid, text, cwd, timeout)
                 raw_out = re.sub(r"\r\n?", "\n", safety.redact(out)).strip()
                 red_out = self.safe_text(raw_out, 2000)
                 red_err = self.safe_text(re.sub(r"\s+", " ", safety.redact(err)).strip(), 320)
@@ -1871,18 +2103,18 @@ class LiveReplyManager:
                     if st is not None:
                         if rc == 0:
                             st["status"] = "done"
-                            st["reply"] = red_out or "Reply delivered to Claude."
+                            st["reply"] = red_out or ("Reply delivered to %s." % label)
                             st["error"] = ""
                         else:
                             st["status"] = "error"
-                            st["error"] = red_err or ("Claude exited with code %d." % rc)
+                            st["error"] = red_err or ("%s exited with code %d." % (label, rc))
                         st["finishedAt"] = int(time.time())
             except subprocess.TimeoutExpired:
                 with self._lock:
                     st = self._states.get(sid)
                     if st is not None:
                         st["status"] = "error"
-                        st["error"] = "Claude took longer than %ds (it may still be running in the session)." % REPLY_TIMEOUT
+                        st["error"] = "%s took longer than %ds (it may still be running)." % (label, timeout)
                         st["finishedAt"] = int(time.time())
             except Exception as exc:  # noqa: BLE001
                 with self._lock:
@@ -1895,4 +2127,4 @@ class LiveReplyManager:
                 self._notify()
 
         threading.Thread(target=_worker, name="pb-live-reply", daemon=True).start()
-        return {"ok": True, "queued": True, "sessionId": sid, "status": "running"}
+        return {"ok": True, "queued": True, "sessionId": sid, "source": source, "status": "running"}

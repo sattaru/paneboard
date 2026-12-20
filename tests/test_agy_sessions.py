@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta, timezone
 
@@ -316,6 +317,82 @@ class TestNeverOpensDb(Base):
             self.assertFalse(name.lower().endswith((".db", ".db-wal", ".db-shm")), name)
             self.assertFalse(set(mode) & set("wa+x"), (name, mode))   # nothing opened for writing
         self.assertEqual(before, {p: os.stat(p).st_mtime_ns for p in dbs})
+
+
+class TestExtraSessionsGrokBuild(unittest.TestCase):
+    def test_grok_build_not_stolen_by_cursor_mirror_and_enriches_meta(self):
+        from paneboard import extra_sessions
+        with tempfile.TemporaryDirectory() as td:
+            codex_root = os.path.join(td, ".codex")
+            cursor_root = os.path.join(td, ".cursor")
+            grok_root = os.path.join(td, ".grok")
+            sid_a = "aaaaaaaa-1111-2222-3333-444444444444"
+            sid_b = "bbbbbbbb-1111-2222-3333-444444444444"
+            sid_live = "cccccccc-1111-2222-3333-444444444444"
+            sid_cursor = "dddddddd-1111-2222-3333-444444444444"
+            sid_bot = "bc-1111-2222-3333-444444444444"
+            pdir = "c-Users-dev-Documents-repo"
+
+            # Mirror sid_a and sid_b in BOTH ~/.grok and ~/.cursor (prompt mentions "cursor bot")
+            for root in (grok_root, cursor_root):
+                base = os.path.join(root, "agent-host-daemon", "projects", pdir, "agent-transcripts") if root == grok_root else os.path.join(root, "projects", pdir, "agent-transcripts")
+                for sid, txt in ((sid_a, "<user_query>check cursor bot support</user_query>"), (sid_b, "<user_query>build pdf report</user_query>")):
+                    d = os.path.join(base, sid)
+                    os.makedirs(d, exist_ok=True)
+                    with open(os.path.join(d, sid + ".jsonl"), "w", encoding="utf-8") as fh:
+                        fh.write(json.dumps({"role": "user", "message": {"content": txt}}) + "\n")
+
+            # Cursor-only sessions (not in ~/.grok)
+            cbase = os.path.join(cursor_root, "projects", pdir, "agent-transcripts")
+            for sid, txt in ((sid_cursor, "<user_query>mention bugbot in prompt</user_query>"), (sid_bot, "<user_query>automated check</user_query>")):
+                d = os.path.join(cbase, sid)
+                os.makedirs(d, exist_ok=True)
+                with open(os.path.join(d, sid + ".jsonl"), "w", encoding="utf-8") as fh:
+                    fh.write(json.dumps({"role": "user", "message": {"content": txt}}) + "\n")
+
+            # Grok Build daemon meta.json for sid_a (active), sid_b (checkpointed 0B WAL), and sid_live (no .jsonl yet)
+            now_ms = int(time.time() * 1000)
+            old_ms = now_ms - 48 * 3600 * 1000
+            for sid, title, upd, ws, wal_bytes in (
+                (sid_a, "Paneboard local setup", now_ms, [os.path.join(td, "repo-one")], b"waldata"),
+                (sid_b, "PDF report", old_ms, [os.path.join(td, "zayo-mcp-project")], b""),
+                (sid_live, "Live agent before flush", now_ms, [os.path.join(td, "repo-two")], b"waldata"),
+            ):
+                sp = os.path.join(grok_root, "agent-host-daemon", "sessions", sid)
+                os.makedirs(sp, exist_ok=True)
+                with open(os.path.join(sp, "meta.json"), "w", encoding="utf-8") as fh:
+                    json.dump({"sessionId": sid, "title": title, "createdAtMs": upd, "updatedAtMs": upd, "workspacePaths": ws, "isArchived": False}, fh)
+                with open(os.path.join(sp, "session.sqlite-wal"), "wb") as fh:
+                    fh.write(wal_bytes)
+            # Push sid_b's .jsonl mtime back 48h so 0-byte WAL must not make it active
+            old_s = time.time() - 48 * 3600
+            for root in (grok_root, cursor_root):
+                base = os.path.join(root, "agent-host-daemon", "projects", pdir, "agent-transcripts") if root == grok_root else os.path.join(root, "projects", pdir, "agent-transcripts")
+                p = os.path.join(base, sid_b, sid_b + ".jsonl")
+                os.utime(p, (old_s, old_s))
+
+            es = extra_sessions.ExtraSessions(codex_root, cursor_root, lambda s, n: str(s)[:n], cursor_vscdb="", grok_root=grok_root)
+            rows = es.list_rows()
+            by_id = {r["id"]: r for r in rows}
+
+            # All 3 Grok Build sessions stay grok-build and are NOT duplicated under cursor
+            self.assertEqual(by_id[sid_a]["source"], "grok-build")
+            self.assertTrue(by_id[sid_a]["active"])
+            self.assertEqual(by_id[sid_a]["title"], "Paneboard local setup")
+            self.assertEqual(by_id[sid_a]["project"], "repo-one")
+
+            self.assertEqual(by_id[sid_b]["source"], "grok-build")
+            self.assertFalse(by_id[sid_b]["active"])
+            self.assertEqual(by_id[sid_b]["project"], "zayo-mcp-project")
+
+            self.assertEqual(by_id[sid_live]["source"], "grok-build")
+            self.assertTrue(by_id[sid_live]["active"])
+            self.assertEqual(by_id[sid_live]["title"], "Live agent before flush")
+
+            # Cursor-only session mentioning "bugbot" in prompt stays cursor-build, while bc-* stays cursor-bot
+            self.assertEqual(by_id[sid_cursor]["source"], "cursor-build")
+            self.assertEqual(by_id[sid_bot]["source"], "cursor-bot")
+            self.assertEqual(len([r for r in rows if r["id"] == sid_a]), 1)
 
 
 if __name__ == "__main__":

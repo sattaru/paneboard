@@ -71,6 +71,8 @@ def normalize_url(raw):
         raise FeedError("blocked_host", "Only the standard HTTPS port is accepted.")
     if not host_allowed(host):
         raise FeedError("blocked_host", "Only Google Calendar and Outlook / Microsoft 365 links are accepted.")
+    if host.lower() == "calendar.google.com" and (p.path or "").lower().startswith(("/calendar/embed", "/calendar/u/", "/calendar/r")):
+        raise FeedError("bad_url", "That is a Google Calendar web/embed link, not an iCal (.ics) feed. In Google Calendar Settings > Integrate calendar, copy 'Secret address in iCal format' (it ends in .ics).")
     if p.fragment:
         p = p._replace(fragment="")
     return urlunsplit((p.scheme.lower(), host.lower(), p.path or "/", p.query, ""))
