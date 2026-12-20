@@ -70,14 +70,34 @@ def _mask(text):
     return redact_patterns.mask(text, REDACT_LABEL)
 
 
-def _is_within_root(target_path, resolved_root):
-    """Return True iff target_path resolves inside resolved_root (never escaping via symlinks)."""
-    try:
-        real = os.path.realpath(target_path)
-        common = os.path.commonpath([resolved_root, real])
-        return os.path.normcase(common) == os.path.normcase(resolved_root)
-    except (OSError, ValueError):
+def _resolved_is_inside(root, target):
+    """True when two already-resolved paths are the same folder or the target is inside it.
+
+    A trailing separator is required so a sibling such as vault-evil is not treated as vault.
+    normpath and normcase make the comparison the same on macOS and Windows.
+    """
+    root_n = os.path.normcase(os.path.normpath(root))
+    target_n = os.path.normcase(os.path.normpath(target))
+    if not root_n or not target_n:
         return False
+    if target_n == root_n:
+        return True
+    prefix = root_n if root_n.endswith(os.sep) else root_n + os.sep
+    return target_n.startswith(prefix)
+
+
+def _is_within_root(target_path, resolved_root):
+    """Return True iff target_path resolves inside resolved_root (never escaping via symlinks).
+
+    Both sides are realpath'd first. That folds macOS prefixes such as /tmp -> /private/tmp
+    and Windows 8.3 short names into one canonical path before the containment check.
+    """
+    try:
+        root = os.path.realpath(resolved_root)
+        real = os.path.realpath(target_path)
+    except OSError:
+        return False
+    return _resolved_is_inside(root, real)
 
 
 def _is_note_file(name):

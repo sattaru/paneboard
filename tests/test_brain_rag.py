@@ -248,46 +248,93 @@ class BrainVaultStoreTests(unittest.TestCase):
         self.assertTrue(brain_rag._is_within_root(os.path.join(vault, "inside.md"), resolved_vault))
         self.assertFalse(brain_rag._is_within_root(outside_file, resolved_vault))
 
-        # Test real symlink skipping when OS permits creating symlinks; otherwise test via realpath mock.
+        # Real symlink skipping when the OS permits it (typical on macOS, optional on Windows).
         file_link = os.path.join(vault, "escape-file.md")
         dir_link = os.path.join(vault, "escape-dir")
-        created_real_links = False
         try:
             os.symlink(outside_file, file_link)
             os.symlink(outside, dir_link, target_is_directory=True)
-            created_real_links = True
         except (OSError, NotImplementedError):
-            created_real_links = False
-
-        if created_real_links:
+            pass
+        else:
             st = self.store.configure(vault, kind="markdown")
             self.assertEqual(st["noteCount"], 1)
             self.assertEqual([n["relPath"] for n in st["recentNotes"]], ["inside.md"])
             res = self.store.search("outsideword")
             self.assertEqual(res["hits"], [])
-        else:
-            # Simulate a file entry inside vault whose realpath escapes to outside_file.
-            fake_escaped = os.path.join(vault, "escaped.md")
-            _write(fake_escaped, "# Escaped\noutsideword")
-            orig_realpath = os.path.realpath
-            escaped_name = os.path.normcase("escaped.md")
 
-            def fake_realpath(p):
-                # Windows realpath expands 8.3 names, so string equality with the temp path misses.
-                try:
-                    same = os.path.samefile(p, fake_escaped)
-                except OSError:
-                    same = os.path.normcase(os.path.basename(str(p))) == escaped_name
-                if same:
-                    return orig_realpath(outside_file)
-                return orig_realpath(p)
+        # Escaped realpath, including Windows 8.3 names and macOS /tmp -> /private/tmp.
+        # This runs on every OS, whether or not creating a symlink is allowed.
+        self._assert_escaped_realpath_is_excluded()
 
-            with mock.patch("paneboard.brain_rag.os.path.realpath", side_effect=fake_realpath):
-                st = self.store.configure(vault, kind="markdown")
-                self.assertEqual(st["noteCount"], 1)
-                self.assertEqual([n["relPath"] for n in st["recentNotes"]], ["inside.md"])
-                res = self.store.search("outsideword")
-                self.assertEqual(res["hits"], [])
+    def _assert_escaped_realpath_is_excluded(self):
+        vault = os.path.join(self.tmp, "mock-vault")
+        outside = os.path.join(self.tmp, "mock-outside")
+        _write(os.path.join(vault, "inside.md"), "# Inside Note\nSafe local text.")
+        outside_file = os.path.join(outside, "private.md")
+        _write(outside_file, "# Outside Secret\nTopsecret outsideword should never appear.")
+        fake_escaped = os.path.join(vault, "escaped.md")
+        _write(fake_escaped, "# Escaped\noutsideword")
+        orig_realpath = os.path.realpath
+
+        def fake_realpath(p):
+            try:
+                same = os.path.samefile(p, fake_escaped)
+            except OSError:
+                same = os.path.normcase(os.path.basename(str(p))) == os.path.normcase("escaped.md")
+            if same:
+                return orig_realpath(outside_file)
+            return orig_realpath(p)
+
+        with mock.patch("paneboard.brain_rag.os.path.realpath", side_effect=fake_realpath):
+            st = self.store.configure(vault, kind="markdown")
+            self.assertEqual(st["noteCount"], 1)
+            self.assertEqual([n["relPath"] for n in st["recentNotes"]], ["inside.md"])
+            res = self.store.search("outsideword")
+            self.assertEqual(res["hits"], [])
+
+    def test_within_root_macos_and_windows_canonical_paths(self):
+        # Already-resolved paths. macOS keeps '/', Windows uses '\\'; both must reject a sibling prefix.
+        self.assertTrue(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault/inside.md"))
+        self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/outside/secret.md"))
+        self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault-evil/note.md"))
+        self.assertTrue(brain_rag._resolved_is_inside(
+            r"C:\Users\sample.user\vault",
+            r"C:\Users\sample.user\vault\inside.md",
+        ))
+        self.assertFalse(brain_rag._resolved_is_inside(
+            r"C:\Users\sample.user\vault",
+            r"C:\Users\sample.user\vault-evil\note.md",
+        ))
+        self.assertFalse(brain_rag._resolved_is_inside(
+            r"C:\Users\sample.user\vault",
+            r"D:\secret\note.md",
+        ))
+
+        def fake_realpath(p):
+            table = {
+                "/tmp/vault": "/private/tmp/vault",
+                "/tmp/vault/inside.md": "/private/tmp/vault/inside.md",
+                "/tmp/outside/secret.md": "/private/tmp/outside/secret.md",
+                r"C:\Users\SAMPLE~1\vault": r"C:\Users\sample.user\vault",
+                r"C:\Users\SAMPLE~1\vault\inside.md": r"C:\Users\sample.user\vault\inside.md",
+                r"C:\Users\SAMPLE~1\vault\escaped.md": r"D:\secret\note.md",
+            }
+            if p not in table:
+                raise AssertionError("unexpected path %r" % (p,))
+            return table[p]
+
+        with mock.patch("paneboard.brain_rag.os.path.realpath", side_effect=fake_realpath):
+            self.assertTrue(brain_rag._is_within_root("/tmp/vault/inside.md", "/tmp/vault"))
+            self.assertFalse(brain_rag._is_within_root("/tmp/outside/secret.md", "/tmp/vault"))
+            self.assertTrue(brain_rag._is_within_root(
+                r"C:\Users\SAMPLE~1\vault\inside.md",
+                r"C:\Users\SAMPLE~1\vault",
+            ))
+            self.assertFalse(brain_rag._is_within_root(
+                r"C:\Users\SAMPLE~1\vault\escaped.md",
+                r"C:\Users\SAMPLE~1\vault",
+            ))
 
     def test_validation_errors_and_missing_vault(self):
         # Empty / non-string / NUL / overly long path -> 400
