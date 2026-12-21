@@ -459,6 +459,13 @@ const lay3=lvBucketLayout([
   {id:'p3',repos:['r1','r2','r3','r4','r5','r6','r7','r8']}
 ],960,590,480,295,300,190,0.68);
 chk(lay3.length===3&&lay3[2].haloRX>lay3[0].haloRX,'3-bucket proportional sizing');
+const one=lvHotSpots(1,2,800,440,400,220);
+chk(one.need[0].x===400&&one.need[0].y===220,'a single needs-you repo sits in the centre');
+chk(one.work.every(p=>Math.abs(p.x-400)>100),'working repos ring the needs-you one');
+chk(lvHotSpots(0,1,800,440,400,220).work[0].x===400,'a single working repo takes the centre');
+const out=lvOuterLayout(Array.from({length:7},()=>({repos:['a','b','c']})),800,440,400,220);
+chk(out.every(o=>Math.abs(o.bx-400)-o.haloRX>180),'quiet systems stay clear of the middle');
+chk(out.every(o=>o.by-o.haloRY>=0&&o.by+o.haloRY<=440),'quiet systems stay on the canvas');
 console.log(JSON.stringify(bad));
 """
         with tempfile.TemporaryDirectory() as td:

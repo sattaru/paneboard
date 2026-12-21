@@ -1634,6 +1634,25 @@ function lvBucketLayout(buckets,w,h,cx,cy,ringX,ringY,sc,noSplit){
     return {bx:cx+Math.cos(ba)*secRX,by:cy+Math.sin(ba)*secRY,subRX,subRY,haloRX,haloRY};
   });
 }
+/* Needs-you sits in the middle, working repos around it. */
+function lvHotSpots(nNeed,nWork,w,h,cx,cy){
+  const ring=(n,rx,ry)=>Array.from({length:n},(_,k)=>{const a=(n===2?Math.PI:-Math.PI/2)+k*2*Math.PI/n;return {x:cx+Math.cos(a)*rx,y:cy+Math.sin(a)*ry}});
+  const need=nNeed===1?[{x:cx,y:cy}]:ring(nNeed,w*.11,h*.15);
+  const work=(!nNeed&&nWork===1)?[{x:cx,y:cy}]:ring(nWork,nNeed?w*.23:w*.18,nNeed?h*.30:h*.24);
+  return {need,work};
+}
+/* While something is hot, every other project bucket is a small system in a left or right column. */
+function lvOuterLayout(buckets,w,h,cx,cy){
+  const n=buckets.length,nl=Math.ceil(n/2);
+  return buckets.map((b,k)=>{
+    const left=k<nl,count=left?nl:n-nl,i=left?k:k-nl,slot=(h-60)/Math.max(1,count);
+    const sq=Math.sqrt(Math.max(1,b.repos.length));
+    const subRX=b.repos.length<=1?0:Math.min(w*.05,14+sq*12),subRY=b.repos.length<=1?0:Math.max(6,Math.min(slot/2-18,12+sq*9));
+    const haloRX=subRX+24,haloRY=Math.max(14,Math.min(slot/2-4,subRY+18));
+    const off=Math.max(haloRX+8,w*.1);
+    return {bx:left?off:w-off,by:18+slot*(i+.5),subRX,subRY,haloRX,haloRY,outer:true};
+  });
+}
 /*PR-PURE-END*/
 const pbOrigin=()=>(location.origin&&location.origin!=='null'?location.origin+'/':'http://127.0.0.1:8765/');
 function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];s.projects.forEach(p=>{if(p&&typeof p==='object')p.repos=projCleanRepos(p.repos)});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
@@ -7818,16 +7837,16 @@ function lvRestoreAllHidden(){
   lvPatch();if(lvStill())lvDraw(performance.now());
   toast('Restored all muted planets and sessions');
 }
-const LV_COL={working:'#4fd8ff',needs_you:'#ff5d6c',unfinished:'#ffbe4d',dormant:'#8a95b5'};
+const LV_COL={working:'#6fbf8a',needs_you:'#ff5d6c',unfinished:'#ffbe4d',dormant:'#8a95b5'};
 const LV_NAME={working:'Working',needs_you:'Needs you',unfinished:'Unfinished',dormant:'Dormant'};
 const LV_REPO_PAL=['#88b2ff','#4fe3c8','#ffb86b','#ff88a6','#c69cff','#6ee787','#56ccf2','#f48fb1','#f5d565','#ff9671'];
 const LV_REPO_PAL_LIGHT=['#2649c7','#0a6b5f','#994c00','#b52246','#6536b5','#16702d','#09678f','#a12268','#7d5b00','#9c3610'];
 const LV_THEMES={
-  dark:{isLight:false,col:{working:'#4fd8ff',needs_you:'#ff5d6c',unfinished:'#ffbe4d',dormant:'#8a95b5'},term:'#5eead4',termShell:'#7aa7c7',tok:'#f08bff',muted:'#9ba7cc',repoPal:LV_REPO_PAL,pillBg:'rgba(7,10,20,0.88)',nodePillBg:'rgba(7,10,20,0.86)',title:'#f4f7ff',sub:'#a8b4d6',sub2:'#8a98bf',nodeText:'#eef3ff',termText:'#d8f5ee',dimText:'#b7c2df',ring:'#6f86c9',ringA:.11,star:'#cfd8ff',starA:.25,sqStroke:'#070a14',coreHole:'#0b1020',empty:'#aab4d4'},
-  dusk:{isLight:false,col:{working:'#6be5cf',needs_you:'#ff7e98',unfinished:'#ffc078',dormant:'#a095be'},term:'#b794ff',termShell:'#9698cc',tok:'#e3a3ff',muted:'#b8add1',repoPal:LV_REPO_PAL,pillBg:'rgba(14,11,24,0.88)',nodePillBg:'rgba(14,11,24,0.86)',title:'#f5f0ff',sub:'#c2b6dc',sub2:'#a296c2',nodeText:'#f5f0ff',termText:'#dff7f1',dimText:'#bfb3da',ring:'#9679cf',ringA:.13,star:'#e5d7ff',starA:.25,sqStroke:'#0e0b18',coreHole:'#151024',empty:'#beb4d4'},
-  midnight:{isLight:false,col:{working:'#5ef0d8',needs_you:'#ff758c',unfinished:'#ffc275',dormant:'#8f9bb8'},term:'#82a8ff',termShell:'#8aa6cc',tok:'#e69eff',muted:'#aeb8cf',repoPal:LV_REPO_PAL,pillBg:'rgba(3,4,8,0.92)',nodePillBg:'rgba(3,4,8,0.90)',title:'#ffffff',sub:'#b8c3dc',sub2:'#95a2bf',nodeText:'#ffffff',termText:'#ddf8f2',dimText:'#b8c3dc',ring:'#5b73b5',ringA:.12,star:'#dbe4ff',starA:.24,sqStroke:'#020306',coreHole:'#04060c',empty:'#b5bfd4'},
-  light:{isLight:true,col:{working:'#0369a1',needs_you:'#c81e3b',unfinished:'#b45309',dormant:'#4b5675'},term:'#0a6b5f',termShell:'#3e5a80',tok:'#7c3aed',muted:'#475270',repoPal:LV_REPO_PAL_LIGHT,pillBg:'rgba(255,255,255,0.93)',nodePillBg:'rgba(255,255,255,0.92)',title:'#13192b',sub:'#475270',sub2:'#545f7d',nodeText:'#13192b',termText:'#0a544a',dimText:'#475270',ring:'#3b55a8',ringA:.15,star:'#4a62a8',starA:.20,sqStroke:'#ffffff',coreHole:'#eef2f9',empty:'#475270'},
-  sand:{isLight:true,col:{working:'#0f6688',needs_you:'#b5243b',unfinished:'#9a4a04',dormant:'#5a5044'},term:'#126b5e',termShell:'#5c5346',tok:'#6b3fa0',muted:'#5a5044',repoPal:LV_REPO_PAL_LIGHT,pillBg:'rgba(255,252,246,0.94)',nodePillBg:'rgba(255,252,246,0.93)',title:'#231f1a',sub:'#5a5044',sub2:'#605649',nodeText:'#231f1a',termText:'#12584d',dimText:'#5a5044',ring:'#8c6d46',ringA:.16,star:'#8c6d46',starA:.20,sqStroke:'#fffdf9',coreHole:'#f5f1e8',empty:'#5a5044'}
+  dark:{isLight:false,col:{working:'#6fbf8a',needs_you:'#ff5d6c',unfinished:'#ffbe4d',dormant:'#8a95b5'},term:'#5eead4',termShell:'#7aa7c7',tok:'#f08bff',muted:'#9ba7cc',repoPal:LV_REPO_PAL,pillBg:'rgba(7,10,20,0.88)',nodePillBg:'rgba(7,10,20,0.86)',title:'#f4f7ff',sub:'#a8b4d6',sub2:'#8a98bf',nodeText:'#eef3ff',termText:'#d8f5ee',dimText:'#b7c2df',ring:'#6f86c9',ringA:.11,star:'#cfd8ff',starA:.25,sqStroke:'#070a14',coreHole:'#0b1020',empty:'#aab4d4'},
+  dusk:{isLight:false,col:{working:'#7cc496',needs_you:'#ff7e98',unfinished:'#ffc078',dormant:'#a095be'},term:'#b794ff',termShell:'#9698cc',tok:'#e3a3ff',muted:'#b8add1',repoPal:LV_REPO_PAL,pillBg:'rgba(14,11,24,0.88)',nodePillBg:'rgba(14,11,24,0.86)',title:'#f5f0ff',sub:'#c2b6dc',sub2:'#a296c2',nodeText:'#f5f0ff',termText:'#dff7f1',dimText:'#bfb3da',ring:'#9679cf',ringA:.13,star:'#e5d7ff',starA:.25,sqStroke:'#0e0b18',coreHole:'#151024',empty:'#beb4d4'},
+  midnight:{isLight:false,col:{working:'#6cc28c',needs_you:'#ff758c',unfinished:'#ffc275',dormant:'#8f9bb8'},term:'#82a8ff',termShell:'#8aa6cc',tok:'#e69eff',muted:'#aeb8cf',repoPal:LV_REPO_PAL,pillBg:'rgba(3,4,8,0.92)',nodePillBg:'rgba(3,4,8,0.90)',title:'#ffffff',sub:'#b8c3dc',sub2:'#95a2bf',nodeText:'#ffffff',termText:'#ddf8f2',dimText:'#b8c3dc',ring:'#5b73b5',ringA:.12,star:'#dbe4ff',starA:.24,sqStroke:'#020306',coreHole:'#04060c',empty:'#b5bfd4'},
+  light:{isLight:true,col:{working:'#2f6b45',needs_you:'#c81e3b',unfinished:'#b45309',dormant:'#4b5675'},term:'#0a6b5f',termShell:'#3e5a80',tok:'#7c3aed',muted:'#475270',repoPal:LV_REPO_PAL_LIGHT,pillBg:'rgba(255,255,255,0.93)',nodePillBg:'rgba(255,255,255,0.92)',title:'#13192b',sub:'#475270',sub2:'#545f7d',nodeText:'#13192b',termText:'#0a544a',dimText:'#475270',ring:'#3b55a8',ringA:.15,star:'#4a62a8',starA:.20,sqStroke:'#ffffff',coreHole:'#eef2f9',empty:'#475270'},
+  sand:{isLight:true,col:{working:'#356344',needs_you:'#b5243b',unfinished:'#9a4a04',dormant:'#5a5044'},term:'#126b5e',termShell:'#5c5346',tok:'#6b3fa0',muted:'#5a5044',repoPal:LV_REPO_PAL_LIGHT,pillBg:'rgba(255,252,246,0.94)',nodePillBg:'rgba(255,252,246,0.93)',title:'#231f1a',sub:'#5a5044',sub2:'#605649',nodeText:'#231f1a',termText:'#12584d',dimText:'#5a5044',ring:'#8c6d46',ringA:.16,star:'#8c6d46',starA:.20,sqStroke:'#fffdf9',coreHole:'#f5f1e8',empty:'#5a5044'}
 };
 function lvTheme(){return LV_THEMES[document.documentElement.dataset.theme]||LV_THEMES.dark}
 function lvCol(st){return lvTheme().col[st]||lvTheme().col.dormant}
@@ -7873,6 +7892,26 @@ function lvAllRepos(){
   });
   return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,40);
 }
+/* Live emphasis, shared by every scene: needs you, then working, then the rest. */
+function lvHeat(r){
+  if((r.need||0)>0)return 'need';
+  /* git.committingNow is true for many long-idle repos, so it does not count as working */
+  return (r.working||0)>0||lvWorkingAgentCount(r)>0?'work':'rest';
+}
+const LV_HEAT_RANK={need:0,work:1,rest:2};
+function lvHeatScale(heat){return heat==='need'?1.5:heat==='work'?1:LV.anyHot?.62:1}
+function lvHeatCol(r,th){const h=lvHeat(r);return h==='need'?th.col.needs_you:h==='work'?th.col.working:(r.col||lvRepoCol(r.name,r.local))}
+/* soft radial glow: light green for working, dim red for needs you */
+function lvGlow(g,x,y,rad,col,a){
+  if(!(rad>0))return;
+  g.save();g.globalAlpha=a;
+  const gr=g.createRadialGradient(x,y,0,x,y,rad);gr.addColorStop(0,col);gr.addColorStop(.45,col+'88');gr.addColorStop(1,col+'00');
+  g.fillStyle=gr;g.beginPath();g.arc(x,y,rad,0,7);g.fill();g.restore();
+}
+function lvHeatGlow(g,x,y,heat,th,a,scale){
+  if(heat==='need')lvGlow(g,x,y,58*(scale||1),th.col.needs_you,(th.isLight?.24:.34)*a);
+  else if(heat==='work')lvGlow(g,x,y,42*(scale||1),th.col.working,(th.isLight?.3:.46)*a);
+}
 function lvRepos(){
   let all=lvAllRepos();
   if(LV.proj==='__unassigned__')all=all.filter(r=>!r.proj);
@@ -7880,6 +7919,8 @@ function lvRepos(){
   /* slider: recent repos first; "Hide idle" removes the rest in every scene */
   if(LV.hideOld)all=all.filter(lvRepoRecent);
   else if(all.some(lvRepoRecent)&&!all.every(lvRepoRecent))all=all.filter(lvRepoRecent).concat(all.filter(r=>!lvRepoRecent(r)));
+  LV.anyHot=all.some(r=>lvHeat(r)!=='rest');
+  if(LV.anyHot)all=all.map((r,i)=>[r,i]).sort((a,b)=>LV_HEAT_RANK[lvHeat(a[0])]-LV_HEAT_RANK[lvHeat(b[0])]||a[1]-b[1]).map(x=>x[0]);
   return all;
 }
 /* dim a repo in the non-orbital scenes: filter mismatch, or idle longer than the slider */
@@ -8405,8 +8446,8 @@ function lvCommitTrainCount(r){
   return 0;
 }
 function lvRadarBand(r){
-  if(lvActiveCommit(r)||lvWorkingAgentCount(r)>0)return 0;
-  if((r.need||0)>0)return 1;
+  if((r.need||0)>0)return 0;
+  if(lvActiveCommit(r)||lvWorkingAgentCount(r)>0)return 1;
   const g=r&&r.git;
   const age=g&&typeof g.lastCommitAge==='number'?g.lastCommitAge:null;
   if(age==null)return 4;
@@ -8509,9 +8550,10 @@ function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     const xs=line.items.map((_,i)=>n===1?(xL+xR)/2:xL+36+(xR-xL-72)*(i/(n-1)));
     line.items.forEach((r,i)=>{
       const x=xs[i];
-      const hubCol=r.col||lvRepoCol(r.name,r.local);
+      const heat=lvHeat(r),hubCol=lvHeatCol(r,th),st=heat==='need'?13:heat==='work'?9:LV.anyHot?5.5:8;
       const dim=lvRepoDim(r);
-      const alpha=dim?.28:1;
+      const alpha=dim?.28:LV.anyHot&&heat==='rest'?.65:1;
+      lvHeatGlow(g,x,y,heat,th,dim?.4:1,.8);
       const agentN=Math.min(2,lvWorkingAgentCount(r));
       const commitN=Math.min(3-agentN,lvCommitTrainCount(r));
       const xStart=i===0?xL:xs[i-1];
@@ -8526,12 +8568,13 @@ function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
         rrect(tx-tw/2,y-3.5,tw,7,3);g.fill();
       }
       g.globalAlpha=alpha;g.fillStyle=th.pillBg;
-      g.beginPath();g.arc(x,y,8,0,7);g.fill();
-      g.lineWidth=3;g.strokeStyle=hubCol;g.beginPath();g.arc(x,y,8,0,7);g.stroke();
+      g.beginPath();g.arc(x,y,st,0,7);g.fill();
+      g.lineWidth=3;g.strokeStyle=hubCol;g.beginPath();g.arc(x,y,st,0,7);g.stroke();
+      if(heat!=='rest')dot(x,y,st*.45,hubCol,alpha);
       if((r.need||0)>0){
         const bob=lvStill()?0:Math.sin(T*4+i+li)*2.2;
         g.strokeStyle=th.col.needs_you;g.lineWidth=1.5;g.globalAlpha=alpha;
-        g.beginPath();g.arc(x,y,13+bob,0,7);g.stroke();
+        g.beginPath();g.arc(x,y,st+5+bob,0,7);g.stroke();
         g.beginPath();g.moveTo(x+11,y-7);g.lineTo(x+11,y-18);g.stroke();
         dot(x+11,y-20,2.5,th.col.needs_you,alpha);
       }
@@ -8542,7 +8585,8 @@ function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
       const hs=toScr(x,y);
       const hitR=Math.max(16,18*Math.max(.85,Math.min(1.6,Z)));
       LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:hitR,repo:r.name});
-      labels.push({x:hs.x,y:hs.y+(n>6&&i%2?24:16),title:String(r.name||'').slice(0,16),col:hubCol,alpha});
+      /* on a crowded line, quiet stations drop their name while something is hot */
+      if(!(LV.anyHot&&heat==='rest'&&n>8&&LV.repo!==r.name))labels.push({x:hs.x,y:hs.y+(n>6&&i%2?24:16),title:String(r.name||'').slice(0,16),col:hubCol,alpha});
     });
   });
   g.restore();
@@ -8562,7 +8606,7 @@ function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
   g.fillText('RADAR',14,17);
   g.fillStyle=th.sub;g.font='10px '+monoFont;
-  g.fillText(w<640?'Inner active · outer older':'Inner active · next attention · outer by commit age',72,17);
+  g.fillText(w<640?'Inner needs you · outer older':'Inner needs you · next working · outer by commit age',72,17);
   g.textBaseline='alphabetic';
   if(LV.d&&!repos.length){
     g.fillStyle=th.empty;g.font='13px '+monoFont;g.textAlign='center';
@@ -8593,21 +8637,21 @@ function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
       const ang=-Math.PI/2+(i+0.5)*Math.PI*2/Math.max(1,list.length)+band*0.37;
       const rad=radii[band];
       const x=cx+Math.cos(ang)*rad,y=cy+Math.sin(ang)*rad;
-      const hubCol=r.col||lvRepoCol(r.name,r.local);
+      const heat=lvHeat(r),hubCol=lvHeatCol(r,th);
       const dim=lvRepoDim(r);
       const dang=Math.abs(Math.atan2(Math.sin(ang-sweep),Math.cos(ang-sweep)));
       const lit=dang<0.5;
       let alpha=band===0?1:(band===1?.9:.34);
       if(lit)alpha=Math.min(band>=2?.48:1,alpha+.12);
       if(dim)alpha*=.35;
-      const br=band===0?4.6:(band===1?4.2:3);
+      const br=heat==='need'?8:heat==='work'?5.5:LV.anyHot?2.6:(band<2?4.2:3);
+      lvHeatGlow(g,x,y,heat,th,dim?.4:1,.62);
       if(band===0){
         const pr=8+(lvStill()?1.4:Math.sin(T*4.2+i)*3);
         g.strokeStyle=hubCol;g.globalAlpha=.7*alpha;g.lineWidth=1.4;
         g.beginPath();g.arc(x,y,pr,0,7);g.stroke();
       }
-      dot(x,y,br,band>=2?th.muted:hubCol,alpha);
-      if(band===0)dot(x,y,1.6,th.coreHole,alpha);
+      dot(x,y,br,band>=2&&heat==='rest'?th.muted:hubCol,alpha);
       if(LV.repo===r.name){
         g.strokeStyle=th.title;g.globalAlpha=.95;g.lineWidth=1.5;
         g.beginPath();g.arc(x,y,br+5,0,7);g.stroke();g.globalAlpha=1;
@@ -8671,9 +8715,9 @@ function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     const pierTop=top+rowI*slotH+10;
     const pierH=Math.min(58,slotH*0.4);
     const pierW=Math.max(8,Math.min(14,slotW*0.08));
-    const hubCol=r.col||lvRepoCol(r.name,r.local);
+    const heat=lvHeat(r),hubCol=lvHeatCol(r,th),hs=lvHeatScale(heat);
     const dim=lvRepoDim(r);
-    const alpha=dim?.28:1;
+    const alpha=dim?.28:LV.anyHot&&heat==='rest'?.6:1;
     g.save();g.globalAlpha=alpha;
     g.fillStyle=th.isLight?'rgba(20,30,60,0.22)':'rgba(255,255,255,0.2)';
     g.fillRect(baseX-pierW/2,pierTop,pierW,pierH);
@@ -8684,12 +8728,13 @@ function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
       g.fillRect(baseX-pierW/2-14-(c%2)*12,pierTop+6+Math.floor(c/2)*12,10,8);
     }
     const bob=lvStill()?0:(active?Math.sin(T*1.7+i)*2.5:(waiting?Math.sin(T*1.15+i)*3.5:0));
-    const shipW=Math.max(24,Math.min(42,slotW*0.32)),shipH=12;
+    const shipW=Math.max(24,Math.min(42,slotW*0.32))*hs,shipH=12*hs;
     let shipX,shipY;
     if(waiting){shipX=baseX+pierW/2+Math.min(28,slotW*0.18);shipY=pierTop+pierH+12+bob}
     else if(active){shipX=baseX+pierW/2+2;shipY=pierTop+pierH*0.4+bob}
     else {shipX=baseX+pierW/2+1;shipY=pierTop+pierH*0.55}
-    g.fillStyle=hubCol;rrect(shipX,shipY,shipW,shipH,4);g.fill();
+    lvHeatGlow(g,shipX+shipW/2,shipY+shipH/2,heat,th,alpha,1);
+    g.globalAlpha=alpha;g.fillStyle=hubCol;rrect(shipX,shipY,shipW,shipH,4);g.fill();
     g.fillStyle=th.pillBg;g.fillRect(shipX+shipW*0.62,shipY-7,Math.max(8,shipW*0.28),8);
     if(!active&&!waiting){
       g.strokeStyle=th.sub;g.lineWidth=1;g.beginPath();g.moveTo(baseX,pierTop+pierH*0.45);g.lineTo(shipX+4,shipY+4);g.stroke();
@@ -8920,11 +8965,20 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   }
   if(!repos.length)return;
   const model=lvSynapseModel(repos,w,h);
+  /* hot repos move to the middle, the rest out toward the edge (copy: the model is cached) */
+  let pos=model.pos;
+  if(LV.anyHot){
+    pos=new Map();
+    const nd=repos.filter(r=>lvHeat(r)==='need'),wk=repos.filter(r=>lvHeat(r)==='work'),spots=lvHotSpots(nd.length,wk.length,w,h,w/2,h/2+6);
+    model.pos.forEach((p,k)=>pos.set(k,{x:Math.max(30,Math.min(w-30,w/2+(p.x-w/2)*1.35)),y:Math.max(52,Math.min(h-40,h/2+6+(p.y-h/2-6)*1.35))}));
+    nd.forEach((r,k)=>pos.set(r.name,spots.need[k]));
+    wk.forEach((r,k)=>pos.set(r.name,spots.work[k]));
+  }
   const byName=new Map(repos.map(r=>[r.name,r]));
   g.save();
   g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
   model.edges.forEach((e,ei)=>{
-    const ra=byName.get(e.a),rb=byName.get(e.b),pa=model.pos.get(e.a),pb=model.pos.get(e.b);
+    const ra=byName.get(e.a),rb=byName.get(e.b),pa=pos.get(e.a),pb=pos.get(e.b);
     if(!ra||!rb||!pa||!pb)return;
     const sa=lvSynapseState(ra),sb=lvSynapseState(rb);
     const dim=lvRepoDim(ra)||lvRepoDim(rb);
@@ -8949,13 +9003,14 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   });
   const labels=[];
   repos.forEach((r,i)=>{
-    const p=model.pos.get(r.name);if(!p)return;
+    const p=pos.get(r.name);if(!p)return;
     const st=lvSynapseState(r);
     const dim=lvRepoDim(r);
     const fade=dim?.28:1;
-    const hubCol=r.col||lvRepoCol(r.name,r.local);
-    const rad=[6.5,8.5,11,13.5,16.5][st.rank]||6.5;
-    const bright=[.32,.52,.7,.88,1][st.rank]||.32;
+    const heat=lvHeat(r),hubCol=lvHeatCol(r,th);
+    const rad=heat==='need'?22:heat==='work'?14:LV.anyHot?5.5:[6.5,8.5,11,13.5,16.5][st.rank]||6.5;
+    const bright=heat!=='rest'?1:LV.anyHot?.45:[.32,.52,.7,.88,1][st.rank]||.32;
+    lvHeatGlow(g,p.x,p.y,heat,th,dim?.4:1,1);
     const pulse=st.firing&&!lvStill()?Math.sin(T*(st.committing?4.2:2.6)+i)*(st.committing?3.2:2):0;
     const hsh=lvHash(r.name),spikes=st.rank?5:3;
     g.save();g.strokeStyle=hubCol;g.lineWidth=1;g.globalAlpha=bright*.45*fade;
@@ -9021,11 +9076,18 @@ function lvDraw(t){
   const bucketLabels=[];
   /* Compute spatial planet positions: cluster into project-bucket constellations when All projects view has linked projects */
   const posMap=new Map();
-  const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvSplitOlder(lvProjectBuckets(repos).filter(b=>b.repos.length>0)).filter(b=>!(LV.hideOld&&b.active===false)):[];
+  const hot=repos.filter(r=>lvHeat(r)!=='rest'),calm=repos.filter(r=>lvHeat(r)==='rest');
+  if(hot.length){
+    const nd=hot.filter(r=>lvHeat(r)==='need'),wk=hot.filter(r=>lvHeat(r)==='work'),spots=lvHotSpots(nd.length,wk.length,w,h,cx,cy);
+    const base=hot.length>5?.66:hot.length>2?.8:.95;
+    nd.forEach((r,k)=>posMap.set(r.name,Object.assign({sc:base*1.5,mot:lvRepoMotion(r,k)},spots.need[k])));
+    wk.forEach((r,k)=>posMap.set(r.name,Object.assign({sc:base,mot:lvRepoMotion(r,k)},spots.work[k])));
+  }
+  const activeBuckets=(!LV.proj&&lvHasProjectLinks())?lvSplitOlder(lvProjectBuckets(calm).filter(b=>b.repos.length>0)).filter(b=>!(LV.hideOld&&b.active===false)):[];
   const useBuckets=activeBuckets.length>=1&&activeBuckets.some(b=>!b.isUnassigned);
   if(useBuckets){
     const bn=activeBuckets.length;
-    const layout=lvBucketLayout(activeBuckets,w,h,cx,cy,ringX,ringY,sc);
+    const layout=hot.length?lvOuterLayout(activeBuckets,w,h,cx,cy):lvBucketLayout(activeBuckets,w,h,cx,cy,ringX,ringY,sc);
     let dividerDrawn=false;
     activeBuckets.forEach((b,bi)=>{
       const L=layout[bi];if(!L)return;
@@ -9037,21 +9099,21 @@ function lvDraw(t){
       g.globalAlpha=th.isLight?.07:.055;g.fillStyle=bCol;g.beginPath();g.ellipse(bx,by,haloRX,haloRY,0,0,7);g.fill();
       g.restore();
       ring(bx,by,haloRX,haloRY,bCol,th.isLight?.42:.34,b.isUnassigned?[5,5]:null);
-      if(L.older){ring(bx,by,subRX,subRY,bCol,th.isLight?.5:.4);dot(bx,by,11,bCol,.18);dot(bx,by,5.5,bCol,.95)}
+      if(L.older||L.outer){ring(bx,by,subRX,subRY,bCol,th.isLight?.5:.4);dot(bx,by,11,bCol,.18);dot(bx,by,5.5,bCol,.95)}
       const topScr=toScr(bx,by-haloRY-4);
       bucketLabels.push({sx:topScr.x,sy:topScr.y,wx:bx,wy:by,id:b.id,title:b.name.toUpperCase().slice(0,narrow?14:22),meta:b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'%':''),col:bCol});
       b.repos.forEach((r,ri)=>{
         const mot=lvRepoMotion(r,ri);
-        const spin=orbitT*mot.speed*(L.older?.35:1);
+        const spin=orbitT*mot.speed*(L.older||L.outer?.35:1);
         const ra=-Math.PI/2+ri*2*Math.PI/Math.max(1,rn)+spin;
         const radK=0.72+Math.max(0,Math.min(1,(mot.band-0.52)/0.76))*0.46;
-        const rx=L.older?subRX:(rn===1?Math.max(28,haloRX*0.42):subRX*radK),ry=L.older?subRY:(rn===1?Math.max(20,haloRY*0.42):subRY*radK);
+        const rx=L.older||L.outer?subRX:(rn===1?Math.max(28,haloRX*0.42):subRX*radK),ry=L.older||L.outer?subRY:(rn===1?Math.max(20,haloRY*0.42):subRY*radK);
         const x=bx+Math.cos(ra)*rx,y=by+Math.sin(ra)*ry;
-        posMap.set(r.name,{x,y,sc:L.older?.34:(bn>1?Math.min(sc,.72):sc),mot});
+        posMap.set(r.name,{x,y,sc:L.older?.34:L.outer?.4:(bn>1?Math.min(sc,.72):sc),mot});
       });
     });
   }
-  if(!useBuckets&&repos.length){
+  if(!useBuckets&&repos.length&&!hot.length){
     const hubPulse=2.4*Math.sin(T*2.2);
     dot(cx,cy,20+hubPulse,th.col.working,th.isLight?.14:.2);
     dot(cx,cy,7.5+hubPulse*0.25,th.col.working,.95);
@@ -9062,12 +9124,14 @@ function lvDraw(t){
     if(useBuckets&&LV.hideOld&&!posMap.has(r.name))return;
     const pos=posMap.get(r.name);
     const mot=pos&&pos.mot?pos.mot:lvRepoMotion(r,i);
-    const rsc=(pos?pos.sc:sc)*(mot.stale?.72:1);
+    const heat=lvHeat(r);
+    const rsc=(pos?pos.sc:sc*(hot.length?.55:1))*(heat==='rest'&&mot.stale?.72:1);
     const spin=orbitT*mot.speed;
     const a=-Math.PI/2+i*2*Math.PI/Math.max(1,repos.length)+spin;
-    const orbitRx=ringX*mot.band,orbitRy=ringY*mot.band;
+    const band=hot.length?Math.max(1.16,mot.band):mot.band;
+    const orbitRx=ringX*band,orbitRy=ringY*band;
     const x=pos?pos.x:cx+Math.cos(a)*orbitRx,y=pos?pos.y:cy+Math.sin(a)*orbitRy;
-    const hubCol=r.col||lvRepoCol(r.name,r.local);
+    const hubCol=lvHeatCol(r,th);
     const rMatch=lvRepoMatchesFilter(r),rDim=LV.filter&&!rMatch;
     const rAlpha=rDim?.2:1;
     if(!pos)ring(cx,cy,orbitRx,orbitRy,hubCol,(th.isLight?.2:.12)*rAlpha);
@@ -9076,14 +9140,15 @@ function lvDraw(t){
     const pulse=mot.pulseAmp?mot.pulseAmp*Math.sin(T*mot.pulseHz):0;
     const hs=toScr(x,y);
     LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:18*Math.max(.85,Math.min(1.5,Z)),repo:r.name});
-    dot(x,y,(24+pulse)*Math.max(.8,rsc),hubCol,(th.isLight?.14:.16)*rAlpha);
-    dot(x,y,13*Math.max(.82,rsc)+Math.min(4,mot.dirty*0.55),hubCol,(busy?1:(th.isLight?.75:.62))*rAlpha);
-    if(!busy&&!rDim)dot(x,y,6*Math.max(.82,rsc),th.coreHole,th.isLight?.65:.45);
+    lvHeatGlow(g,x,y,heat,th,rAlpha,rsc+(heat==='need'?.06*Math.sin(T*2):0));
+    dot(x,y,(24+pulse)*Math.max(.55,rsc),hubCol,(th.isLight?.14:.16)*rAlpha);
+    dot(x,y,13*Math.max(.55,rsc)+Math.min(4,mot.dirty*0.55),hubCol,(busy?1:(th.isLight?.75:.62))*rAlpha);
+    if(!busy&&!rDim&&heat==='rest')dot(x,y,6*Math.max(.55,rsc),th.coreHole,th.isLight?.65:.45);
     const moonN=!r.list.length?Math.min(3,mot.agents):0;
     if(moonN){for(let m=0;m<moonN;m++){const ma=T*(mot.committing?2.2:1.3)+m*2.1+i;dot(x+Math.cos(ma)*28*Math.max(.8,rsc),y+Math.sin(ma)*18*Math.max(.8,rsc),2.5,hubCol,.9*rAlpha)}}
     /* Orbital progress halo ring around each repo planet representing total % work done */
     if(typeof r.pct==='number'){
-      const pr=18.5*Math.max(.82,rsc);
+      const pr=18.5*Math.max(.55,rsc);
       g.save();
       g.lineWidth=3/Math.max(1,Z*.7);g.lineCap='round';
       g.globalAlpha=(th.isLight?.22:.2)*rAlpha;g.strokeStyle=hubCol;g.beginPath();g.arc(x,y,pr,0,Math.PI*2);g.stroke();
@@ -9099,7 +9164,8 @@ function lvDraw(t){
     const sub=r.local?(r.terms.length+' detected'):r.working?(r.working+' working · '+lvNum(r.tokens)+' tok/min'):r.need+r.unfin?((r.need+r.unfin)+' to resume'):r.terms.length?(r.terms.length+' term'):(gSub||'idle');
     const gZoom=gInfo?((gInfo.folder?gInfo.folder+'/':'')+gInfo.branch+(gInfo.lastAuthor?' · '+gInfo.lastAuthor:'')+(gInfo.lastSubject?': '+gInfo.lastSubject.slice(0,36):'')):'';
     const sub2=detail&&!narrow&&!r.local?(gZoom||(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':''))):'';
-    hubLabels.push({sx:hs.x,sy:hs.y+25*Math.max(.85,rsc)*Math.min(1.3,Z),ax:hs.x,ay:hs.y,title:r.name.toUpperCase().slice(0,narrow?13:20),pct:r.pct,sub:narrow?sub.replace(' to resume',' left'):sub,sub2,col:hubCol,alpha:rDim?.32:1});
+    /* quiet repos lose their label while something is hot; zoom in to read them */
+    if(!(hot.length&&heat==='rest'&&!detail&&LV.repo!==r.name))hubLabels.push({sx:hs.x,sy:hs.y+25*Math.max(.85,rsc)*Math.min(1.3,Z),ax:hs.x,ay:hs.y,title:r.name.toUpperCase().slice(0,narrow?13:20),pct:r.pct,sub:narrow?sub.replace(' to resume',' left'):sub,sub2,col:hubCol,alpha:rDim?.32:1});
     const nodes=r.list.slice(0,8).map(s=>({kind:'s',v:s})).concat(r.terms.slice(0,8).map(tm=>({kind:'t',v:tm})));
     const termSeen=new Set();
     nodes.forEach((node,j)=>{
@@ -9148,7 +9214,8 @@ function lvDraw(t){
       if(s.status==='working'&&nMatch)for(let k=0;k<3;k++){const f=(T*.6+k/3)%1;dot(x+(sx-x)*f,y+(sy-y)*f,1.8,c,.9)}
       const rays=Math.min(24,s.subagents*4+(s.status==='working'?8:0));
       for(let k=0;k<rays;k++){const e=k*2*Math.PI/rays+T*.5,len=13+3*Math.sin(T*4+k);g.globalAlpha=.55*nAlpha;g.strokeStyle=c;g.beginPath();g.moveTo(sx,sy);g.lineTo(sx+Math.cos(e)*len,sy+Math.sin(e)*len);g.stroke();g.globalAlpha=1;dot(sx+Math.cos(e)*len,sy+Math.sin(e)*len,1.3,c,nAlpha)}
-      dot(sx,sy,13+(s.status==='needs_you'?3*Math.sin(T*4):0),c,.24*nAlpha);dot(sx,sy,7,c,nAlpha);
+      if(s.status==='needs_you')lvGlow(g,sx,sy,32,c,.4*nAlpha);else if(s.status==='working')lvGlow(g,sx,sy,22,c,.45*nAlpha);
+      dot(sx,sy,s.status==='needs_you'?15+2*Math.sin(T*3):12,c,.22*nAlpha);dot(sx,sy,s.status==='needs_you'?10:7,c,nAlpha);
       if(LV.filter&&nMatch)ring(sx,sy,15,15,c,.8);
       const isGeneric=/^\(no prompt text\)$/i.test(String(s.title||'').trim());
       if(nMatch&&(!far||s.status==='needs_you'||s.status==='working')&&(!isGeneric||detail)){
