@@ -47,6 +47,14 @@ RECOGNISED = {
     "fish": ("fish", "shell"),
 }
 
+# Shells started by these are tool/automation helpers (an agent's tool shell, a browser
+# extension's native-messaging host, an MCP or dev server), not terminals a person opened.
+HELPER_PARENTS = frozenset({
+    "claude", "codex", "gemini", "agy",
+    "chrome", "msedge", "firefox", "brave", "opera", "vivaldi",
+    "node", "npm", "npx", "python", "python3", "pythonw",
+})
+
 HOOK_HINT = {
     "powershell": "if (-not $env:PANEBOARD_WRAPPED) { paneboard wrap pwsh; exit }",
     "zsh": '[ -z "$PANEBOARD_WRAPPED" ] && exec paneboard wrap zsh',
@@ -522,6 +530,7 @@ def filter_and_format(procs, exclude_pids=None, self_pid=None, cap=MAX_ITEMS):
     my_pid = os.getpid() if self_pid is None else self_pid
     excluded = _build_exclusions(procs, my_pid, exclude_pids)
 
+    name_by_pid = {r.get("pid"): normalize_proc_name(r.get("name") or "") for r in procs}
     seen_pids = set()
     items = []
     for row in procs:
@@ -537,6 +546,8 @@ def filter_and_format(procs, exclude_pids=None, self_pid=None, cap=MAX_ITEMS):
         if meta is None:
             continue
         label, kind = meta
+        if kind == "shell" and name_by_pid.get(row.get("ppid")) in HELPER_PARENTS:
+            continue
         raw_age = row.get("ageSecs", 0)
         age_secs = max(0, int(raw_age)) if isinstance(raw_age, (int, float)) and not isinstance(raw_age, bool) else 0
         title = sanitize_title(row.get("title") or "")

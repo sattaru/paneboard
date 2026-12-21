@@ -827,6 +827,22 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-zoom button:hover{border-color:var(--lv-accent);background:var(--lv-tint-h)}
 .lv-zoom .lv-zlbl{min-width:46px;font-size:11px;color:var(--lv-muted)}
 .lv-zhint{position:absolute;bottom:8px;left:10px;z-index:2;font-size:11px;color:var(--lv-muted);pointer-events:none;background:var(--lv-surf);border:1px solid var(--lv-line);padding:3px 8px;border-radius:6px;max-width:calc(100% - 20px)}
+.ask-card{display:grid;gap:10px;padding:10px 12px;border-radius:10px;background:var(--lv-ask-bg,color-mix(in srgb,var(--rose,#ff5d6c) 10%,transparent));border:1px solid var(--lv-ask-line,color-mix(in srgb,var(--rose,#ff5d6c) 40%,transparent))}
+.ask-h{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--lv-ask-h,var(--rose,#ff9ba4))}
+.ask-q{display:grid;gap:6px}
+.ask-qh{display:flex;align-items:center;gap:8px;font-size:11px;font-weight:700;opacity:.85}
+.ask-chip{padding:1px 8px;border-radius:99px;border:1px solid currentColor;font-size:11px}
+.ask-qt{font-weight:600;line-height:1.45;overflow-wrap:anywhere}
+.ask-opts{display:grid;gap:5px}
+.ask-opt{text-align:left;display:grid;gap:2px;padding:7px 10px;border-radius:8px;border:1px solid var(--lv-line2,var(--line));background:var(--lv-tint,transparent);color:inherit;font:inherit;cursor:pointer}
+.ask-opt:hover{border-color:var(--lv-accent,var(--accent))}
+.ask-opt[aria-pressed="true"]{border-color:var(--lv-accent,var(--accent));background:color-mix(in srgb,var(--lv-accent,var(--accent)) 18%,transparent)}
+.ask-opt b{font-size:12.5px}.ask-opt small{font-size:11.5px;opacity:.75;line-height:1.4}
+.ss-banner{padding:8px 11px;border-radius:8px;font-size:12.5px;line-height:1.45;background:color-mix(in srgb,var(--amber,#ffbe4d) 14%,transparent);border:1px solid color-mix(in srgb,var(--amber,#ffbe4d) 50%,transparent)}
+.ss-banner.ok{background:color-mix(in srgb,var(--mint,#5eead4) 14%,transparent);border-color:color-mix(in srgb,var(--mint,#5eead4) 50%,transparent)}
+.ss-chat{margin-top:16px;padding:12px;border:1px solid var(--line);border-radius:12px;display:grid;gap:8px}
+.ss-chat-h{display:flex;align-items:center;gap:10px}
+.ss-chat .lv-rrow{display:flex;gap:8px;align-items:flex-end}.ss-chat textarea{flex:1;min-width:0;resize:vertical}
 .lv-side-tabs{margin:0 0 8px;justify-content:flex-start}
 .lv-cm-h{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 0 8px}
 .lv-cm-list{list-style:none;margin:0;padding:0;display:grid;gap:6px}
@@ -2610,6 +2626,125 @@ function ssTurn(t,who){
    (tools.length?'<details class="ss-tools"><summary>'+tools.length+' tool item'+(tools.length>1?'s':'')+'</summary><div class="ss-chips">'+
      tools.map(x=>'<span class="ss-chip"><b>'+esc(x.name)+'</b>'+(x.summary?'<span>'+esc(x.summary)+'</span>':'')+'</span>').join('')+'</div></details>':'')+'</article>';
 }
+function ssTurnsBlock(r){
+  const d=SS.d;if(!d)return '';
+  const turns=d.turns,from=Math.max(0,turns.length-SS.shown),agy=ssIsAgy(r.source),isExtra=SS_EXTRA.indexOf(r.source)>=0,srcLbl=SS_SRC[r.source]||'Assistant';
+  return (from>0||d.truncated?'<div class="ss-more">'+(from>0?'<button class="btn sm" data-act="ssMore">Show earlier ('+from+' more loaded)</button>':'')+
+     (d.truncated&&from===0?'<span class="muted small">Showing the last '+turns.length+' of '+d.totalTurns+' turns. Earlier turns are not loaded.</span>':'')+'</div>':'')+
+   (turns.length?'<div class="ss-turns" role="log" aria-label="Transcript">'+turns.slice(from).map(x=>ssTurn(x,(agy||isExtra)?srcLbl:'Claude')).join('')+'</div>':ssState('Empty transcript','This session has no user or assistant messages yet.'));
+}
+/* ---- chat with a session from the Sessions page (uses the same /api/live/reply as Live) ---- */
+/* A Paneboard-managed or wrapped Claude terminal in the same repo can take the message directly. Only when exactly one matches. */
+function ssTermTarget(r){
+  const ls=askSessionById(r.id);
+  if(!ls||!LV.d||!lvTermOn())return {t:null,n:0};
+  const c=(LV.d.terminals||[]).filter(t=>t&&t.kind!=='external'&&String(t.adapter||'').toLowerCase().indexOf('claude')>=0&&t.repo===ls.repo&&t.exitCode==null&&t.rawStatus!=='exited'&&t.rawStatus!=='killed');
+  return {t:c.length===1?c[0]:null,n:c.length};
+}
+function ssChatKey(r){const g=ssTermTarget(r);return g.t?'t:'+g.t.id:'s:'+r.id}
+function ssCanChat(r){return !!(LV.d&&(ssTermTarget(r).t||lvCanAnswer({id:r.id,source:r.source})))}
+function ssChatStatus(r){
+  const key=ssChatKey(r),rs=lvReplyState(r.id),running=!!LV.sending[key]||!!(rs&&rs.status==='running'),err=LV.replyErr[key]||(rs&&rs.status==='error'?rs.error:'');
+  const tool=SS_SRC[r.source]||'your AI tool';
+  if(running)return '<div class="lv-rst run"><span class="spin" aria-hidden="true"></span>Waiting for '+esc(tool)+' to answer…'+(rs&&rs.sent?' <em>'+esc(rs.sent)+'</em>':'')+'</div>';
+  if(err)return '<div class="lv-rst err" role="alert">'+esc(err)+'</div>';
+  if(rs&&rs.status==='done'&&rs.reply)return '<div class="lv-rst ok">'+esc(rs.reply)+'</div>';
+  return '';
+}
+function ssBannerHtml(r){
+  const ls=askSessionById(r.id),tg=ssTermTarget(r);
+  if(tg.t)return '<div class="ss-banner ok" role="note"><b>Connected to a Paneboard terminal.</b> Your message is typed straight into <code>'+esc(tg.t.label||'Claude')+'</code> ('+esc(tg.t.repo)+'), the same terminal the session is running in.</div>';
+  const active=!!(SS.d&&SS.d.session&&SS.d.session.active)||!!(ls&&(ls.status==='working'||ls.status==='needs_you'));
+  if(!active)return '';
+  if(tg.n>1)return '<div class="ss-banner" role="note"><b>'+tg.n+' Paneboard Claude terminals are open in this repo, so Paneboard cannot tell which one is this session.</b> Messages here run a separate background <code>claude --resume</code> and will not appear in a terminal. Close the extra terminals to connect.</div>';
+  return '<div class="ss-banner" role="note"><b>This session is open in a terminal Paneboard does not control.</b> Messages sent here run a separate background <code>claude --resume</code> and will <u>not</u> appear in that terminal, and its own prompt keeps waiting. To reply into the live terminal, answer there, or start it with <code>paneboard wrap claude</code> (terminals must be enabled).</div>';
+}
+function ssAskHtml(r){const s=askSessionById(r.id);return ssBannerHtml(r)+(s&&s.status==='needs_you'?(askCard(s)||''):'')}
+function ssChatShellKey(r){return (LV.d?'d':'n')+(ssCanChat(r)?'y':'n')}
+function ssChatBox(r){
+  const key='s:'+r.id;
+  if(!LV.d)return '<div class="ss-chat" id="ssChat" data-shell="nn"><p class="muted small">Checking whether this session can take replies…</p></div>';
+  if(!ssCanChat(r)){
+    const why=r.source==='claude'&&LV.d.canReply===false?'The Claude Code CLI (<code>claude</code>) was not found on PATH.':'Paneboard cannot send input to this tool. Open the workspace in the tool to continue.';
+    return '<div class="ss-chat" id="ssChat" data-shell="dn"><p class="muted small">'+why+'</p></div>';
+  }
+  const rs=lvReplyState(r.id),busy=!!LV.sending[ssChatKey(r)]||!!(rs&&rs.status==='running');
+  const live=SS.d&&SS.d.session&&SS.d.session.active;
+  return '<div class="ss-chat" id="ssChat" data-shell="dy"><div class="ss-chat-h"><b>Chat with this session</b>'+(live?' <span class="cls ss-live"><i aria-hidden="true"></i>live</span>':'')+'</div>'+
+    '<div id="ssAsk">'+ssAskHtml(r)+'</div>'+
+    '<div class="lv-rrow"><label class="sr" for="ssIn">Message to send to this session</label>'+
+    '<textarea id="ssIn" class="lv-in" rows="3" maxlength="8000" placeholder="Message this session · Enter to send, Shift+Enter for a new line"'+(busy?' disabled':'')+'>'+esc(LV.drafts[key]||'')+'</textarea>'+
+    '<button type="button" class="btn sm primary" id="ssSend" data-act="ssSend"'+(busy?' disabled':'')+'>'+(busy?'Sending…':'Send')+'</button></div>'+
+    '<div id="ssChatSt" role="status" aria-live="polite">'+ssChatStatus(r)+'</div>'+
+    '<p class="muted small">Each message runs a separate background <code>claude --resume</code> and the answer appears above. If this session is also open in a terminal, that terminal will not show the new turn until it is reopened.</p></div>';
+}
+function ssChatPaint(){
+  const r=ssRoute();if(!r||route()!=='sessions')return;
+  const box=$('#ssChat');if(!box)return;
+  const key='s:'+r.id,sh=ssChatShellKey(r);
+  if(box.dataset.shell!==sh){
+    const ta=$('#ssIn');if(ta)LV.drafts[key]=ta.value;
+    box.outerHTML=ssChatBox(r);const nb=$('#ssChat');if(nb)nb.dataset.shell=sh;return;
+  }
+  const ak=$('#ssAsk');if(ak){const h=ssAskHtml(r);if(ak._h!==h){ak._h=h;ak.innerHTML=h}}
+  const st=$('#ssChatSt');if(st){const h=ssChatStatus(r);if(st._h!==h){st._h=h;st.innerHTML=h}}
+  const rs=lvReplyState(r.id),busy=!!LV.sending[ssChatKey(r)]||!!(rs&&rs.status==='running');
+  const ta=$('#ssIn'),bt=$('#ssSend');
+  if(ta)ta.disabled=busy;if(bt){bt.disabled=busy;bt.textContent=busy?'Sending…':'Send'}
+}
+function ssChatSend(){
+  const r=ssRoute(),ta=$('#ssIn');if(!r||!ta||ta.disabled)return;
+  const text=ta.value.trim();if(!text)return;
+  const tg=ssTermTarget(r).t,ck=tg?'t:'+tg.id:'s:'+r.id;
+  LV.drafts[ck]=text;
+  const pr=tg?lvSendReply('t',tg.id,text,''):lvSendReply('s',r.id,text,'',r.source);
+  ssChatPaint();
+  Promise.resolve(pr).finally(()=>{
+    if(!LV.drafts[ck]){LV.drafts['s:'+r.id]='';ASK_SEL[r.id]={};const t2=$('#ssIn');if(t2)t2.value=''}
+    ssChatPaint();ssLiveTick();
+  });
+}
+function ssDetailUrl(r){return r.source==='claude'?'/api/session?project='+encodeURIComponent(r.project)+'&id='+encodeURIComponent(r.id):'/api/session?source='+encodeURIComponent(r.source)+'&id='+encodeURIComponent(r.id)}
+function ssLiveStart(){
+  if(typeof TM!=='undefined'&&!TM.st&&typeof tmReq==='function'){tmReq('/api/terminals/status').then(r=>{if(r.ok&&r.j&&typeof r.j.enabled==='boolean')TM.st=r.j}).catch(()=>{})}
+  if(SS.liveT)return;
+  SS.liveT=setInterval(ssLiveTick,3000);
+  setTimeout(ssLiveTick,0);
+}
+function ssLiveTick(){
+  const r=ssRoute();
+  if(route()!=='sessions'||!r){clearInterval(SS.liveT);SS.liveT=0;return}
+  if(document.hidden||SS.liveBusy)return;
+  SS.liveBusy=true;
+  const key=r.source+'/'+r.project+'/'+r.id;
+  Promise.all([
+    fetch('/api/live',{cache:'no-store'}).then(x=>x.ok?x.json():null).catch(()=>null),
+    ssGet(ssDetailUrl(r),'the transcript',d=>Array.isArray(d.turns)&&d.session).catch(()=>null)
+  ]).then(([lj,d])=>{
+    if(route()!=='sessions'||SS.dKey!==key)return;
+    if(lj){LV.d=lj;LV.at=Date.now()}
+    if(d&&SS.d){
+      const a=SS.d,lastA=a.turns[a.turns.length-1],lastB=d.turns[d.turns.length-1];
+      const changed=a.turns.length!==d.turns.length||(a.session.sizeBytes!==d.session.sizeBytes)||(a.session.active!==d.session.active)||((lastA&&lastA.text)!==(lastB&&lastB.text));
+      if(changed){
+        const nearBottom=window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-160;
+        SS.d=d;
+        const tmp=document.createElement('div');tmp.innerHTML=ssDetailView(r);
+        ['#ssMeta','#ssTurnsWrap'].forEach(q=>{const a2=$(q),b2=tmp.querySelector(q);if(a2&&b2)a2.innerHTML=b2.innerHTML});
+        if(nearBottom)window.scrollTo(0,document.documentElement.scrollHeight);
+      }
+    }
+    ssChatPaint();
+  }).finally(()=>{SS.liveBusy=false});
+}
+document.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(t&&t.id==='ssIn'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ssChatSend()}
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t&&t.id==='ssIn'){const r=ssRoute();if(r)LV.drafts['s:'+r.id]=t.value}
+});
 function ssDetailView(r){
   ssLoadDetail(r);
   const back='<a class="btn sm" href="#/sessions">'+ic('prev')+'Back to sessions</a>';
@@ -2633,11 +2768,10 @@ function ssDetailView(r){
      '<div class="ss-resume"><div>To continue this session yourself, run: <code>'+esc(cmd)+'</code> (in <code>'+esc(s.cwd||'the project folder')+'</code>)</div>'+
      '<div class="ss-acts">'+ssResumeBtn(s,true)+'<button class="btn sm" data-act="ssCopy" data-v="'+esc(s.id)+'" data-m="Session id copied">'+ic('check')+'Copy session id</button>'+
      '<button class="btn sm" data-act="ssCopy" data-v="'+esc(cmd)+'" data-m="Command copied">'+ic('check')+'Copy command</button>'+
-     '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Paneboard only shows this. It does not run claude.</div></div>';
-    inner='<div class="ss-meta muted small">'+ssBadge({source:r.source})+' <span class="'+rpToneClass((agy||isExtra)?(s.project||'unknown'):ssShort(s))+' rp-sm">'+esc((agy||isExtra)?(s.project||'unknown'):ssShort(s))+'</span>'+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
-     (from>0||d.truncated?'<div class="ss-more">'+(from>0?'<button class="btn sm" data-act="ssMore">Show earlier ('+from+' more loaded)</button>':'')+
-        (d.truncated&&from===0?'<span class="muted small">Showing the last '+turns.length+' of '+d.totalTurns+' turns. Earlier turns are not loaded.</span>':'')+'</div>':'')+
-     (turns.length?'<div class="ss-turns" role="log" aria-label="Transcript">'+turns.slice(from).map(x=>ssTurn(x,(agy||isExtra)?srcLbl:'Claude')).join('')+'</div>':ssState('Empty transcript','This session has no user or assistant messages yet.'));
+     '<button class="btn sm" data-act="ssRetryDetail">'+ic('reset')+'Reload</button></div><div class="muted small">Paneboard runs claude only when you press Send in the chat box below.</div></div>';
+    ssLiveStart();
+    inner='<div class="ss-meta muted small" id="ssMeta">'+ssBadge({source:r.source})+' <span class="'+rpToneClass((agy||isExtra)?(s.project||'unknown'):ssShort(s))+' rp-sm">'+esc((agy||isExtra)?(s.project||'unknown'):ssShort(s))+'</span>'+(s.gitBranch?' · '+esc(s.gitBranch):'')+(s.model?' · '+esc(s.model):'')+' · '+esc(ssSize(s.sizeBytes||0))+' · last activity '+esc(ssRel(s.lastActivity))+(s.active?' · <span class="cls ss-live"><i aria-hidden="true"></i>active now</span>':'')+'</div>'+resume+
+     '<div id="ssTurnsWrap">'+ssTurnsBlock(r)+'</div>'+ssChatBox(r);
   }
   return '<h2 class="sr">Session transcript</h2><section class="card s12" aria-labelledby="hSd"><div class="page-h">'+back+'<h2 id="hSd" class="ss-h">'+esc(SS.d?(SS.d.session.title||(ssIsAgy(r.source)?SS.d.session.project:'')||SS.d.session.id):'Session')+'</h2></div>'+inner+'</section>';
 }
@@ -6876,6 +7010,7 @@ document.addEventListener('click',e=>{
     case 'brTag':{const tag=b.dataset.tag||'';if(tag){const q=tag.startsWith('#')?tag:'#'+tag;BR.q=q;const inp=$('#brQ');if(inp){inp.value=q;inp.focus()}brSearch(q)}break}
     case 'brClearSearch':BR.q='';BR.sRes=null;BR.sErr='';{const inp=$('#brQ');if(inp){inp.value='';inp.focus()}}brPatchSearch();break;
     case 'ssMore':SS.shown+=100;render();break;
+    case 'ssSend':ssChatSend();break;
     case 'ssCopy':ssCopy(b.dataset.v,b.dataset.m);break;
     case 'clearDemo':
       clearDemoContent();
@@ -7697,11 +7832,16 @@ function lvAllRepos(){
   return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,40);
 }
 function lvRepos(){
-  const all=lvAllRepos();
-  if(!LV.proj)return all;
-  if(LV.proj==='__unassigned__')return all.filter(r=>!r.proj);
-  return all.filter(r=>r.proj&&r.proj.id===LV.proj);
+  let all=lvAllRepos();
+  if(LV.proj==='__unassigned__')all=all.filter(r=>!r.proj);
+  else if(LV.proj)all=all.filter(r=>r.proj&&r.proj.id===LV.proj);
+  /* slider: recent repos first; "Hide idle" removes the rest in every scene */
+  if(LV.hideOld)all=all.filter(lvRepoRecent);
+  else if(all.some(lvRepoRecent)&&!all.every(lvRepoRecent))all=all.filter(lvRepoRecent).concat(all.filter(r=>!lvRepoRecent(r)));
+  return all;
 }
+/* dim a repo in the non-orbital scenes: filter mismatch, or idle longer than the slider */
+function lvRepoDim(r){return !!((LV.filter&&!lvRepoMatchesFilter(r))||!lvRepoRecent(r))}
 function lvScopedSessions(){
   const ss=lvVisSessions();
   return LV.proj?ss.filter(s=>lvRepoMatchesProj(s.repo,LV.proj)):ss;
@@ -7813,6 +7953,38 @@ function lvReplyState(sid){
   const m=LV.d&&LV.d.replies;
   return (m&&typeof m==='object'&&m[sid])||null;
 }
+const ASK_SEL={};
+function askCard(s){
+  const asks=s&&Array.isArray(s.asks)?s.asks:[];
+  if(!asks.length)return '';
+  const sel=ASK_SEL[s.id]||{};
+  return '<div class="ask-card" role="region" aria-label="Questions needing your answer"><div class="ask-h">Needs your answer · pick options to build your reply, then press Send</div>'+
+    asks.map((q,qi)=>{
+      const chosen=sel[qi]||[];
+      return '<div class="ask-q"><div class="ask-qh">'+(q.header?'<span class="ask-chip">'+esc(q.header)+'</span>':'')+'<span>Question '+(qi+1)+' of '+asks.length+(q.multi?' · choose any':' · choose one')+'</span></div>'+
+        '<div class="ask-qt">'+esc(q.question)+'</div>'+
+        '<div class="ask-opts" role="group" aria-label="Options for question '+(qi+1)+'">'+(q.options||[]).map((o,oi)=>
+          '<button type="button" class="ask-opt" data-ask="pick" data-id="'+esc(s.id)+'" data-q="'+qi+'" data-o="'+oi+'" aria-pressed="'+(chosen.indexOf(o.label)>=0)+'"><b>'+esc(o.label)+'</b>'+(o.description?'<small>'+esc(o.description)+'</small>':'')+'</button>').join('')+'</div></div>';
+    }).join('')+'</div>';
+}
+function askCompose(s){
+  const sel=ASK_SEL[s.id]||{};
+  return (s.asks||[]).map((q,qi)=>(sel[qi]&&sel[qi].length)?((q.header||('Question '+(qi+1)))+': '+sel[qi].join(', ')):'').filter(Boolean).join('\n');
+}
+function askSessionById(id){const ss=(LV.d&&LV.d.sessions)||[];return ss.find(x=>x&&x.id===id)||null}
+document.addEventListener('click',e=>{
+  const b=e.target.closest&&e.target.closest('[data-ask="pick"]');if(!b)return;
+  const s=askSessionById(b.dataset.id);if(!s||!Array.isArray(s.asks))return;
+  const qi=+b.dataset.q,q=s.asks[qi],o=q&&q.options[+b.dataset.o];if(!o)return;
+  const sel=ASK_SEL[s.id]||(ASK_SEL[s.id]={}),cur=sel[qi]||[];
+  const at=cur.indexOf(o.label);
+  sel[qi]=q.multi?(at>=0?cur.filter(x=>x!==o.label):cur.concat(o.label)):(at>=0?[]:[o.label]);
+  const text=askCompose(s),key='s:'+s.id;
+  LV.drafts[key]=text;
+  const ta=document.getElementById('ssIn')||document.getElementById('lvIn-'+s.id);
+  if(ta)ta.value=text;
+  if(route()==='sessions')ssChatPaint();else lvPatch();
+});
 function lvAskBox(qs,fallback){
   const list=Array.isArray(qs)&&qs.length?qs:(fallback?[fallback]:[]);
   if(!list.length)return '';
@@ -7839,7 +8011,7 @@ function lvReplyBox(s,showQuick){
   const running=!!LV.sending[key]||(rs&&rs.status==='running');
   const draft=LV.drafts[key]||'';
   const errMsg=LV.replyErr[key]||(rs&&rs.status==='error'?rs.error:'');
-  const askHtml=s.status==='needs_you'?lvAskBox(s.questions,s.note):'';
+  const askHtml=s.status==='needs_you'?(askCard(s)||lvAskBox(s.questions,s.note)):'';
   const sugs=(Array.isArray(s.suggestions)?s.suggestions:[]).map(sg=>[sg,sg,'sug']);
   const qList=sugs.concat([['Yes','Yes','yes'],['No','No','no'],['Go do it','Go do it','yes'],['More info','Give me more details before proceeding','']]);
   const qChips=showQuick?'<div class="lv-qchips" role="group" aria-label="One-click answers">'+
@@ -8296,7 +8468,7 @@ function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     line.items.forEach((r,i)=>{
       const x=xs[i];
       const hubCol=r.col||lvRepoCol(r.name,r.local);
-      const dim=LV.filter&&!lvRepoMatchesFilter(r);
+      const dim=lvRepoDim(r);
       const alpha=dim?.28:1;
       const agentN=Math.min(2,lvWorkingAgentCount(r));
       const commitN=Math.min(3-agentN,lvCommitTrainCount(r));
@@ -8380,7 +8552,7 @@ function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
       const rad=radii[band];
       const x=cx+Math.cos(ang)*rad,y=cy+Math.sin(ang)*rad;
       const hubCol=r.col||lvRepoCol(r.name,r.local);
-      const dim=LV.filter&&!lvRepoMatchesFilter(r);
+      const dim=lvRepoDim(r);
       const dang=Math.abs(Math.atan2(Math.sin(ang-sweep),Math.cos(ang-sweep)));
       const lit=dang<0.5;
       let alpha=band===0?1:(band===1?.9:.34);
@@ -8458,7 +8630,7 @@ function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     const pierH=Math.min(58,slotH*0.4);
     const pierW=Math.max(8,Math.min(14,slotW*0.08));
     const hubCol=r.col||lvRepoCol(r.name,r.local);
-    const dim=LV.filter&&!lvRepoMatchesFilter(r);
+    const dim=lvRepoDim(r);
     const alpha=dim?.28:1;
     g.save();g.globalAlpha=alpha;
     g.fillStyle=th.isLight?'rgba(20,30,60,0.22)':'rgba(255,255,255,0.2)';
@@ -8713,7 +8885,7 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     const ra=byName.get(e.a),rb=byName.get(e.b),pa=model.pos.get(e.a),pb=model.pos.get(e.b);
     if(!ra||!rb||!pa||!pb)return;
     const sa=lvSynapseState(ra),sb=lvSynapseState(rb);
-    const dim=(LV.filter&&!lvRepoMatchesFilter(ra))||(LV.filter&&!lvRepoMatchesFilter(rb));
+    const dim=lvRepoDim(ra)||lvRepoDim(rb);
     const bend=((lvHash(e.a+'\0'+e.b)%2)?1:-1)*(e.real?14:5);
     const dx=pb.x-pa.x,dy=pb.y-pa.y,len=Math.hypot(dx,dy)||1;
     const mx=(pa.x+pb.x)/2+(-dy/len)*bend,my=(pa.y+pb.y)/2+(dx/len)*bend;
@@ -8737,7 +8909,7 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   repos.forEach((r,i)=>{
     const p=model.pos.get(r.name);if(!p)return;
     const st=lvSynapseState(r);
-    const dim=LV.filter&&!lvRepoMatchesFilter(r);
+    const dim=lvRepoDim(r);
     const fade=dim?.28:1;
     const hubCol=r.col||lvRepoCol(r.name,r.local);
     const rad=[6.5,8.5,11,13.5,16.5][st.rank]||6.5;

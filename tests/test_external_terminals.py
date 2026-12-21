@@ -113,6 +113,20 @@ class ParsingAndSanitizationTests(unittest.TestCase):
         self.assertEqual(external_terminals.normalize_proc_name(""), "")
         self.assertEqual(external_terminals.normalize_proc_name(None), "")
 
+    def test_helper_shells_are_not_terminals(self):
+        procs = [
+            {"pid": 10, "ppid": 1, "name": "powershell", "owned": True, "ageSecs": 5, "title": ""},
+            {"pid": 11, "ppid": 10, "name": "claude", "owned": True, "ageSecs": 4, "title": ""},
+            {"pid": 12, "ppid": 11, "name": "cmd", "owned": True, "ageSecs": 3, "title": ""},
+            {"pid": 20, "ppid": 1, "name": "chrome", "owned": False, "ageSecs": 0, "title": ""},
+            {"pid": 21, "ppid": 20, "name": "cmd", "owned": True, "ageSecs": 3, "title": ""},
+            {"pid": 30, "ppid": 1, "name": "node", "owned": False, "ageSecs": 0, "title": ""},
+            {"pid": 31, "ppid": 30, "name": "cmd", "owned": True, "ageSecs": 3, "title": ""},
+            {"pid": 40, "ppid": 1, "name": "cmd", "owned": True, "ageSecs": 9, "title": ""},
+        ]
+        got = sorted(i["pid"] for i in external_terminals.filter_and_format(procs, self_pid=999))
+        self.assertEqual(got, [10, 11, 40])
+
     def test_parse_etime_formats(self):
         self.assertEqual(external_terminals.parse_etime("00:00"), 0)
         self.assertEqual(external_terminals.parse_etime("07:05"), 425)

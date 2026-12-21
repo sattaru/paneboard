@@ -196,11 +196,20 @@ def parse_tail(path, size):
                                 continue
                             qtxt = str(qobj.get("question") or "").strip()
                             opts = []
-                            for op in (qobj.get("options") or [])[:5]:
+                            details = []
+                            for op in (qobj.get("options") or [])[:6]:
                                 if isinstance(op, dict) and op.get("label"):
                                     opts.append(str(op.get("label")).strip())
+                                    details.append({
+                                        "label": str(op.get("label")).strip(),
+                                        "description": str(op.get("description") or "").strip(),
+                                    })
                             if qtxt:
-                                parsed_qs.append({"question": qtxt, "options": opts})
+                                parsed_qs.append({
+                                    "question": qtxt, "options": opts, "optionDetails": details,
+                                    "header": str(qobj.get("header") or "").strip(),
+                                    "multi": bool(qobj.get("multiSelect")),
+                                })
                         if parsed_qs:
                             ask_pending[b.get("id")] = parsed_qs
                             text = text or parsed_qs[0]["question"]
@@ -462,6 +471,30 @@ def _strip_md(s):
     s = _MD_BOLD_RE.sub(r"\1", str(s or ""))
     s = re.sub(r"`([^`]+)`", r"\1", s)
     return re.sub(r"\s+", " ", s).strip()
+
+
+def build_asks(info, safe_text):
+    """Full structured questions for the UI: each question with its own short header, options and multi-select flag."""
+    out = []
+    for q in (info.get("ask_questions") or [])[:4]:
+        if not isinstance(q, dict):
+            continue
+        question = safe_text(re.sub(r"[ \t]+", " ", str(q.get("question") or "")).strip(), 700)
+        if not question:
+            continue
+        details = q.get("optionDetails")
+        if not isinstance(details, list):
+            details = [{"label": o, "description": ""} for o in (q.get("options") or [])]
+        out.append({
+            "question": question,
+            "header": safe_text(str(q.get("header") or ""), 40),
+            "multi": bool(q.get("multi")),
+            "options": [
+                {"label": safe_text(str(d.get("label") or ""), 100), "description": safe_text(str(d.get("description") or ""), 260)}
+                for d in details[:6] if isinstance(d, dict) and d.get("label")
+            ],
+        })
+    return out
 
 
 def extract_questions(info, safe_text):
@@ -1642,6 +1675,7 @@ class LiveFeed:
                 status = status_of(age, info, outcome=oc_res)
                 pct, stage = progress_of(status, outcome=oc_res, commits=oc_commits)
                 qs, sugs = extract_questions(info, self.safe_text) if status == "needs_you" else ([], [])
+                asks = build_asks(info, self.safe_text) if status == "needs_you" else []
                 repo_label = self.safe_text(_repo_name(info["cwd"], "unknown", pdir), 60)
                 rid = _match(info["cwd"], repo_label)
                 calls, tokens = calls + n_calls, tokens + n_tok
@@ -1651,7 +1685,7 @@ class LiveFeed:
                     "repo": repo_label, "repoId": rid,
                     "title": self.safe_text(re.sub(r"\s+", " ", info["title"] or info["prompt"] or "(untitled)"), 80),
                     "note": self.safe_text(re.sub(r"\s+", " ", info["text"])[-600:], 600),
-                    "questions": qs, "suggestions": sugs,
+                    "questions": qs, "suggestions": sugs, "asks": asks,
                     "status": status, "age": int(age), "branch": self.safe_text(info["branch"], 60),
                     "prompt": self.safe_text(re.sub(r"\s+", " ", info["prompt"]), 300),
                     "fileNames": sorted({self.safe_text(re.split(r"[\\/]", f)[-1], 60) for f in touched})[:12], "calls": n_calls, "tokens": n_tok,
@@ -1747,11 +1781,13 @@ class LiveFeed:
                     if info.get("last"):
                         st = status_of(age, info)
                         qs, sugs = extract_questions(info, self.safe_text)
+                        asks = build_asks(info, self.safe_text) if st == "needs_you" else []
                         note = self.safe_text(re.sub(r"\s+", " ", info.get("text") or ""), 200)
                         tool = self.safe_text((info.get("recent_tools") or [""])[0], 40)
                     else:
                         st = "working" if age <= WORKING_SECS else "dormant"
                         qs, sugs, note, tool = [], [], "", ""
+                        asks = []
                     pct, stage = progress_of(st)
                     raw_cwd = str(r.get("cwd") or r.get("project") or "")
                     repo_label = self.safe_text(_repo_name(raw_cwd, esrc), 60)
@@ -1763,7 +1799,7 @@ class LiveFeed:
                         "note": note, "status": st, "age": int(max(0, age)),
                         "fileNames": [], "calls": 0, "tokens": 0, "files": 0, "subagents": 0, "tool": tool,
                         "progress": pct, "stage": stage, "outcome": "", "commits": 0,
-                        "questions": qs, "suggestions": sugs,
+                        "questions": qs, "suggestions": sugs, "asks": asks,
                     })
                     inspect_agents.append({
                         "id": eid, "provider": esrc, "title": sessions[-1]["title"],
