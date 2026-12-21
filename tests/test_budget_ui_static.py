@@ -17,7 +17,7 @@ PURE = BUD[BUD.index("/*BUD-START*/"):BUD.index("/*BUD-END*/")]
 class BudgetUiStatic(unittest.TestCase):
     def test_wiring(self):
         self.assertIn("fetch('/api/budget',{cache:'no-store'})", BUD)
-        self.assertIn("+budSection()+usageSection()+insSection()+", HTML)
+        self.assertIn("+usageSection()+budSection()+tokSection()+insSection()+", HTML)
         self.assertIn("budChip()+", HTML)
         self.assertEqual(len(re.findall(r"fetch\('/api/budget'", HTML)), 1)
 

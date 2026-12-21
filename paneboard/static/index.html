@@ -1053,7 +1053,15 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .imp-cat-chip.empty{border-style:dashed;color:var(--muted);background:transparent}
 .imp-cat-chip i{width:7px;height:7px;border-radius:50%;background:var(--c,var(--muted));flex:none}
 .imp-cat-chip .imp-n{font-variant-numeric:tabular-nums;color:var(--muted)}
-.imp-cats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
+.ins-tabbar{grid-column:1/-1;position:sticky;top:0;z-index:5;background:var(--bg2);padding:8px 0 6px;border-bottom:1px solid var(--line);min-width:0}
+.ins-tabbar .tabs{flex-wrap:nowrap;overflow-x:auto}
+.ins-tabbar .tabs button{flex:none;white-space:nowrap}
+.ins-tabdesc{margin:6px 0 0;font-size:12px;color:var(--muted)}
+.imp-more{justify-self:start}
+.imp-nocommit{justify-self:start;font-size:11.5px;font-weight:700;color:var(--muted);border:1px dashed var(--line-2);border-radius:99px;padding:2px 8px}
+.imp-nocommit-note{margin:0;font-size:13px;color:var(--text)}
+.imp-nocommit-note a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
+.imp-cats{align-items:start;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px}
 .imp-cat{padding:14px 16px;border-radius:14px;background:var(--glass);border:1px solid var(--line);border-top:3px solid var(--c,var(--accent));display:grid;gap:10px;align-content:start;min-width:0}
 .imp-cat-h{display:flex;align-items:center;gap:8px}
 .imp-cat-h h3{margin:0;font-size:14px;font-weight:800;letter-spacing:-.01em}
@@ -2105,9 +2113,13 @@ const INSTAB={tab:'repo'};
 try{if(localStorage.getItem('paneboard.insTab')==='general')INSTAB.tab='general'}catch(e){}
 function insTabsHtml(){
   const on=INSTAB.tab==='general'?'general':'repo';
-  return '<div class="s12"><div class="tabs ss-subtabs" role="group" aria-label="Insights view">'+
-    '<button type="button" data-act="insTab" data-t="repo" data-fk="ins-repo" aria-pressed="'+(on==='repo')+'">Repo insights</button>'+
-    '<button type="button" data-act="insTab" data-t="general" data-fk="ins-gen" aria-pressed="'+(on==='general')+'">General insights</button></div></div>';
+  const desc=on==='general'
+    ?'AI usage & focus: tool activity, token budget and usage, sessions, per-repo Claude vs agy, focus time and tasks.'
+    :'Delivery: what shipped and the leadership update, plus an on-demand repo analyzer.';
+  return '<div class="ins-tabbar"><div class="tabs ss-subtabs" role="group" aria-label="Insights view">'+
+    '<button type="button" data-act="insTab" data-t="repo" data-fk="ins-repo" aria-pressed="'+(on==='repo')+'">Delivery</button>'+
+    '<button type="button" data-act="insTab" data-t="general" data-fk="ins-gen" aria-pressed="'+(on==='general')+'">AI usage &amp; focus</button></div>'+
+    '<p class="ins-tabdesc">'+esc(desc)+'</p></div>';
 }
 function vInsights(){
   const L=S.focusLog,mx=Math.max(...L)+2,W=480,H=210,l=34,b=30,pw=W-l-26,ph=H-b-16;
@@ -2123,12 +2135,12 @@ function vInsights(){
   const counts=liveProjects().map(p=>({p,n:S.tasks.filter(t=>t.project===p.id).length})).filter(x=>x.n);{const np=liveTasks().filter(t=>!S.projects.some(p=>p.id===t.project)).length;if(np)counts.push({p:proj(''),n:np})}const rawTot=counts.reduce((a,x)=>a+x.n,0),tot=rawTot||1,R=60,C=2*Math.PI*R;let off=0;
   const donut='<svg viewBox="0 0 160 160" role="img" aria-label="Tasks by project: '+(rawTot?counts.map(x=>x.p.name+' '+x.n).join(', '):'0 tasks')+'"><circle cx="80" cy="80" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="22"/><g transform="rotate(-90 80 80)">'+(rawTot?counts.map(x=>{const len=x.n/tot*C,s='<circle cx="80" cy="80" r="'+R+'" fill="none" stroke="'+x.p.color+'" stroke-width="22" stroke-dasharray="'+Math.max(0,len-2).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>';off+=len;return s}).join(''):'')+'</g><text x="80" y="78" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">'+rawTot+'</text><text x="80" y="96" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--muted)">tasks</text></svg>';
   const done=liveTasks().filter(t=>t.done).length;
-  if(INSTAB.tab!=='general')return '<h2 class="sr">Insights</h2><div class="grid">'+insTabsHtml()+raSection()+impSection()+repoSection()+'</div>';
-  return '<h2 class="sr">Insights</h2><div class="grid">'+insTabsHtml()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
+  if(INSTAB.tab!=='general')return '<h2 class="sr">Insights: Delivery</h2><div class="grid">'+insTabsHtml()+impSection()+raSection()+'</div>';
+  return '<h2 class="sr">Insights: AI usage &amp; focus</h2><div class="grid">'+insTabsHtml()+allToolsInsSection()+usageSection()+budSection()+tokSection()+insSection()+agySection()+repoSection()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
    '<section class="card s5" aria-labelledby="hBp"><h2 id="hBp">Tasks by project</h2><div class="donutwrap">'+donut+'<ul class="list" style="flex:1;min-width:130px">'+(counts.length?counts.map(x=>'<li class="row" style="padding:4px 0"><i class="dot" style="--c:'+x.p.color+'"></i><div class="t"><b>'+esc(x.p.name)+'</b></div><span class="small muted">'+x.n+'</span></li>').join(''):'<li class="empty" style="padding:10px 4px;text-align:left">No tasks yet.<div style="margin-top:8px"><a class="btn sm" href="#/tasks">Go to Tasks</a></div></li>')+'</ul></div></section>'+
    '<div class="chips"><div class="chip" style="--c:var(--mint)"><span class="ico">'+ic('check')+'</span><div><b>'+Math.round(done/Math.max(1,liveTasks().length)*100)+'%</b><span>Completion rate</span></div></div>'+
    '<div class="chip" style="--c:var(--accent)"><span class="ico">'+ic('clock')+'</span><div><b>'+(L.reduce((a,b)=>a+b,0)/L.length).toFixed(1)+'h</b><span>Average focus per week</span></div></div>'+
-   '<div class="chip" style="--c:var(--rose)"><span class="ico">'+ic('alert')+'</span><div><b>'+liveTasks().filter(isOver).length+'</b><span>Overdue now</span></div></div></div>'+allToolsInsSection()+budSection()+usageSection()+insSection()+agySection()+tokSection()+'</div>';
+   '<div class="chip" style="--c:var(--rose)"><span class="ico">'+ic('alert')+'</span><div><b>'+liveTasks().filter(isOver).length+'</b><span>Overdue now</span></div></div></div></div>';
 }
 
 function vTeam(){return teamHtml()}
@@ -3226,8 +3238,10 @@ function repoSection(){
 }
 
 /* ---------- Insights: Leadership Wins & Delivered Value (read-only GET /api/insights/impact) ---------- */
-const IMP={d:null,err:'',loading:false,days:7,fmt:'exec',at:0,seq:0,aiProv:'auto',aiBusy:false,aiErr:'',aiRes:null,aiSeq:0};
+const IMP={d:null,err:'',loading:false,days:7,fmt:'exec',at:0,seq:0,aiProv:'auto',aiBusy:false,aiErr:'',aiRes:null,aiSeq:0,showPrev:false,catsOpen:{}};
+try{IMP.showPrev=localStorage.getItem('paneboard.impPrev')==='1'}catch(e){}
 /*IMP-PURE-START*/
+const IMP_CAT_CAP=5;
 const IMP_CATS=[
   {id:'features',label:'New Features',tone:'accent'},
   {id:'marketing_seo',label:'SEO, Content & Marketing',tone:'violet'},
@@ -3291,12 +3305,12 @@ function impInlineFmt(line){
     .replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>')
     .replace(/`([^`]+)`/g,'<code>$1</code>');
 }
-function impPreviewHtml(d,fmt,showPrev){
+function impPreviewHtml(d,fmt,showPrev,noCopy){
   const md=impMarkdown(d,fmt);
   if(!md)return '';
   const toneLbl=fmt==='eli5'?'ELI5 · Plain English':fmt==='eng'?'Engineering Detail':'Executive Summary';
   if(showPrev===false){
-    return '<div class="imp-prev" role="region" aria-label="Leadership update preview"><div class="imp-prev-h"><b>Update Preview</b><span class="imp-prev-tone">'+esc(toneLbl)+'</span><div class="imp-prev-acts"><button type="button" class="btn sm" data-act="impPrevToggle">Show preview</button></div></div></div>';
+    return '<div class="imp-prev" role="region" aria-label="Leadership update preview"><div class="imp-prev-h"><b>Update Preview</b><span class="imp-prev-tone">'+esc(toneLbl)+'</span><div class="imp-prev-acts"><button type="button" class="btn sm" data-act="impPrevToggle" data-fk="imp-prev" aria-expanded="false">Show preview</button></div></div></div>';
   }
   const lines=md.split(/\r?\n/);
   let html='',inUl=false,inOl=false;
@@ -3332,8 +3346,8 @@ function impPreviewHtml(d,fmt,showPrev){
   closeList();
   return '<div class="imp-prev" role="region" aria-label="Leadership update preview">'+
     '<div class="imp-prev-h"><b>Ready-to-Share Preview</b><span class="imp-prev-tone">'+esc(toneLbl)+'</span>'+
-    '<div class="imp-prev-acts"><button type="button" class="btn sm primary" data-act="impCopy">Copy Update</button>'+
-    '<button type="button" class="btn sm" data-act="impPrevToggle">Hide preview</button></div></div>'+
+    '<div class="imp-prev-acts"><button type="button" class="btn sm primary" data-act="impCopy"'+(noCopy?' disabled':'')+'>Copy Update</button>'+
+    '<button type="button" class="btn sm" data-act="impPrevToggle" data-fk="imp-prev" aria-expanded="true">Hide preview</button></div></div>'+
     '<div class="imp-prev-body">'+html+'</div></div>';
 }
 function impWinHtml(it){
@@ -3348,6 +3362,7 @@ function impWinHtml(it){
   return '<li class="imp-item">'+
     '<div class="imp-item-top"><span class="imp-item-title">'+esc(title)+'</span>'+
     '<span class="imp-stage '+esc(stageTone)+'">'+esc(stageLbl)+'</span></div>'+
+    (it&&it.noCommit?'<span class="imp-nocommit">No commit \u00b7 not in update</span>':'')+
     (showCause?'<p class="imp-item-cause">'+esc(cause)+'</p>':'')+
     '<div class="imp-item-meta">'+
     (causeLbl?'<span class="imp-cause-pill '+esc(causeTone)+'">'+esc(causeLbl)+'</span>':'')+
@@ -3461,7 +3476,10 @@ function impBodyHtml(d,fmt,ai){
     '<div class="imp-kpi cost" title="'+esc(costTip)+'"><b>'+esc(costStr)+'</b><span>Approx. AI cost</span></div>'+
     '<div class="imp-kpi tok"><b>'+esc(tokStr)+'</b><span>Tokens used</span></div>'+
     '<div class="imp-kpi hit"><b>'+esc(hitStr)+'</b><span>Cache hit %</span></div>'+
-    '</div></div>';
+    '</div>'+
+    (deliv===0&&Number(s.noCommitItems)>0?'<p class="imp-nocommit-note" role="note">These sessions have no linked commit, so they are not in the update. To include them, add the repo in <a href="#/settings">Settings, under Watched Git Repos &amp; Folders</a>.</p>':'')+
+    '</div>';
+  const noCopy=deliv===0;
   const copyBar='<div class="imp-copybar">'+
     '<span class="imp-copybar-lbl">Leadership Update</span>'+
     '<div class="tabs" role="group" aria-label="Leadership update format">'+
@@ -3469,17 +3487,20 @@ function impBodyHtml(d,fmt,ai){
     '<button type="button" data-act="impFmt" data-v="exec" aria-pressed="'+(fmt!=='eng'&&fmt!=='eli5')+'">Executive summary</button>'+
     '<button type="button" data-act="impFmt" data-v="eng" aria-pressed="'+(fmt==='eng')+'">Engineering detail</button>'+
     '</div>'+
-    '<button type="button" class="btn sm primary imp-copy-go" data-act="impCopy">Copy Leadership Update</button></div>';
-  const prevHtml=impPreviewHtml(d,fmt,ai&&typeof ai.showPrev==='boolean'?ai.showPrev:true);
+    '<button type="button" class="btn sm primary imp-copy-go" data-act="impCopy"'+(noCopy?' disabled>Nothing to copy yet':'>Copy Leadership Update')+'</button></div>';
+  const prevHtml=impPreviewHtml(d,fmt,ai&&typeof ai.showPrev==='boolean'?ai.showPrev:false,noCopy);
   const aiHtml=impAiSectionHtml(d,fmt,ai);
   const top10Html=impTop10Html(d);
+  const countLbl=c=>{const nc=c.items.filter(it=>it&&it.noCommit).length;return nc?c.count+' \u00b7 '+Math.max(0,c.count-nc)+' in update':String(c.count)};
   const strip='<div class="imp-cat-strip" aria-label="Business impact categories">'+
-    ordered.map(c=>'<span class="imp-cat-chip imp-tone-'+esc(c.tone)+(c.items.length?'':' empty')+'"><i aria-hidden="true"></i>'+esc(c.label)+' <span class="imp-n">'+esc(c.count)+'</span></span>').join('')+'</div>';
+    ordered.map(c=>'<span class="imp-cat-chip imp-tone-'+esc(c.tone)+(c.items.length?'':' empty')+'"><i aria-hidden="true"></i>'+esc(c.label)+' <span class="imp-n">'+esc(countLbl(c))+'</span></span>').join('')+'</div>';
   const nonEmpty=ordered.filter(c=>c.items.length>0);
+  const open=(ai&&ai.catsOpen)||{};
   const catsHtml=nonEmpty.length
     ?'<div class="imp-cats">'+nonEmpty.map(c=>'<div class="imp-cat imp-tone-'+esc(c.tone)+'">'+
-      '<div class="imp-cat-h"><h3>'+esc(c.label)+'</h3><span class="imp-cnt">'+esc(c.count)+'</span></div>'+
-      '<ul class="imp-list">'+c.items.map(impWinHtml).join('')+'</ul></div>').join('')+'</div>'
+      '<div class="imp-cat-h"><h3>'+esc(c.label)+'</h3><span class="imp-cnt">'+esc(countLbl(c))+'</span></div>'+
+      '<ul class="imp-list">'+(open[c.id]?c.items:c.items.slice(0,IMP_CAT_CAP)).map(impWinHtml).join('')+'</ul>'+
+      (c.items.length>IMP_CAT_CAP?'<button type="button" class="btn sm imp-more" data-act="impCatMore" data-c="'+esc(c.id)+'" data-fk="impm-'+esc(c.id)+'" aria-expanded="'+(!!open[c.id])+'">'+(open[c.id]?'Show fewer':'Show all '+esc(c.items.length))+'</button>':'')+'</div>').join('')+'</div>'
     :'<div class="empty">No deliverables recorded in the last '+esc(d.days||7)+' days yet. Try a wider window (14d or 30d) or complete a tracked commit/session.</div>';
   return roi+copyBar+prevHtml+aiHtml+top10Html+strip+catsHtml;
 }
@@ -3551,7 +3572,7 @@ function impSection(){
   let inner;
   if(IMP.err&&!IMP.d)inner=ssState('Leadership Wins unavailable',IMP.err,true,'impRetry');
   else if(!IMP.d)inner='<div class="state" role="status"><b><span class="spin" aria-hidden="true"></span>Summarizing delivered value</b>Grouping plain-English wins across New Features, SEO &amp; Marketing, Performance, CI/CD, and Security.</div>';
-  else inner=(IMP.err?ssState('Could not refresh',IMP.err,true,'impRetry'):'')+impBodyHtml(IMP.d,IMP.fmt,{prov:IMP.aiProv,busy:IMP.aiBusy,err:IMP.aiErr,res:IMP.aiRes,showPrev:IMP.showPrev});
+  else inner=(IMP.err?ssState('Could not refresh',IMP.err,true,'impRetry'):'')+impBodyHtml(IMP.d,IMP.fmt,{prov:IMP.aiProv,busy:IMP.aiBusy,err:IMP.aiErr,res:IMP.aiRes,showPrev:IMP.showPrev,catsOpen:IMP.catsOpen});
   return '<section class="card s12 imp-card" aria-labelledby="hImp"><div class="ins-head"><h2 id="hImp">Leadership Wins &amp; Delivered Value'+(IMP.loading&&IMP.d?'<span class="sub">Updating\u2026</span>':'')+'</h2>'+rng+'</div>'+
     '<p class="ins-note">Plain-English business impact paired with token usage from your local sessions and git commits. Read-only and local.</p>'+inner+'</section>';
 }
@@ -6971,7 +6992,8 @@ document.addEventListener('click',e=>{
     case 'impRefresh':impFetch(true);break;
     case 'impRetry':IMP.err='';impFetch(false);render();break;
     case 'impFmt':IMP.fmt=(b.dataset.v==='eng'||b.dataset.v==='eli5')?b.dataset.v:'exec';render();break;
-    case 'impPrevToggle':IMP.showPrev=(IMP.showPrev===false);render();break;
+    case 'impPrevToggle':IMP.showPrev=!IMP.showPrev;try{localStorage.setItem('paneboard.impPrev',IMP.showPrev?'1':'0')}catch(e){}render();break;
+    case 'impCatMore':{const c=b.dataset.c||'';IMP.catsOpen[c]=!IMP.catsOpen[c];render();break}
     case 'impCopy':{const md=impMarkdown(IMP.d,IMP.fmt);if(md)ssCopy(md,IMP.fmt==='eng'?'Engineering detail copied':IMP.fmt==='eli5'?'ELI5 summary copied':'Executive summary copied');else toast('Nothing to copy yet');break}
     case 'impAiGen':impAiRun(false);break;
     case 'impAiRegen':impAiRun(true);break;

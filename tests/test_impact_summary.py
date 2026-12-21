@@ -291,10 +291,13 @@ class ImpactSummaryIntegrationTests(unittest.TestCase):
             self.assertIn(k, payload)
         self.assertEqual(payload["days"], 14)
 
-        # 4 session outcomes + 2 direct manual commits (sha_manual_perf + sha_cicd) = 6 deliverables
+        # 3 commit-backed session outcomes + 2 direct manual commits (sha_manual_perf + sha_cicd) = 5
+        # shareable deliverables; the no-commit open ask (UUID4) is kept in categories flagged noCommit.
         # (sha_prod_feat, sha_dev_sec, sha_seo MUST NOT be duplicated by direct commit scan!)
         s = payload["summary"]
-        self.assertEqual(s["deliverables"], 6)
+        self.assertEqual(s["deliverables"], 5)
+        self.assertEqual(s["noCommitItems"], 1)
+        self.assertEqual(s["droppedItems"], 0)
         self.assertEqual(s["shippedProd"], 3)   # sha_prod_feat, sha_manual_perf, sha_cicd
         self.assertEqual(s["inDev"], 1)         # sha_dev_sec
         self.assertEqual(s["pendingMerge"], 1)  # sha_seo
@@ -302,7 +305,8 @@ class ImpactSummaryIntegrationTests(unittest.TestCase):
         self.assertEqual(s["totalTokens"], 4_200_000)
         self.assertEqual(s["cacheHitPct"], 72.4)
         self.assertEqual(s["reposCount"], 2)
-        self.assertIn("6 deliverables tracked (3 shipped to prod, 1 in dev, 1 pending merge) across 2 repos.", s["headlineText"])
+        self.assertIn("5 deliverables tracked (3 shipped to prod, 1 in dev, 1 pending merge) across 2 repos.", s["headlineText"])
+        self.assertIn("1 session without a commit not included.", s["headlineText"])
 
         # All 5 business categories populated!
         by_cat = {c["id"]: c for c in payload["categories"]}
@@ -311,7 +315,12 @@ class ImpactSummaryIntegrationTests(unittest.TestCase):
             ["features", "marketing_seo", "performance", "cicd", "security_quality"],
         )
         self.assertEqual(by_cat["features"]["count"], 1)
-        self.assertEqual(by_cat["marketing_seo"]["count"], 2)  # sha_seo + mobile onboarding open ask
+        self.assertEqual(by_cat["marketing_seo"]["count"], 2)  # sha_seo + mobile onboarding open ask (raw)
+        open_ask = [it for it in by_cat["marketing_seo"]["items"] if it["noCommit"]]
+        self.assertEqual(len(open_ask), 1)
+        self.assertNotIn(open_ask[0]["title"], payload["markdownExecutive"])
+        self.assertNotIn(open_ask[0]["title"], payload["markdownEngineering"])
+        self.assertNotIn(open_ask[0]["title"], payload["markdownEli5"])
         self.assertEqual(by_cat["performance"]["count"], 1)    # direct commit sha_manual_perf
         self.assertEqual(by_cat["cicd"]["count"], 1)           # direct commit sha_cicd
         self.assertEqual(by_cat["security_quality"]["count"], 1)  # sha_dev_sec
@@ -678,7 +687,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
             },
         ]
         top = imp.build_top_impacts(sample_cats, limit=10)
-        self.assertEqual(len(top), 3)
+        self.assertEqual(len(top), 2)  # the no-commit "wip" item is never a Top impact
         self.assertEqual(top[0]["rank"], 1)
         self.assertEqual(top[0]["title"], "Shipped multi-repo terminal launcher")
         self.assertEqual(top[1]["title"], "Cut dashboard cold load time by 10x")

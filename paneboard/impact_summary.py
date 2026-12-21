@@ -214,9 +214,85 @@ def _clip(s, n):
     return s if len(s) <= n else s[: n - 1] + "\u2026"
 
 
+# Share-safety: strip pasted blobs, table art and email addresses from anything that can reach
+# the Leadership Update / Copy output / AI-summary prompt.
+_PASTED_BLOCK_RE = re.compile(r"<pasted_content\b[^>]*>.*?</pasted_content\s*>", re.I | re.S)
+_PASTED_OPEN_RE = re.compile(r"<pasted_content\b.*", re.I | re.S)  # unclosed (clipped) paste: drop the rest
+_PASTED_CLOSE_RE = re.compile(r"</pasted_content\s*>", re.I)
+_BOX_CHARS_RE = re.compile("[─-▟]+")
+_EMAIL_RE = re.compile(
+    r"(?:mailto:)?<?[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}>?",
+    re.I,
+)
+_EMPTY_BRACKETS_RE = re.compile(r"<\s*>|\(\s*\)|\[\s*\]")
+
+# Session-prompt headlines that are a chat instruction or an app error, not work done.
+# Applied only to titles derived from a prompt (never to commit subjects or Jira summaries).
+CONVERSATIONAL_DROP_PREFIXES = (
+    "say", "can you", "please", "run", "start a new session", "cannot reach",
+    "resume", "continue", "ok", "yes",
+)
+_CONVERSATIONAL_RE = re.compile(
+    r"^(?:%s)\b" % "|".join(re.escape(p) for p in CONVERSATIONAL_DROP_PREFIXES), re.I
+)
+MIN_PROMPT_TITLE_CHARS = 12
+_PLACEHOLDER_TITLES = frozenset(("", "untitled update", "(no prompt text)"))
+
+
+def sanitize_share_text(text):
+    """Remove pasted-content blocks/tags, box-drawing chars and email addresses; collapse whitespace."""
+    s = text or ""
+    if not s:
+        return ""
+    s = _PASTED_BLOCK_RE.sub(" ", s)
+    s = _PASTED_OPEN_RE.sub(" ", s)
+    s = _PASTED_CLOSE_RE.sub(" ", s)
+    s = _BOX_CHARS_RE.sub(" ", s)
+    s = _EMAIL_RE.sub(" ", s)
+    s = _EMPTY_BRACKETS_RE.sub(" ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def is_conversational_title(title):
+    """True when a prompt-derived headline is empty, too short, or a chat instruction / app error."""
+    t = (title or "").strip()
+    if t.lower() in _PLACEHOLDER_TITLES:
+        return True
+    t = t.lstrip("-*>• \t\"'`")
+    if len(t) < MIN_PROMPT_TITLE_CHARS:
+        return True
+    return bool(_CONVERSATIONAL_RE.match(t))
+
+
+def _has_commit(item):
+    return bool((item or {}).get("commits")) and not (item or {}).get("noCommit")
+
+
+def _shareable_categories(categories):
+    """Category copies holding only commit-backed items (what may be shared / copied / sent to AI)."""
+    out = []
+    for cat in categories or ():
+        items = []
+        for it in cat.get("items") or ():
+            if not _has_commit(it):
+                continue
+            title = sanitize_share_text(it.get("title") or "")
+            if not title:
+                continue
+            it2 = dict(it)
+            it2["title"] = title
+            it2["cause"] = sanitize_share_text(it.get("cause") or "")
+            items.append(it2)
+        c2 = dict(cat)
+        c2["items"] = items
+        c2["count"] = len(items)
+        out.append(c2)
+    return out
+
+
 def _clean_text(text, limit, safe_fn=None):
-    """Redact secrets, scrub absolute filesystem paths, normalize whitespace, and clip."""
-    raw = (text or "")[: limit + 2000]
+    """Sanitize share-unsafe content, redact secrets, scrub absolute paths, normalize whitespace, and clip."""
+    raw = sanitize_share_text((text or "")[: limit + 2000])
     masked = redact_patterns.mask(raw, "[redacted]")
     if safe_fn is not None:
         masked = safe_fn(masked, limit + 400)
@@ -440,7 +516,9 @@ def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
         cid = cat.get("id") or "features"
         clabel = cat.get("label") or "Deliverable"
         for it in cat.get("items") or ():
-            title = (it.get("title") or "").strip()
+            if not _has_commit(it):
+                continue
+            title = sanitize_share_text(it.get("title") or "")
             if not title or title.lower() in ("untitled update", "(no prompt text)"):
                 continue
             res = it.get("resolution") or "unknown"
@@ -457,7 +535,7 @@ def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
     top = []
     seen_norm = set()
     for _score, _upd, cid, clabel, it in candidates:
-        title = (it.get("title") or "").strip()
+        title = sanitize_share_text(it.get("title") or "")
         norm = re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()[:64]
         if not norm or norm in seen_norm:
             continue
@@ -593,6 +671,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 "author": author_name,
                 "repo": repo_name,
                 "commits": [full_sha[:7]],
+                "noCommit": False,
                 "resolution": cres,
                 "ownerStatus": owner_status,
                 "stageLabel": STAGE_LABELS.get(cres, "In progress"),
@@ -615,18 +694,43 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
     return direct_items
 
 
-def _pick_session_headline_source(item):
-    """Pick the clearest source text for a session deliverable's plain-English title."""
+def _pick_session_headline_source_kind(item):
+    """Return (text, kind) where kind is 'commit', 'jira' or 'prompt' (prompt text is untrusted)."""
     commits = item.get("commits") or []
     for c in commits:
         if isinstance(c, dict):
             subj = (c.get("subject") or "").strip()
             if subj and not _GENERIC_SUBJECT_RE.match(subj):
-                return subj
+                return subj, "commit"
     jira = item.get("jira")
     if isinstance(jira, dict) and (jira.get("summary") or "").strip():
-        return jira["summary"].strip()
-    return (item.get("problem") or "").strip()
+        return jira["summary"].strip(), "jira"
+    return (item.get("problem") or "").strip(), "prompt"
+
+
+def _pick_session_headline_source(item):
+    """Pick the clearest source text for a session deliverable's plain-English title."""
+    return _pick_session_headline_source_kind(item)[0]
+
+
+def _session_title(sess, has_commits, safe_fn=None):
+    """Plain-English title for a session deliverable, or None when the item should be dropped.
+
+    Prompt-derived titles that are empty after sanitizing or read as a chat instruction / app error
+    are dropped when the session has no commit; with commits the item is kept under a neutral title.
+    """
+    src, kind = _pick_session_headline_source_kind(sess)
+    title = format_headline(src, safe_fn=safe_fn)
+    if kind != "prompt" or not is_conversational_title(title):
+        return title
+    if not has_commits:
+        return None
+    for c in sess.get("commits") or []:
+        if isinstance(c, dict) and (c.get("subject") or "").strip():
+            fallback = format_headline(c["subject"], safe_fn=safe_fn)
+            if fallback.lower() not in _PLACEHOLDER_TITLES:
+                return fallback
+    return "Repository update"
 
 
 def _format_tokens_human(n):
@@ -670,6 +774,7 @@ def _shoutouts_and_initiatives(categories):
 
 def render_markdown_eli5(days, summary, categories, top_impacts=None):
     """Warm, human, zero-jargon 'Explain Like I'm 5' org update with team shout-outs and Jira initiatives."""
+    categories = _shareable_categories(categories)
     deliv = int(summary.get("deliverables") or 0)
     prod = int(summary.get("shippedProd") or 0)
     in_dev = int(summary.get("inDev") or 0)
@@ -701,7 +806,7 @@ def render_markdown_eli5(days, summary, categories, top_impacts=None):
         for it in top_list[:6]:
             stage = str(it.get("stageLabel") or "").lower()
             how = "now live" if "prod" in stage else ("in testing" if "dev" in stage else "getting ready")
-            lines.append("- %s (%s)" % (it["title"], how))
+            lines.append("- %s (%s)" % (sanitize_share_text(it.get("title")), how))
 
     shoutouts, initiatives = _shoutouts_and_initiatives(categories)
     if initiatives:
@@ -730,6 +835,7 @@ def render_markdown_eli5(days, summary, categories, top_impacts=None):
 
 def render_markdown_executive(days, summary, categories, top_impacts=None):
     """Org-ready human business/leadership Markdown summary with Top impacts, Jira initiatives, and team shout-outs."""
+    categories = _shareable_categories(categories)
     lines = [
         "# Weekly Leadership Wins (Last %d days)" % days,
         "",
@@ -754,7 +860,7 @@ def render_markdown_executive(days, summary, categories, top_impacts=None):
         for it in top_list:
             meta = [x for x in (it.get("repo"), it.get("category")) if x]
             suffix = (" (%s)" % " · ".join(meta)) if meta else ""
-            lines.append("%d. **%s** — %s%s" % (it["rank"], it["title"], it["stageLabel"], suffix))
+            lines.append("%d. **%s** — %s%s" % (it["rank"], sanitize_share_text(it.get("title")), it["stageLabel"], suffix))
 
     shoutouts, initiatives = _shoutouts_and_initiatives(categories)
     if initiatives:
@@ -789,6 +895,7 @@ def render_markdown_executive(days, summary, categories, top_impacts=None):
 
 def render_markdown_engineering(days, summary, categories):
     """Engineering-focused Markdown summary with repos, commit SHAs, causes, and stage details."""
+    categories = _shareable_categories(categories)
     lines = [
         "# Engineering Delivery Summary (Last %d days)" % days,
         "",
@@ -942,7 +1049,7 @@ def build_ai_summary_prompt(impact_data, style="executive"):
     """Build a compact, strictly redacted prompt for the user's local Claude or AGY CLI."""
     days = int((impact_data or {}).get("days") or DEFAULT_DAYS)
     summary = (impact_data or {}).get("summary") or {}
-    cats = (impact_data or {}).get("categories") or []
+    cats = _shareable_categories((impact_data or {}).get("categories") or [])
     is_eng = style == "engineering"
 
     lines = [
@@ -1277,6 +1384,7 @@ class ImpactSummary:
 
         buckets = {cid: [] for cid, _ in CATEGORIES}
         seen_full_shas = set()
+        dropped_items = 0
 
         for sess in out_data.get("items") or []:
             raw_commits = sess.get("commits") or []
@@ -1311,7 +1419,10 @@ class ImpactSummary:
                 branch=sess.get("branch") or "",
                 jira_summary=jira_summary,
             )
-            title = format_headline(_pick_session_headline_source(sess), safe_fn=self.safe_text)
+            title = _session_title(sess, bool(short_shas), safe_fn=self.safe_text)
+            if title is None:
+                dropped_items += 1
+                continue
             cause = _clean_text(sess.get("problem") or "", CAUSE_CLIP, safe_fn=self.safe_text) or "(no prompt text)"
 
             src = sess.get("source") or "session"
@@ -1326,6 +1437,7 @@ class ImpactSummary:
                 "jiraKey": jira_key,
                 "repo": sess.get("repo") or "",
                 "commits": short_shas,
+                "noCommit": not short_shas,
                 "resolution": resolution,
                 "ownerStatus": owner_status,
                 "stageLabel": STAGE_LABELS.get(resolution, "In progress"),
@@ -1366,12 +1478,17 @@ class ImpactSummary:
             })
             all_items.extend(items)
 
-        deliverables = len(all_items)
-        shipped_prod = sum(1 for it in all_items if it["resolution"] == "in_prod")
-        in_dev = sum(1 for it in all_items if it["resolution"] == "in_dev")
-        pending_merge = sum(1 for it in all_items if it["resolution"] == "unmerged")
+        # Shareable deliverables = commit-backed items only (the same set the Markdown renders,
+        # Top impacts and AI prompt show). No-commit session items stay in categories flagged
+        # noCommit=True and are counted separately; open asks still counts every open item kept.
+        share_items = [it for it in all_items if _has_commit(it)]
+        no_commit_items = len(all_items) - len(share_items)
+        deliverables = len(share_items)
+        shipped_prod = sum(1 for it in share_items if it["resolution"] == "in_prod")
+        in_dev = sum(1 for it in share_items if it["resolution"] == "in_dev")
+        pending_merge = sum(1 for it in share_items if it["resolution"] == "unmerged")
         open_asks = sum(1 for it in all_items if it["resolution"] in ("uncommitted", "no_commits", "unknown"))
-        repos_seen = {it["repo"] for it in all_items if it.get("repo")}
+        repos_seen = {it["repo"] for it in share_items if it.get("repo")}
         repos_count = len(repos_seen)
 
         te = self.token_eff if token_eff is None else token_eff
@@ -1399,6 +1516,10 @@ class ImpactSummary:
                     "" if repos_count == 1 else "s",
                 )
             )
+        if no_commit_items:
+            headline_text += " %d session%s without a commit not included." % (
+                no_commit_items, "" if no_commit_items == 1 else "s",
+            )
 
         summary = {
             "deliverables": deliverables,
@@ -1413,6 +1534,8 @@ class ImpactSummary:
             "costBasisNote": COST_BASIS_NOTE,
             "reposCount": repos_count,
             "headlineText": headline_text,
+            "noCommitItems": no_commit_items,
+            "droppedItems": dropped_items,
         }
 
         return {

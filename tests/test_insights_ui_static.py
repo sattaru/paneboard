@@ -28,14 +28,43 @@ class InsightsUiStatic(unittest.TestCase):
 
     def test_sections_wired_in_order(self):
         # General tab keeps its order; the repo sections moved to their own tab.
-        self.assertIn("+usageSection()+insSection()+agySection()+tokSection()+", HTML)
-        self.assertIn("insTabsHtml()+raSection()+impSection()+repoSection()+", HTML)
+        v = HTML[HTML.index("function vInsights()"):HTML.index("function vTeam()")]
+        self.assertIn("insTabsHtml()+impSection()+raSection()+'</div>'", v)
+        self.assertIn("insTabsHtml()+allToolsInsSection()+usageSection()+budSection()+tokSection()+insSection()+agySection()+repoSection()+", v)
+        self.assertLess(v.index("repoSection()"), v.index("aria-labelledby=\"hFl\""))
+        self.assertLess(v.index("repoSection()"), v.index("Tasks by project</h2>"))
 
     def test_insights_has_repo_and_general_tabs(self):
         self.assertIn('data-act="insTab" data-t="repo"', HTML)
         self.assertIn('data-act="insTab" data-t="general"', HTML)
         self.assertIn("case 'insTab':", HTML)
         self.assertIn("paneboard.insTab", HTML)
+        self.assertIn('data-t="repo" data-fk="ins-repo" aria-pressed="\'+(on===\'repo\')+\'">Delivery</button>', HTML)
+        self.assertIn(">AI usage &amp; focus</button>", HTML)
+        self.assertIn("Insights: Delivery", HTML)
+        self.assertIn("Insights: AI usage &amp; focus", HTML)
+
+    def test_tabbar_full_row_and_sticky(self):
+        m = re.search(r"\.ins-tabbar\{([^}]*)\}", HTML)
+        self.assertTrue(m)
+        self.assertIn("grid-column:1/-1", m.group(1))
+        self.assertIn("position:sticky;top:0", m.group(1))
+        self.assertIn(".ins-tabbar .tabs{flex-wrap:nowrap;overflow-x:auto}", HTML)
+        self.assertNotIn('<div class="s12"><div class="tabs ss-subtabs"', HTML)
+
+    def test_no_commit_items_are_labelled(self):
+        self.assertIn("No commit \\u00b7 not in update", HTML)
+        self.assertIn("Watched Git Repos &amp; Folders</a>", HTML)
+        self.assertIn("Nothing to copy yet", HTML)
+        self.assertIn(" in update'", HTML)
+
+    def test_preview_default_closed_and_category_cap(self):
+        self.assertIn("showPrev:false", HTML)
+        self.assertIn("paneboard.impPrev", HTML)
+        self.assertIn("const IMP_CAT_CAP=5;", HTML)
+        self.assertIn("case 'impCatMore':", HTML)
+        self.assertIn("data-act=\"impCatMore\"", HTML)
+        self.assertIn(".imp-cats{align-items:start;", HTML)
 
     def test_staggered_and_coalesced_fetches(self):
         for ensure in ("usgEnsure", "tokEnsure"):
