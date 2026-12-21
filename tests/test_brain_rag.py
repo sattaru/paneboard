@@ -1,4 +1,7 @@
 """Unit and HTTP endpoint tests for paneboard.brain_rag. Stdlib only."""
+import types
+import posixpath
+import ntpath
 import http.client
 import json
 import os
@@ -294,39 +297,52 @@ class BrainVaultStoreTests(unittest.TestCase):
             self.assertEqual(res["hits"], [])
 
     def test_within_root_macos_and_windows_canonical_paths(self):
-        # Already-resolved paths. macOS keeps '/', Windows uses '\\'; both must reject a sibling prefix.
-        self.assertTrue(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault/inside.md"))
-        self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/outside/secret.md"))
-        self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault-evil/note.md"))
-        self.assertTrue(brain_rag._resolved_is_inside(
-            r"C:\Users\sample.user\vault",
-            r"C:\Users\sample.user\vault\inside.md",
-        ))
-        self.assertFalse(brain_rag._resolved_is_inside(
-            r"C:\Users\sample.user\vault",
-            r"C:\Users\sample.user\vault-evil\note.md",
-        ))
-        self.assertFalse(brain_rag._resolved_is_inside(
-            r"C:\Users\sample.user\vault",
-            r"D:\secret\note.md",
-        ))
+        # Already-resolved paths. Each block swaps in that platform's path rules, so
+        # both are checked on every OS. Both must reject a sibling prefix.
+        def rules(mod):
+            return mock.patch.object(brain_rag, "os", types.SimpleNamespace(path=mod, sep=mod.sep))
 
-        def fake_realpath(p):
-            table = {
-                "/tmp/vault": "/private/tmp/vault",
-                "/tmp/vault/inside.md": "/private/tmp/vault/inside.md",
-                "/tmp/outside/secret.md": "/private/tmp/outside/secret.md",
-                r"C:\Users\SAMPLE~1\vault": r"C:\Users\sample.user\vault",
-                r"C:\Users\SAMPLE~1\vault\inside.md": r"C:\Users\sample.user\vault\inside.md",
-                r"C:\Users\SAMPLE~1\vault\escaped.md": r"D:\secret\note.md",
-            }
-            if p not in table:
-                raise AssertionError("unexpected path %r" % (p,))
-            return table[p]
+        def resolver(table):
+            def fake_realpath(p):
+                if p not in table:
+                    raise AssertionError("unexpected path %r" % (p,))
+                return table[p]
+            return fake_realpath
 
-        with mock.patch("paneboard.brain_rag.os.path.realpath", side_effect=fake_realpath):
+        with rules(posixpath):
+            self.assertTrue(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault/inside.md"))
+            self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/outside/secret.md"))
+            self.assertFalse(brain_rag._resolved_is_inside("/private/tmp/vault", "/private/tmp/vault-evil/note.md"))
+
+        with rules(ntpath):
+            self.assertTrue(brain_rag._resolved_is_inside(
+                r"C:\Users\sample.user\vault",
+                r"C:\Users\sample.user\vault\inside.md",
+            ))
+            self.assertFalse(brain_rag._resolved_is_inside(
+                r"C:\Users\sample.user\vault",
+                r"C:\Users\sample.user\vault-evil\note.md",
+            ))
+            self.assertFalse(brain_rag._resolved_is_inside(
+                r"C:\Users\sample.user\vault",
+                r"D:\secret\note.md",
+            ))
+
+        mac = resolver({
+            "/tmp/vault": "/private/tmp/vault",
+            "/tmp/vault/inside.md": "/private/tmp/vault/inside.md",
+            "/tmp/outside/secret.md": "/private/tmp/outside/secret.md",
+        })
+        with rules(posixpath), mock.patch.object(posixpath, "realpath", side_effect=mac):
             self.assertTrue(brain_rag._is_within_root("/tmp/vault/inside.md", "/tmp/vault"))
             self.assertFalse(brain_rag._is_within_root("/tmp/outside/secret.md", "/tmp/vault"))
+
+        win = resolver({
+            r"C:\Users\SAMPLE~1\vault": r"C:\Users\sample.user\vault",
+            r"C:\Users\SAMPLE~1\vault\inside.md": r"C:\Users\sample.user\vault\inside.md",
+            r"C:\Users\SAMPLE~1\vault\escaped.md": r"D:\secret\note.md",
+        })
+        with rules(ntpath), mock.patch.object(ntpath, "realpath", side_effect=win):
             self.assertTrue(brain_rag._is_within_root(
                 r"C:\Users\SAMPLE~1\vault\inside.md",
                 r"C:\Users\SAMPLE~1\vault",
