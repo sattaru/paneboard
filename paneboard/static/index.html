@@ -1637,7 +1637,7 @@ function lvBucketLayout(buckets,w,h,cx,cy,ringX,ringY,sc,noSplit){
 /* Needs-you sits in the middle, working repos around it. */
 function lvHotSpots(nNeed,nWork,w,h,cx,cy){
   const ring=(n,rx,ry)=>Array.from({length:n},(_,k)=>{const a=(n===2?Math.PI:-Math.PI/2)+k*2*Math.PI/n;return {x:cx+Math.cos(a)*rx,y:cy+Math.sin(a)*ry}});
-  const need=nNeed===1?[{x:cx,y:cy}]:ring(nNeed,w*.11,h*.15);
+  const need=nNeed===1?[{x:cx,y:cy}]:ring(nNeed,w*(nNeed>4?.24:.11),h*(nNeed>4?.30:.15));
   const work=(!nNeed&&nWork===1)?[{x:cx,y:cy}]:ring(nWork,nNeed?w*.23:w*.18,nNeed?h*.30:h*.24);
   return {need,work};
 }
@@ -7894,14 +7894,18 @@ function lvAllRepos(){
   return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,40);
 }
 /* Live emphasis, shared by every scene: needs you, then working, then the rest. */
+/* a tile the user clicked (Working, Needs you, ...) takes over: its planets are the large ones */
+function lvPicked(){return !!(LV.filter&&LV.filter!=='muted')}
+function lvTopCol(th){return lvPicked()?(LV.filter==='terminals'?th.term:th.col[LV.filter]||th.col.needs_you):th.col.needs_you}
 function lvHeat(r){
+  if(lvPicked())return lvRepoMatchesFilter(r)?'need':'rest';
   if((r.need||0)>0)return 'need';
   /* git.committingNow is true for many long-idle repos, so it does not count as working */
   return (r.working||0)>0||lvWorkingAgentCount(r)>0?'work':'rest';
 }
 const LV_HEAT_RANK={need:0,work:1,rest:2};
 function lvHeatScale(heat){return heat==='need'?1.5:heat==='work'?1:LV.anyHot?.62:1}
-function lvHeatCol(r,th){const h=lvHeat(r);return h==='need'?th.col.needs_you:h==='work'?th.col.working:(r.col||lvRepoCol(r.name,r.local))}
+function lvHeatCol(r,th){const h=lvHeat(r);return h==='need'?lvTopCol(th):h==='work'?th.col.working:(r.col||lvRepoCol(r.name,r.local))}
 /* soft radial glow: light green for working, dim red for needs you */
 function lvGlow(g,x,y,rad,col,a){
   if(!(rad>0))return;
@@ -7910,7 +7914,7 @@ function lvGlow(g,x,y,rad,col,a){
   g.fillStyle=gr;g.beginPath();g.arc(x,y,rad,0,7);g.fill();g.restore();
 }
 function lvHeatGlow(g,x,y,heat,th,a,scale){
-  if(heat==='need')lvGlow(g,x,y,58*(scale||1),th.col.needs_you,(th.isLight?.24:.34)*a);
+  if(heat==='need')lvGlow(g,x,y,58*(scale||1),lvTopCol(th),(th.isLight?.24:.34)*a);
   else if(heat==='work')lvGlow(g,x,y,42*(scale||1),th.col.working,(th.isLight?.3:.46)*a);
 }
 function lvRepos(){
@@ -7925,7 +7929,7 @@ function lvRepos(){
   return all;
 }
 /* dim a repo in the non-orbital scenes: filter mismatch, or idle longer than the slider */
-function lvRepoDim(r){return !!((LV.filter&&!lvRepoMatchesFilter(r))||!lvRepoRecent(r))}
+function lvRepoDim(r){if(lvPicked())return !lvRepoMatchesFilter(r);return !!((LV.filter&&!lvRepoMatchesFilter(r))||!lvRepoRecent(r))}
 function lvScopedSessions(){
   const ss=lvVisSessions();
   return LV.proj?ss.filter(s=>lvRepoMatchesProj(s.repo,LV.proj)):ss;
