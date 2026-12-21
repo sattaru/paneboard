@@ -1577,13 +1577,13 @@ function lvBucketLayout(buckets,w,h,cx,cy,ringX,ringY,sc,noSplit){
     const actL=lvBucketLayout(actIdx.map(i=>buckets[i]),aw,h,cx-gut/2,cy,Math.min(ringX,aw*.34),ringY,sc,true);
     const out=new Array(bn);
     actIdx.forEach((i,k)=>{out[i]=actL[k]});
-    const on=oldIdx.length,slotH=Math.max(60,(h-30)/on),bxo=w-gut/2-4;
+    const on=oldIdx.length,oTop=96,slotH=Math.max(60,(h-oTop-15)/on),bxo=w-gut/2-4;
     oldIdx.forEach((i,k)=>{
       const rn=buckets[i].repos.length,sq=Math.sqrt(Math.max(1,rn));
       /* every older project is a mini solar system: sun at centre, its repos on one orbit ring */
       const subRX=Math.max(14,Math.min(gut/2-40,(14+sq*14)));
       const subRY=Math.max(12,Math.min(slotH/2-30,(12+sq*11)));
-      out[i]={bx:bxo,by:15+slotH*(k+.5),subRX,subRY,haloRX:subRX+30,haloRY:subRY+24,older:true,divX:w-gut};
+      out[i]={bx:bxo,by:oTop+slotH*(k+.5),subRX,subRY,haloRX:subRX+30,haloRY:subRY+24,older:true,divX:w-gut};
     });
     return out;
   }
@@ -1645,12 +1645,12 @@ function lvHotSpots(nNeed,nWork,w,h,cx,cy){
 function lvOuterLayout(buckets,w,h,cx,cy){
   const n=buckets.length,nl=Math.ceil(n/2);
   return buckets.map((b,k)=>{
-    const left=k<nl,count=left?nl:n-nl,i=left?k:k-nl,slot=(h-60)/Math.max(1,count);
+    const left=k<nl,count=left?nl:n-nl,i=left?k:k-nl,top0=left?18:58,slot=(h-60-(left?0:40))/Math.max(1,count);
     const sq=Math.sqrt(Math.max(1,b.repos.length));
     const subRX=b.repos.length<=1?0:Math.min(w*.05,14+sq*12),subRY=b.repos.length<=1?0:Math.max(6,Math.min(slot/2-18,12+sq*9));
     const haloRX=subRX+24,haloRY=Math.max(14,Math.min(slot/2-4,subRY+18));
     const off=Math.max(haloRX+8,w*.1);
-    return {bx:left?off:w-off,by:18+slot*(i+.5),subRX,subRY,haloRX,haloRY,outer:true};
+    return {bx:left?off:w-off,by:top0+slot*(i+.5),subRX,subRY,haloRX,haloRY,outer:true};
   });
 }
 /*PR-PURE-END*/
@@ -8612,6 +8612,7 @@ function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
   });
   g.textAlign='left';g.textBaseline='alphabetic';
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
 }
 function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   const repos=lvRepos();LV.hits=[];
@@ -8686,6 +8687,39 @@ function lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
   });
   g.textAlign='left';g.textBaseline='alphabetic';
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
+}
+/* labels: needs-you first, then working, then the rest; a label that would overlap one already drawn (or the zoom box, header, hint) is skipped */
+function lvLabelPri(r){const h=lvHeat(r);return h==='need'?0:h==='work'?1:2}
+function lvHideQuietLabel(r,n,Z){return LV.anyHot&&n>8&&lvHeat(r)==='rest'&&Z<1.35&&LV.repo!==r.name}
+function lvDrawPills(g,labels,w,h,th,monoFont,rrect){
+  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
+  const placed=[{x:w-136,y:0,w:136,h:52},{x:0,y:0,w:w,h:34},{x:0,y:h-34,w:w,h:34}];
+  const hit=rc=>placed.some(p=>rc.x<p.x+p.w+2&&rc.x+rc.w+2>p.x&&rc.y<p.y+p.h+1&&rc.y+rc.h+1>p.y);
+  labels.map((l,i)=>[l,i]).sort((a,b)=>(a[0].pri-b[0].pri)||(a[1]-b[1])).forEach(([lb])=>{
+    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
+    let rc=null;
+    for(const dy of [0,-20,20,-40]){const c={x:lb.x-tw/2,y:lb.y-9+dy,w:tw,h:18};if(!hit(c)){rc=c;break}}
+    if(!rc)return;
+    placed.push(rc);
+    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
+    rrect(rc.x,rc.y,rc.w,rc.h,6);g.fill();
+    g.fillStyle=lb.col;g.fillText(lb.title,rc.x+rc.w/2,rc.y+9);g.globalAlpha=1;
+  });
+  g.textAlign='left';g.textBaseline='alphabetic';
+}
+/* a stat tile is on but nothing matches it: say so in the middle of the canvas */
+function lvEmptyFilterHint(g,w,h,th,monoFont,rrect){
+  if(!lvPicked()||!LV.d)return;
+  const f=LV.filter;
+  if(lvRepos().some(lvRepoMatchesFilter))return;
+  const txt=f==='needs_you'?'Nothing needs you right now':'No '+(f==='terminals'?'terminals':(LV_NAME[f]||f).toLowerCase())+' right now';
+  g.save();g.font='bold 13px '+monoFont;g.textAlign='center';g.textBaseline='middle';
+  const tw=g.measureText(txt).width+32;
+  g.globalAlpha=.94;g.fillStyle=th.pillBg;rrect(w/2-tw/2,h/2-18,tw,36,10);g.fill();
+  g.globalAlpha=1;g.strokeStyle=th.ring;g.lineWidth=1;g.stroke();
+  g.fillStyle=th.title;g.fillText(txt,w/2,h/2);
+  g.restore();
 }
 function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   const repos=lvRepos();LV.hits=[];
@@ -8715,7 +8749,7 @@ function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   const n=Math.max(1,repos.length);
   const cols=n<=3?n:n<=8?4:n<=15?5:n<=24?6:8;
   const rows=Math.max(1,Math.ceil(repos.length/cols));
-  const top=52,slotW=w/cols,slotH=Math.max(96,(h-top-8)/rows);
+  const top=52,slotW=w/cols,slotH=Math.max(80,Math.min(120,(h-top-40)/rows));
   const labels=[];
   repos.forEach((r,i)=>{
     const colI=i%cols,rowI=Math.floor(i/cols);
@@ -8780,17 +8814,11 @@ function lvPaintHarbor(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     LV.hits.push({x:shipHit.x,y:shipHit.y,wx:shipX+shipW/2,wy:shipY+shipH/2,r:hitR,repo:r.name});
     LV.hits.push({x:pierHit.x,y:pierHit.y,wx:baseX,wy:pierTop+pierH/2,r:hitR*0.75,repo:r.name});
     const nameAt=toScr(baseX,pierTop-12);
-    labels.push({x:nameAt.x,y:nameAt.y,title:String(r.name||'').slice(0,18),col:hubCol,alpha});
+    if(!lvHideQuietLabel(r,repos.length,Z)){const nm=String(r.name||'');labels.push({x:nameAt.x,y:nameAt.y,title:nm.length>18?nm.slice(0,17)+'\u2026':nm,col:hubCol,alpha:dim?.55:Math.max(.7,alpha),pri:LV.repo===r.name?-1:lvLabelPri(r)})}
   });
   g.restore();
-  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
-  labels.forEach(lb=>{
-    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
-    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
-    rrect(lb.x-tw/2,lb.y-9,tw,18,6);g.fill();
-    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
-  });
-  g.textAlign='left';g.textBaseline='alphabetic';
+  lvDrawPills(g,labels,w,h,th,monoFont,rrect);
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
 }
 function lvHash(s){
   let h=2166136261;
@@ -9043,17 +9071,11 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     const hs=toScr(p.x,p.y);
     LV.hits.push({x:hs.x,y:hs.y,wx:p.x,wy:p.y,r:Math.max(16,rad+8)*Math.max(.85,Math.min(1.6,Z)),repo:r.name});
     const nameAt=toScr(p.x,p.y+rad+14);
-    labels.push({x:nameAt.x,y:nameAt.y,title:String(r.name||'').slice(0,18),col:hubCol,alpha:Math.max(.55,bright)*fade});
+    if(!lvHideQuietLabel(r,repos.length,Z)){const nm=String(r.name||'');labels.push({x:nameAt.x,y:nameAt.y,title:nm.length>18?nm.slice(0,17)+'\u2026':nm,col:hubCol,alpha:dim?.55:Math.max(.6,bright),pri:LV.repo===r.name?-1:lvLabelPri(r)})}
   });
   g.restore();
-  g.textAlign='center';g.textBaseline='middle';g.font='bold 11px '+monoFont;
-  labels.forEach(lb=>{
-    const tw=Math.min(w-12,g.measureText(lb.title).width+14);
-    g.globalAlpha=lb.alpha;g.fillStyle=th.pillBg;
-    rrect(lb.x-tw/2,lb.y-9,tw,18,6);g.fill();
-    g.fillStyle=lb.col;g.fillText(lb.title,lb.x,lb.y);g.globalAlpha=1;
-  });
-  g.textAlign='left';g.textBaseline='alphabetic';
+  lvDrawPills(g,labels,w,h,th,monoFont,rrect);
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
 }
 function lvNodeAngle(j,n,i,moving,T){
   const drift=moving?T*.34:T*.09;
@@ -9107,7 +9129,7 @@ function lvDraw(t){
       const L=layout[bi];if(!L)return;
       const {bx,by,subRX,subRY,haloRX,haloRY}=L;
       const rn=b.repos.length;
-      if(L.older&&!dividerDrawn){dividerDrawn=true;g.save();g.globalAlpha=.35;g.strokeStyle=th.ring;g.setLineDash([4,6]);g.lineWidth=1/Math.max(1,Z*.75);g.beginPath();g.moveTo(L.divX,10);g.lineTo(L.divX,h-10);g.stroke();g.setLineDash([]);g.globalAlpha=.7;g.fillStyle=th.title;g.font='bold 9px '+monoFont;g.textAlign='center';g.fillText('OLDER PROJECTS',(L.divX+w)/2,12);g.restore()}
+      if(L.older&&!dividerDrawn){dividerDrawn=true;g.save();g.globalAlpha=.35;g.strokeStyle=th.ring;g.setLineDash([4,6]);g.lineWidth=1/Math.max(1,Z*.75);g.beginPath();g.moveTo(L.divX,10);g.lineTo(L.divX,h-10);g.stroke();g.setLineDash([]);g.globalAlpha=.7;g.fillStyle=th.title;g.font='bold 9px '+monoFont;g.textAlign='center';g.fillText('OLDER PROJECTS',(L.divX+w)/2,62);g.restore()}
       const bCol=b.color||th.ring;
       g.save();
       g.globalAlpha=th.isLight?.07:.055;g.fillStyle=bCol;g.beginPath();g.ellipse(bx,by,haloRX,haloRY,0,0,7);g.fill();
@@ -9334,6 +9356,7 @@ function lvDraw(t){
     if(nl.meta){g.fillStyle=nl.col;g.font='9.5px '+monoFont;g.fillText(nl.meta,cxBox,chosen.y+25)}
     g.restore();
   });
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
 }
 function lvHit(e){const cv=e.target;if(!cv||cv.id!=='lvCanvas')return null;const b=cv.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top;return LV.hits.find(p=>Math.hypot(p.x-x,p.y-y)<(p.r||14))||null}
 function lvEndDrag(e){

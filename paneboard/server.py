@@ -1256,6 +1256,7 @@ live_feed = live.LiveFeed(
     extra_rows=lambda: extra_sess.list_rows(),
     repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
     extra_transcript_path=extra_sess.transcript_path,
+    repo_scan_async=True,  # git repo scan (15-20 s for ~40 repos) refreshes in the background, never blocks /api/live
 )
 live_cache = SWR(live_feed.snapshot, ttl=2)
 
@@ -3065,7 +3066,7 @@ class Handler(SimpleHTTPRequestHandler):
                     return
                 cur = _load_watched_repos()
                 _save_watched_repos(cur + [t])
-                live_feed._repo_cache = (0.0, [])
+                live_feed._repo_cache = (0.0, live_feed._repo_cache[1])  # stale: rescans in the background, old rows shown meanwhile
                 _live_invalidate()
                 self._json(200, _watched_repos_public())
                 return
@@ -3073,7 +3074,7 @@ class Handler(SimpleHTTPRequestHandler):
                 t = str(body.get("target") or "").strip()
                 cur = [x for x in _load_watched_repos() if x.lower() != t.lower()]
                 _save_watched_repos(cur)
-                live_feed._repo_cache = (0.0, [])
+                live_feed._repo_cache = (0.0, live_feed._repo_cache[1])  # stale: rescans in the background, old rows shown meanwhile
                 _live_invalidate()
                 self._json(200, _watched_repos_public())
                 return
@@ -3296,14 +3297,23 @@ def main():
         except Exception:  # noqa: BLE001
             pass
 
-    threading.Thread(target=get_items, args=(True,), daemon=True).start()  # warm the cache at startup
-    threading.Thread(target=sessions_cache.get, args=(True,), daemon=True).start()
-    threading.Thread(target=_warm_outcomes_and_impact, daemon=True).start()
-    insights.kick()  # warm session insights in the background
-    agy.kick()
-    token_eff.kick(7)   # warm Leadership Wins 7d default window tokens + cost
-    token_eff.kick(14)  # warm 14d window tokens + cost
-    token_eff.kick(30)  # default window only; never a 400-day scan
+    def _warm_all():
+        # Build the Live snapshot first (~0.5 s alone): started together with the heavy warm-ups below it
+        # took 6 s or more under contention, and /api/live waits on that first build.
+        try:
+            live_cache.get(True)
+        except Exception:  # noqa: BLE001
+            pass
+        threading.Thread(target=get_items, args=(True,), daemon=True).start()  # warm the cache at startup
+        threading.Thread(target=sessions_cache.get, args=(True,), daemon=True).start()
+        threading.Thread(target=_warm_outcomes_and_impact, daemon=True).start()
+        insights.kick()  # warm session insights in the background
+        agy.kick()
+        token_eff.kick(7)   # warm Leadership Wins 7d default window tokens + cost
+        token_eff.kick(14)  # warm 14d window tokens + cost
+        token_eff.kick(30)  # default window only; never a 400-day scan
+
+    threading.Thread(target=_warm_all, name="startup-warm", daemon=True).start()
     log("Paneboard serving http://%s:%d/index.html (localhost only)" % (HOST, PORT))
     if sys.stdout is not None:
         print("Paneboard serving http://%s:%d/index.html  (localhost only; writes: calendar feeds, read-only Jira settings and the local data file, all token-protected)" % (HOST, PORT), flush=True)

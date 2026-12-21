@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from . import safety
@@ -714,6 +715,7 @@ def _term_status(raw):
 # Dollar amounts are always API-equivalent estimates (same rates as impact_summary.py), never measured spend.
 INSPECT_COMMITS = 10
 INSPECT_HISTORY = 40
+REPO_SCAN_WORKERS = 4  # concurrent git processes in one Live repo scan
 INSPECT_RECENT_SECS = 2 * 3600
 INSPECT_COMMIT_PAD_BEFORE = 600
 INSPECT_COMMIT_PAD_AFTER = 1800
@@ -1304,8 +1306,11 @@ class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
                  outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
                  agy_transcript_path=None, extra_rows=None, repo_paths=None, extra_transcript_path=None,
-                 reply_sources=None):
+                 reply_sources=None, repo_scan_async=False):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
+        self.repo_scan_async = bool(repo_scan_async)  # True: repo git scan runs in the background, never inside snapshot()
+        self._repo_scan_lock = threading.Lock()
+        self._repo_scanning = False
         self.terminal_rows = terminal_rows
         self.external_rows = external_rows
         self.outcome_map = outcome_map
@@ -1527,10 +1532,50 @@ class LiveFeed:
             return []
         if now - self._repo_cache[0] < 15.0:
             return self._repo_cache[1]
+        out = self._collect_repo_activity(now)
+        if out is None:
+            return self._repo_cache[1]
+        self._repo_cache = (now, out)
+        return out
+
+    def _repo_activity_nowait(self, now):
+        """Async mode: return the last repo scan at once and refresh it in a background thread when stale.
+
+        The scan runs about 3 git commands per repo (15-20 s for 40 repos on Windows); keeping it out of
+        snapshot() stops it from holding /api/live and every SWR rebuild. Repos are [] until the first scan ends.
+        """
+        if not callable(self.repo_paths):
+            return []
+        ts, data = self._repo_cache
+        if now - ts >= 15.0:
+            with self._repo_scan_lock:
+                start = not self._repo_scanning
+                if start:
+                    self._repo_scanning = True
+            if start:
+                threading.Thread(target=self._repo_scan_bg, name="live-repo-scan", daemon=True).start()
+        return data
+
+    def _repo_scan_bg(self):
+        try:
+            seen = self._repo_cache
+            out = self._collect_repo_activity(time.time())
+            if out is not None:
+                # A reset during the scan (watched repo added/removed) keeps the result but marks it stale.
+                ts = time.time() if self._repo_cache is seen else 0.0
+                self._repo_cache = (ts, out)
+        except Exception:  # noqa: BLE001  never let the scan thread take the feed down
+            pass
+        finally:
+            with self._repo_scan_lock:
+                self._repo_scanning = False
+
+    def _collect_repo_activity(self, now):
+        """One uncached repo scan. None means the target list could not be read (keep the previous result)."""
         try:
             raw_targets = list(self.repo_paths() or [])
         except Exception:  # noqa: BLE001
-            return self._repo_cache[1]
+            return None
         gh_url_re = re.compile(r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})(?:\.git)?/?$")
         gh_slug_re = re.compile(r"^([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})$")
         skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
@@ -1570,17 +1615,20 @@ class LiveFeed:
             if os.path.isdir(s):
                 _walk_repos(s, 0)
         seen = set()
-        out = []
+        norms = []
         for rp in local_paths[:40]:
             norm = os.path.normpath(rp)
             if norm.lower() in seen:
                 continue
             seen.add(norm.lower())
+            norms.append(norm)
+
+        def _inspect(norm):
             name = os.path.basename(norm) or norm
             parent_folder = os.path.basename(os.path.dirname(norm)) or ""
             branch = self._git_ro(norm, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
             if not branch:
-                continue
+                return None
             status_raw = self._git_ro(norm, ["status", "--porcelain"])
             dirty_count = sum(1 for ln in status_raw.splitlines() if ln.strip())
             log_raw = self._git_ro(
@@ -1593,7 +1641,7 @@ class LiveFeed:
             # uncommitted files are not commits: a repo left dirty for months is not "committing now"
             committing_now = bool(last_age is not None and last_age <= 7200)
             active = bool(committing_now or (last_age is not None and last_age <= WINDOW_SECS))
-            out.append({
+            return {
                 "name": self.safe_text(name, 60),
                 "folder": self.safe_text(parent_folder, 60),
                 "branch": self.safe_text(branch, 60),
@@ -1606,13 +1654,20 @@ class LiveFeed:
                 "commits": commits,
                 "contributors": contributors,
                 "_path": norm,
-            })
+            }
+
+        # At most REPO_SCAN_WORKERS git processes at once; map() keeps the original repo order.
+        if len(norms) > 1:
+            with ThreadPoolExecutor(max_workers=REPO_SCAN_WORKERS, thread_name_prefix="live-git") as pool:
+                recs = list(pool.map(_inspect, norms))
+        else:
+            recs = [_inspect(n) for n in norms]
+        out = [r for r in recs if r]
         for slug in gh_slugs[:10]:
             rec = self._gh_commits(slug, now)
             if rec:
                 out.append(rec)
         _disambiguate_repo_names(out, self.safe_text)
-        self._repo_cache = (now, out)
         return out
 
     def _parse(self, path, st):
@@ -1942,7 +1997,8 @@ class LiveFeed:
                     reply_sources, errors = [], errors + 1
             else:
                 reply_sources = ["claude"] if can_reply else []
-            repos_act = self._decorate_repos(self._scan_repo_activity(now), inspect_agents, now)
+            repo_rows = self._repo_activity_nowait(now) if self.repo_scan_async else self._scan_repo_activity(now)
+            repos_act = self._decorate_repos(repo_rows, inspect_agents, now)
             return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,
                     "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply,
                     "replySources": reply_sources}

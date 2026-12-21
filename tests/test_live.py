@@ -331,6 +331,18 @@ class ProjectRepoBucketsAndPolishRegressionTests(unittest.TestCase):
         with open(os.path.join(root, "paneboard", "static", "index.html"), encoding="utf-8") as fh:
             cls.html = fh.read()
 
+    def test_live_label_collision_and_empty_filter_hint(self):
+        for tok in (
+            "function lvDrawPills(",
+            "function lvHideQuietLabel(",
+            "function lvEmptyFilterHint(",
+            "Nothing needs you right now",
+        ):
+            self.assertIn(tok, self.html)
+        self.assertEqual(self.html.count("lvEmptyFilterHint(g,w,h,th,monoFont,rrect);"), 5)
+        self.assertEqual(self.html.count("lvDrawPills(g,labels,w,h,th,monoFont,rrect);"), 2)
+        self.assertIn("'OLDER PROJECTS',(L.divX+w)/2,62)", self.html)
+
     def test_projects_and_live_bucket_wiring(self):
         for tok in (
             "/*PR-PURE-START*/",
