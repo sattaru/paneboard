@@ -4148,8 +4148,9 @@ function notifRender(){
 function routeSub(r){
   if(r==='home')return new Date().toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})+(openCount()?' · '+openCount()+' open task'+(openCount()===1?'':'s'):' · All tasks clear');
   if(r==='live'){
-    const ss=typeof lvVisSessions==='function'?lvVisSessions():[];
-    const ts=typeof lvVisTerminals==='function'?lvVisTerminals():[];
+    /* same scope as the tiles below, so the two never disagree */
+    const ss=typeof lvScopedSessions==='function'?lvScopedSessions():[];
+    const ts=typeof lvScopedTerminals==='function'?lvScopedTerminals():[];
     const w=ss.filter(s=>s.status==='working').length,n=ss.filter(s=>s.status==='needs_you').length+ts.filter(t=>t.kind!=='external'&&t.status==='needs_you').length;
     return LV.d?(w+' working · '+n+' needing attention · '+ts.length+' terminal'+(ts.length===1?'':'s')):'Live orbital map of sessions and terminals';
   }
@@ -7931,7 +7932,8 @@ function lvScopedSessions(){
 }
 function lvScopedTerminals(){
   const ts=lvVisTerminals();
-  return LV.proj?ts.filter(t=>lvRepoMatchesProj(t.repo||'local terminals',LV.proj)):ts;
+  /* terminals you opened yourself have no repo, so no project filter may hide them */
+  return LV.proj?ts.filter(t=>t.kind==='external'||lvRepoMatchesProj(t.repo||'local terminals',LV.proj)):ts;
 }
 function lvRepoRecent(r){
   const dayS=(LV.days||30)*86400,nowMs=Date.now();
