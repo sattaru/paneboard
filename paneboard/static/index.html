@@ -7858,7 +7858,7 @@ function lvRepoCol(name,isLocal){
   return slot>=0?th.repoPal[slot%th.repoPal.length]:th.muted;
 }
 function lvNum(n){return n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?(n/1000).toFixed(1)+'k':String(n||0)}
-function lvAge(s){return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':Math.floor(s/3600)+' h ago'}
+function lvAge(s){return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<172800?Math.floor(s/3600)+' h ago':Math.floor(s/86400)+' days ago'}
 function lvUp(s){return s<60?s+'s up':s<3600?Math.floor(s/60)+'m up':Math.floor(s/3600)+'h up'}
 function lvTermCol(t){const th=lvTheme();return t.status==='needs_you'?th.col.needs_you:t.status==='unfinished'?th.col.unfinished:t.status==='dormant'?th.col.dormant:t.kind==='external'?(t.procKind==='agent'?th.term:th.termShell):th.term}
 function lvTermKind(t){return t.kind==='wrapped'?'Wrapped terminal':t.kind==='managed'?'Managed terminal':t.procKind==='agent'?'External agent':'External shell'}
@@ -7891,7 +7891,7 @@ function lvAllRepos(){
       r.doneN=done;
     }
   });
-  return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,40);
+  return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,120);
 }
 /* Live emphasis, shared by every scene: needs you, then working, then the rest. */
 /* a tile the user clicked (Working, Needs you, ...) takes over: its planets are the large ones */
@@ -8274,7 +8274,7 @@ function lvSideDetails(){
       const ms=ss.filter(x=>x.status===fk),mt=fk==='dormant'?[]:ts.filter(t=>t.kind!=='external'&&t.status===fk);
       const showA=fk==='needs_you'||fk==='unfinished'||fk==='working';
       const body=ms.map(x=>lvItem(x,showA)).join('')+mt.map(lvTermItem).join('');
-      return hdr+(body||'<p>No '+esc(fl.toLowerCase())+' sessions right now.</p>');
+      return hdr+(body||'<p>'+(LV.filter==='needs_you'?'Nothing needs you':'No '+esc(fl.toLowerCase())+' sessions')+' right now.</p>');
     }
   }
   if(LV.err)return '<p role="alert">'+esc(LV.err)+'</p>';
@@ -8480,7 +8480,15 @@ function lvMetroSplit(line){
   }
   return out;
 }
+/* wrap long lines so station names have room */
 function lvMetroLines(repos){
+  return lvMetroGroups(repos).flatMap(l=>{
+    if(l.items.length<=12)return [l];
+    const out=[];for(let i=0;i<l.items.length;i+=12)out.push({name:l.name,items:l.items.slice(i,i+12),kind:l.kind});
+    return out;
+  });
+}
+function lvMetroGroups(repos){
   const folderKey=r=>{const f=r&&r.git&&r.git.folder?String(r.git.folder).trim():'';return f?f.toLowerCase():''};
   const folders=new Map();
   repos.forEach(r=>{

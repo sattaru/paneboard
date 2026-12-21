@@ -3,6 +3,8 @@
 Reads ONLY (under ~/.gemini):
   antigravity-cli/history.jsonl                                   (prompt text, timestamp, workspace, conversationId)
   <source>/brain/<uuid>/.system_generated/logs/transcript_full.jsonl, else transcript.jsonl
+  antigravity-cli/log/cli-*.log    (bounded tail of recently written logs; only the conversation id and step number of
+                                    agy's "updatePendingApprovalsQueue" lines are kept, every other byte is discarded)
 for <source> in antigravity-cli, antigravity-ide, antigravity. The *.db / *.db-wal / *.db-shm files, chunks/, images
 and every other file are never opened. Nothing is ever written, and agy is never run.
 
@@ -32,6 +34,13 @@ TOOL_SUMMARY = 200
 TOOLS_PER_TURN = 60
 RX_KIND = re.compile(rb'"type"\s*:\s*"(USER_INPUT|PLANNER_RESPONSE)"')
 RX_CREATED = re.compile(rb'"created_at"\s*:\s*"([^"]+)"')
+# agy writes one line when a tool call starts waiting for the user's approval and one when it leaves the queue
+# (approved, denied or timed out), e.g. "updatePendingApprovalsQueue: added to queue and marked seen: <cid> step 271"
+# and "updatePendingApprovalsQueue: adding to removed list: <cid> step 271".
+RX_APPROVAL = re.compile(rb"updatePendingApprovalsQueue: (added to queue|adding to removed list)[^:\r\n]*: "
+                         rb"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) step (\d+)")
+LOG_TAIL = 512 * 1024
+LOG_FRESH_SECS = 900       # a log not written for 15 min belongs to an exited agy process: its open entries are stale
 SUMMARY_KEYS = ("CommandLine", "Command", "AbsolutePath", "TargetFile", "FilePath", "Path", "SearchPath", "DirectoryPath",
                 "Query", "Pattern", "SearchTerm", "Url", "URL", "Cwd", "Prompt", "TaskName", "toolSummary", "toolAction")
 
@@ -76,6 +85,7 @@ class AgySessions:
         self._hist = None          # (size, mtime_ns, rows)
         self._lock = threading.Lock()
         self._head = {}            # path -> (size, result)
+        self._approvals = {}       # log path -> (size, mtime_ns, frozenset of cids)
 
     # ---------------------------------------------------------------- files
     def brain(self, source):
@@ -123,6 +133,52 @@ class AgySessions:
         self._hist = (st.st_size, st.st_mtime_ns, rows)
         return rows
 
+    def pending_approvals(self, now=None):
+        """Conversation ids with a tool call waiting for the user's approval, from agy's own CLI logs.
+
+        Reads only the last LOG_TAIL bytes of cli-*.log files written in the last LOG_FRESH_SECS. Keeps only the
+        (conversation id, step) pairs of RX_APPROVAL lines: an "added" pair stays open until its "removed" line."""
+        d = os.path.join(self.root, "antigravity-cli", "log")
+        now = time.time() if now is None else now
+        try:
+            names = os.listdir(d)
+        except OSError:
+            return set()
+        out = set()
+        for name in names:
+            if not (name.startswith("cli-") and name.endswith(".log")):
+                continue
+            p = os.path.join(d, name)
+            try:
+                if os.path.islink(p):
+                    continue
+                st = os.stat(p)
+            except OSError:
+                continue
+            if not os.path.isfile(p) or now - st.st_mtime > LOG_FRESH_SECS:
+                continue
+            c = self._approvals.get(p)
+            if c and c[0] == st.st_size and c[1] == st.st_mtime_ns:
+                out |= c[2]
+                continue
+            try:
+                with open(p, "rb") as f:
+                    f.seek(max(0, st.st_size - LOG_TAIL))
+                    data = f.read(LOG_TAIL)
+            except OSError:
+                continue
+            open_steps = set()
+            for m in RX_APPROVAL.finditer(data):
+                key = (m.group(2).decode("ascii"), int(m.group(3)))
+                if m.group(1) == b"added to queue":
+                    open_steps.add(key)
+                else:
+                    open_steps.discard(key)
+            ids = frozenset(k[0] for k in open_steps)
+            self._approvals[p] = (st.st_size, st.st_mtime_ns, ids)
+            out |= ids
+        return out
+
     # ---------------------------------------------------------------- list
     def _head_info(self, path, size):
         c = self._head.get(path)
@@ -168,6 +224,10 @@ class AgySessions:
                 mapping = self.insights.resolve(ents, hh)
             except Exception:  # noqa: BLE001
                 mapping = {}
+        try:
+            approvals = self.pending_approvals()
+        except Exception:  # noqa: BLE001  a log problem must never hide the session list
+            approvals = set()
         out = []
         for source in SOURCE_IDS:
             try:
@@ -205,6 +265,7 @@ class AgySessions:
                     "gitBranch": "", "firstPrompt": self.safe(re.sub(r"\s+", " ", clean_user_text(prompt)), 160), "title": "",
                     "lastActivity": iso(st.st_mtime), "startedAt": iso(started), "sizeBytes": st.st_size,
                     "messageCount": int(round(est)), "active": (time.time() - st.st_mtime) <= self.active_secs,
+                    "awaitingApproval": source == "agy-cli" and cid in approvals,
                 })
         self._rows = {(r["source"], r["id"]): r for r in out}
         return out

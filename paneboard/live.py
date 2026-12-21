@@ -43,6 +43,7 @@ AGY_SOURCE_FOLDERS = {
 AGY_SUBAGENT_TOOLS = frozenset(("invoke_subagent", "start_subagent", "browser_subagent", "Agent", "Task"))
 AGY_META_TYPES = frozenset(("SYSTEM_MESSAGE", "CONVERSATION_HISTORY", "KNOWLEDGE_ARTIFACTS", "EPHEMERAL_MESSAGE"))
 AGY_RUNNING_STATUSES = frozenset(("RUNNING", "IN_PROGRESS", "PENDING"))
+AGY_ASKING_TOOLS = frozenset(("ask_question",))   # its result step is written only after the user answers
 ASKING_TOOLS = ("AskUserQuestion", "ExitPlanMode")
 WAITING_RE = re.compile(
     r"(?:"
@@ -1589,7 +1590,8 @@ class LiveFeed:
             commits, contributors = self._publish_history(parse_inspect_log(log_raw, now))
             last = commits[0] if commits else None
             last_age = last["age"] if last else None
-            committing_now = bool(dirty_count > 0 or (last_age is not None and last_age <= 7200))
+            # uncommitted files are not commits: a repo left dirty for months is not "committing now"
+            committing_now = bool(last_age is not None and last_age <= 7200)
             active = bool(committing_now or (last_age is not None and last_age <= WINDOW_SECS))
             out.append({
                 "name": self.safe_text(name, 60),
@@ -1772,7 +1774,8 @@ class LiveFeed:
                 oc_res = str(oc.get("status") or "")
                 oc_commits = int(oc.get("commits") or 0)
                 st = "working" if age <= WORKING_SECS else ("unfinished" if oc_res in ("uncommitted", "unmerged") else "dormant")
-                pct, stage = progress_of(st, outcome=oc_res, commits=oc_commits)
+                if r.get("awaitingApproval") is True:   # agy's own approval queue holds a step of this conversation
+                    st = "needs_you"
                 raw_cwd = str(r.get("cwd") or r.get("project") or "")
                 repo_label = self.safe_text(_repo_name(raw_cwd, "agy"), 60)
                 rid = _match(raw_cwd, repo_label)
@@ -1787,7 +1790,9 @@ class LiveFeed:
                             n_calls = sum(1 for t in ainfo["calls"] if t > 0 and now - t <= RATE_SECS)
                             n_tok = sum(v for t, v in ainfo["tokens"].values() if t > 0 and now - t <= RATE_SECS)
                             touched = set(ainfo["files"])
-                            if st == "working":
+                            if any(n in AGY_ASKING_TOOLS for n in ainfo["pending"]):
+                                st = "needs_you"
+                            if st in ("working", "needs_you"):
                                 a_subs = sum(1 for n in ainfo["pending"] if n in AGY_SUBAGENT_TOOLS)
                                 if ainfo["pending"]:
                                     a_tool = self.safe_text(", ".join(ainfo["pending"]), 60)
@@ -1800,6 +1805,7 @@ class LiveFeed:
                                 a_note = self.safe_text(re.sub(r"\s+", " ", ainfo["text"])[-600:], 600)
                     except Exception:  # noqa: BLE001  one bad agy file must not hide the row
                         errors += 1
+                pct, stage = progress_of(st, outcome=oc_res, commits=oc_commits)
                 calls, tokens = calls + n_calls, tokens + n_tok
                 files |= touched
                 sessions.append({

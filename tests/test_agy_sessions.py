@@ -395,5 +395,63 @@ class TestExtraSessionsGrokBuild(unittest.TestCase):
             self.assertEqual(len([r for r in rows if r["id"] == sid_a]), 1)
 
 
+def approval_line(kind, cid, step):
+    what = "added to queue and marked seen" if kind == "add" else "adding to removed list"
+    return "I1220 22:48:30.639301    1514 subagent_manager.go:1073] updatePendingApprovalsQueue: %s: %s step %d" % (what, cid, step)
+
+
+class TestPendingApprovals(Base):
+    def log(self, name, lines, age=0):
+        d = os.path.join(self.root, "antigravity-cli", "log")
+        os.makedirs(d, exist_ok=True)
+        p = os.path.join(d, name)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        if age:
+            t = time.time() - age
+            os.utime(p, (t, t))
+        return p
+
+    def test_open_pairs_only(self):
+        self.log("cli-20261220_201401.log", [
+            "I1220 noise " + CANARY + " " + SECRET,
+            approval_line("add", CID1, 5),
+            approval_line("auto", CID2, 1).replace("adding to removed list", "auto-approving"),
+            approval_line("add", CID2, 7),
+            approval_line("remove", CID2, 7),
+            approval_line("remove", CID1, 5),
+            approval_line("add", CID1, 9),            # a later step of CID1 is still waiting
+            approval_line("remove", CID3, 4),         # a removal without its add is ignored
+        ])
+        self.assertEqual(self.sess(False).pending_approvals(), {CID1})
+
+    def test_stale_and_foreign_logs_ignored(self):
+        self.log("cli-20261219_090000.log", [approval_line("add", CID1, 5)], age=ags.LOG_FRESH_SECS + 60)
+        self.log("other.log", [approval_line("add", CID2, 5)])
+        self.assertEqual(self.sess(False).pending_approvals(), set())
+
+    def test_no_log_folder(self):
+        self.assertEqual(self.sess(False).pending_approvals(), set())
+
+    def test_list_rows_flag_and_no_leak(self):
+        self.basic()
+        self.write("antigravity-cli", CID2, [planner(ts_at(self.day, 10, 1), "", ["run_command"])])
+        self.write("antigravity-ide", CID1, [user(ts_at(self.day, 10, 0), "ide question")])
+        self.log("cli-20261220_201401.log", ["noise " + CANARY, approval_line("add", CID1, 3)])
+        rows = {(r["source"], r["id"]): r for r in self.sess().list_rows()}
+        self.assertIs(rows[("agy-cli", CID1)]["awaitingApproval"], True)
+        self.assertIs(rows[("agy-cli", CID2)]["awaitingApproval"], False)
+        self.assertIs(rows[("agy-ide", CID1)]["awaitingApproval"], False)   # the CLI log speaks for agy-cli only
+        self.assertNotIn(CANARY, json.dumps(list(rows.values())))
+
+    def test_cache_refreshes_on_resolution(self):
+        s = self.sess(False)
+        p = self.log("cli-20261220_201401.log", [approval_line("add", CID1, 3)])
+        self.assertEqual(s.pending_approvals(), {CID1})
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(approval_line("remove", CID1, 3) + "\n")
+        self.assertEqual(s.pending_approvals(), set())
+
+
 if __name__ == "__main__":
     unittest.main()

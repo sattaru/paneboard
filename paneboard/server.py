@@ -1055,13 +1055,16 @@ def _save_watched_repos(items):
 def _team_repo_paths(limit=None):
     """Expand tracked repos + watched folders into deduplicated local git repository directories (read-only)."""
     cap = int(limit or getattr(team_insights, "MAX_REPOS", 10))
+    # discover widely, then keep the most recently active: stopping at the first `cap`
+    # repos hid the ones actually being worked in
+    scan_cap = max(cap, 300)
     raw_targets = list(REPOS) + _load_watched_repos() + list(_insights_extra_repos)
     skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
     found = []
     seen = set()
 
     def _walk(root_dir, depth=0):
-        if depth > 3 or len(found) >= cap:
+        if depth > 3 or len(found) >= scan_cap:
             return
         has_git = os.path.exists(os.path.join(root_dir, ".git"))
         if has_git and depth > 0:
@@ -1074,13 +1077,13 @@ def _team_repo_paths(limit=None):
         before = len(found)
         try:
             for entry in os.scandir(root_dir):
-                if len(found) >= cap:
+                if len(found) >= scan_cap:
                     break
                 if entry.is_dir(follow_symlinks=False) and entry.name not in skip_dirs and not entry.name.startswith("."):
                     _walk(entry.path, depth + 1)
         except OSError:
             pass
-        if has_git and depth == 0 and len(found) < cap:
+        if has_git and depth == 0 and len(found) < scan_cap:
             norm = os.path.normpath(root_dir)
             key = norm.lower()
             if key not in seen and (len(found) == before or os.path.isfile(os.path.join(norm, ".git", "HEAD"))):
@@ -1088,11 +1091,13 @@ def _team_repo_paths(limit=None):
                 found.append(norm)
 
     for t in raw_targets:
-        if len(found) >= cap:
+        if len(found) >= scan_cap:
             break
         if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()):
             _walk(t.strip(), 0)
-    return found
+    if len(found) > cap:
+        found.sort(key=team_insights._repo_recent_mtime, reverse=True)
+    return found[:cap]
 
 
 def _watched_repos_public():

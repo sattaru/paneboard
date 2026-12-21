@@ -554,6 +554,17 @@ def _one_per_tab(procs):
                     if aname in HELPER_PARENTS:
                         hidden.add(pid)
                     break
+            # Git Bash forks leave shells whose starter has already exited; no tab holds them.
+            if name in ("bash", "sh"):
+                top = pid
+                for apid, _aname in _ancestors(pid, parent_of, name_of):
+                    if _aname not in _SHELLS:
+                        top = None
+                        break
+                    top = apid
+                gone = parent_of.get(top) if top else None
+                if gone and gone > 1 and gone not in name_of:
+                    hidden.add(pid)
         elif name in _AGENTS:
             chain = list(_ancestors(pid, parent_of, name_of))
             if any(aname in _AGENTS for _apid, aname in chain):

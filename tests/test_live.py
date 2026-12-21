@@ -823,5 +823,40 @@ class RepoInspectTests(unittest.TestCase):
         self._git(repo, "commit", "-m", msg, env_extra=extra)
 
 
+class AgyNeedsYouTest(unittest.TestCase):
+    AID = "aaaaaaaa-1111-1111-1111-111111111111"
+
+    def snap(self, steps, age, **row_extra):
+        with tempfile.TemporaryDirectory() as root:
+            path = os.path.join(root, "transcript_full.jsonl")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("\n".join(json.dumps(s) for s in steps) + "\n")
+            last = datetime.fromtimestamp(time.time() - age, timezone.utc).isoformat()
+            row = {"id": self.AID, "source": "agy-cli", "cwd": "C:/code/demo", "firstPrompt": "(no prompt text)",
+                   "lastActivity": last, "transcriptPath": path}
+            row.update(row_extra)
+            d = live.LiveFeed(root, lambda: [row], lambda s, n: str(s)[:n]).snapshot()
+        return next(s for s in d["sessions"] if s["id"] == self.AID)
+
+    @staticmethod
+    def planner(*tools):
+        return {"type": "PLANNER_RESPONSE", "status": "DONE", "source": "MODEL", "created_at": datetime.now(timezone.utc).isoformat(),
+                "tool_calls": [{"name": t, "args": {}} for t in tools]}
+
+    def test_approval_flag_overrides_age_status(self):
+        steps = [self.planner("run_command")]
+        self.assertEqual(self.snap(steps, 30)["status"], "working")
+        self.assertEqual(self.snap(steps, 600)["status"], "dormant")
+        for age in (30, 600):
+            s = self.snap(steps, age, awaitingApproval=True)
+            self.assertEqual((s["status"], s["stage"], s["tool"]), ("needs_you", "Waiting on you", "run_command"))
+        self.assertEqual(self.snap(steps, 30, awaitingApproval="yes")["status"], "working")   # only a real True counts
+
+    def test_pending_ask_question_is_needs_you(self):
+        self.assertEqual(self.snap([self.planner("ask_question")], 30)["status"], "needs_you")
+        answered = [self.planner("ask_question"), {"type": "GENERIC", "status": "DONE", "source": "MODEL", "content": "x"}]
+        self.assertEqual(self.snap(answered, 30)["status"], "working")
+
+
 if __name__ == "__main__":
     unittest.main()

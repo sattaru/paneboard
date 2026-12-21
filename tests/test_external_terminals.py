@@ -611,5 +611,20 @@ class ExternalTerminalsRouteTests(unittest.TestCase):
             self.assertEqual(sorted(it["pid"] for it in ext2["items"]), [881001, 882003, 883003])
 
 
+
+class OrphanShellTests(unittest.TestCase):
+    """Git Bash leaves shells behind whose starter has exited; they are not tabs."""
+
+    def test_orphaned_bash_is_not_a_terminal(self):
+        procs = [
+            {"pid": 10, "ppid": 1, "name": "WindowsTerminal.exe"},
+            {"pid": 20, "ppid": 10, "name": "bash.exe"},       # a real tab
+            {"pid": 30, "ppid": 999, "name": "bash.exe"},      # starter gone
+            {"pid": 31, "ppid": 30, "name": "bash.exe"},       # its child
+            {"pid": 40, "ppid": 999, "name": "powershell.exe"},  # not a fork leftover
+        ]
+        hidden, _host = external_terminals._one_per_tab(procs)
+        self.assertEqual(hidden, {30, 31})
+
 if __name__ == "__main__":
     unittest.main()
