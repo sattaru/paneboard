@@ -55,6 +55,11 @@ HELPER_PARENTS = frozenset({
     "node", "npm", "npx", "python", "python3", "pythonw",
 })
 
+_SHELLS = frozenset(name for name, (_label, kind) in RECOGNISED.items() if kind == "shell")
+_AGENTS = frozenset(name for name, (_label, kind) in RECOGNISED.items() if kind == "agent")
+# Launchers that can sit between a tab's shell and the agent running in it.
+_LAUNCHERS = _SHELLS | {"node", "npm", "npx", "python", "python3", "pythonw"}
+
 HOOK_HINT = {
     "powershell": "if (-not $env:PANEBOARD_WRAPPED) { paneboard wrap pwsh; exit }",
     "zsh": '[ -z "$PANEBOARD_WRAPPED" ] && exec paneboard wrap zsh',
@@ -525,19 +530,58 @@ def _build_exclusions(procs, self_pid, exclude_pids):
     return excluded
 
 
+def _ancestors(pid, parent_of, name_of):
+    """Yield (pid, name) for each ancestor, nearest first. Safe against PID-reuse loops."""
+    seen = {pid}
+    cur = parent_of.get(pid)
+    while cur and cur not in seen and cur in name_of:
+        seen.add(cur)
+        yield cur, name_of[cur]
+        cur = parent_of.get(cur)
+
+
+def _one_per_tab(procs):
+    """Return (pids to hide, {agent pid: host shell pid}) so each tab is listed once."""
+    name_of = {r.get("pid"): normalize_proc_name(r.get("name") or "") for r in procs}
+    parent_of = {r.get("pid"): r.get("ppid") for r in procs}
+    hidden = set()
+    host_of = {}
+    for pid, name in name_of.items():
+        if name in _SHELLS:
+            # A shell under only other shells, started by an agent or a browser, is a helper.
+            for _apid, aname in _ancestors(pid, parent_of, name_of):
+                if aname not in _SHELLS:
+                    if aname in HELPER_PARENTS:
+                        hidden.add(pid)
+                    break
+        elif name in _AGENTS:
+            chain = list(_ancestors(pid, parent_of, name_of))
+            if any(aname in _AGENTS for _apid, aname in chain):
+                hidden.add(pid)  # started by another agent, not a tab of its own
+                continue
+            for apid, aname in chain:
+                if aname not in _LAUNCHERS:
+                    break
+                if aname in _SHELLS:
+                    hidden.add(apid)  # the tab this agent runs in
+                    host_of.setdefault(pid, apid)
+    return hidden, host_of
+
+
 def filter_and_format(procs, exclude_pids=None, self_pid=None, cap=MAX_ITEMS):
     """Filter raw process snapshot into sorted, capped external terminal items."""
     my_pid = os.getpid() if self_pid is None else self_pid
     excluded = _build_exclusions(procs, my_pid, exclude_pids)
 
-    name_by_pid = {r.get("pid"): normalize_proc_name(r.get("name") or "") for r in procs}
+    hidden, host_of = _one_per_tab(procs)
+    title_of = {r.get("pid"): r.get("title") for r in procs}
     seen_pids = set()
     items = []
     for row in procs:
         pid = row.get("pid")
         if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
             continue
-        if pid in excluded or pid in seen_pids:
+        if pid in excluded or pid in seen_pids or pid in hidden:
             continue
         if not row.get("owned", True):
             continue
@@ -546,11 +590,9 @@ def filter_and_format(procs, exclude_pids=None, self_pid=None, cap=MAX_ITEMS):
         if meta is None:
             continue
         label, kind = meta
-        if kind == "shell" and name_by_pid.get(row.get("ppid")) in HELPER_PARENTS:
-            continue
         raw_age = row.get("ageSecs", 0)
         age_secs = max(0, int(raw_age)) if isinstance(raw_age, (int, float)) and not isinstance(raw_age, bool) else 0
-        title = sanitize_title(row.get("title") or "")
+        title = sanitize_title(row.get("title") or title_of.get(host_of.get(pid)) or "")
         seen_pids.add(pid)
         items.append({
             "pid": pid,

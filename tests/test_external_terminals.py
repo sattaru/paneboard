@@ -113,6 +113,27 @@ class ParsingAndSanitizationTests(unittest.TestCase):
         self.assertEqual(external_terminals.normalize_proc_name(""), "")
         self.assertEqual(external_terminals.normalize_proc_name(None), "")
 
+    def test_each_tab_counts_once(self):
+        def proc(pid, ppid, name, title=""):
+            return {"pid": pid, "ppid": ppid, "name": name, "owned": True, "ageSecs": pid, "title": title}
+
+        procs = [
+            proc(1, 0, "windowsterminal"),
+            # tab 1: shell with an agent in it, plus that agent's tool shells
+            proc(10, 1, "powershell", "tab one"), proc(11, 10, "claude"),
+            proc(12, 11, "bash"), proc(13, 12, "bash"), proc(14, 13, "powershell"),
+            proc(15, 14, "claude"),  # agent started by an agent
+            # tab 2: agent launched through a cmd shim and node
+            proc(20, 1, "pwsh"), proc(21, 20, "cmd"), proc(22, 21, "node"), proc(23, 22, "codex"),
+            # tab 3: a plain shell with a nested shell
+            proc(30, 1, "powershell"),
+            # pid-reuse loop must not hang
+            proc(40, 41, "bash"), proc(41, 40, "bash"),
+        ]
+        items = external_terminals.filter_and_format(procs, self_pid=999)
+        self.assertEqual(sorted(i["pid"] for i in items), [11, 23, 30, 40, 41])
+        self.assertEqual([i["title"] for i in items if i["pid"] == 11], ["tab one"])
+
     def test_helper_shells_are_not_terminals(self):
         procs = [
             {"pid": 10, "ppid": 1, "name": "powershell", "owned": True, "ageSecs": 5, "title": ""},
@@ -125,7 +146,7 @@ class ParsingAndSanitizationTests(unittest.TestCase):
             {"pid": 40, "ppid": 1, "name": "cmd", "owned": True, "ageSecs": 9, "title": ""},
         ]
         got = sorted(i["pid"] for i in external_terminals.filter_and_format(procs, self_pid=999))
-        self.assertEqual(got, [10, 11, 40])
+        self.assertEqual(got, [11, 40])
 
     def test_parse_etime_formats(self):
         self.assertEqual(external_terminals.parse_etime("00:00"), 0)
@@ -586,7 +607,8 @@ class ExternalTerminalsRouteTests(unittest.TestCase):
             self.assertEqual(self.request("POST", "/api/terminals/%s/kill" % managed_sid, {})[0], 200)
             st, ext2, _ = self.request("GET", "/api/terminals/external")
             self.assertEqual(st, 200)
-            self.assertEqual(sorted(it["pid"] for it in ext2["items"]), [881001, 882002, 882003, 883003])
+            # 882002 is the tab that 882003 runs in, so only the agent is listed.
+            self.assertEqual(sorted(it["pid"] for it in ext2["items"]), [881001, 882003, 883003])
 
 
 if __name__ == "__main__":
