@@ -464,7 +464,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ins-cmp{list-style:none;margin:0;padding:0;display:grid;gap:14px}
 .ins-cmp li{display:grid;gap:4px;min-width:0;font-size:12px}
 .ins-cmp .top{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
-.ins-cmp .n{font-weight:700;overflow-wrap:anywhere;min-width:0}.ins-cmp .n small{font-weight:600;color:var(--muted)}
+.ins-cmp .n{font-weight:700;overflow-wrap:anywhere;min-width:0}.ins-cmp .n small{font-size:11px;font-weight:600;color:var(--muted)}
 .ins-cmp .v{color:var(--muted);font-weight:600;min-width:0}
 .ins-cmp .ln{display:grid;grid-template-columns:44px minmax(40px,1fr);gap:2px 8px;align-items:center;min-width:0}
 .ins-cmp .ln .k{color:var(--muted);font-weight:700}
@@ -1029,7 +1029,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .imp-prev{border-radius:14px;background:color-mix(in srgb,var(--bg2) 86%,var(--accent) 4%);border:1px solid var(--line);padding:16px 18px;margin:0 0 16px;box-shadow:0 4px 18px rgba(0,0,0,.08);min-width:0}
 .imp-prev-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:10px;margin-bottom:12px;border-bottom:1px solid var(--line)}
 .imp-prev-h b{font-size:14px;font-weight:800;letter-spacing:-.01em}
-.imp-prev-tone{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.imp-prev-tone{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:99px;font-size:11.5px;font-weight:700;background:color-mix(in srgb,var(--accent) 14%,transparent);color:color-mix(in srgb,var(--accent) 80%,var(--text))}
 .imp-prev-acts{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .imp-prev-body{font-size:13.8px;line-height:1.65;color:var(--text);overflow-wrap:anywhere}
 .imp-prev-body h4{margin:14px 0 6px;font-size:14.5px;font-weight:800;color:var(--text);letter-spacing:-.01em}
@@ -1058,6 +1058,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ins-tabbar .tabs button{flex:none;white-space:nowrap}
 .ins-tabdesc{margin:6px 0 0;font-size:12px;color:var(--muted)}
 .imp-more{justify-self:start}
+.ins-more{margin-top:10px}
 .imp-nocommit{justify-self:start;font-size:11.5px;font-weight:700;color:var(--muted);border:1px dashed var(--line-2);border-radius:99px;padding:2px 8px}
 .imp-nocommit-note{margin:0;font-size:13px;color:var(--text)}
 .imp-nocommit-note a{color:var(--accent);text-decoration:underline;text-underline-offset:2px}
@@ -2103,7 +2104,7 @@ function allToolsInsSection(){
         '<div class="ins-kpi"><b>'+esc(insNum(msgs))+'</b><span>Approx. messages</span></div></div>'+
         '<div class="ins-grid">'+
         '<div class="ins-p"><h3>Sessions by AI tool</h3>'+insHBars(byTool,r=>r.v+(r.v===1?' session':' sessions'))+'</div>'+
-        '<div class="ins-p"><h3>Sessions by workspace / repo</h3>'+(projRows.length?insHBars(projRows,r=>r.v+(r.v===1?' session':' sessions')):'<p class="muted small">No workspaces recorded.</p>')+'</div></div>';
+        '<div class="ins-p"><h3>Sessions by workspace / repo</h3>'+(projRows.length?insCap('allProj',projRows,5,x=>insHBars(x,r=>r.v+(r.v===1?' session':' sessions'))):'<p class="muted small">No workspaces recorded.</p>')+'</div></div>';
     }
   }
   return '<section class="card s12" aria-labelledby="hAllTools"><div class="ins-head"><h2 id="hAllTools">All AI tools activity<span class="sub"><a href="#/sessions">Open Sessions</a></span></h2></div>'+
@@ -3096,6 +3097,11 @@ function insHBars(rows,fmtVal){
   const mx=Math.max(1,...rows.map(r=>r.v));
   return '<ul class="ins-bars">'+rows.map(r=>'<li><span class="n">'+esc(r.n)+'</span><span class="v">'+esc(fmtVal?fmtVal(r):r.v)+'</span><span class="b" aria-hidden="true"><i style="width:'+Math.max(2,r.v/mx*100).toFixed(1)+'%"></i></span></li>').join('')+'</ul>';
 }
+const INSOPEN={};
+function insCap(key,items,cap,list){
+  const open=!!INSOPEN[key];
+  return list(open?items:items.slice(0,cap))+(items.length>cap?'<button type="button" class="btn sm ins-more" data-act="insMore" data-k="'+key+'" data-fk="insm-'+key+'" aria-expanded="'+open+'">'+(open?'Show fewer':'Show all '+items.length)+'</button>':'');
+}
 function insBody(d){
   const t=d.totals,w=d.weekOverWeek||{},tw=w.thisWeek||{},lw=w.lastWeek||{};
   const kp=(v,l,dl)=>'<div class="ins-kpi"><b>'+esc(v)+'</b><span>'+esc(l)+'</span>'+(dl||'')+'</div>';
@@ -3122,7 +3128,7 @@ function insBody(d){
    '<div class="ins-p"><h3>Busiest hours</h3>'+hourChart+'</div>'+
    '<div class="ins-p"><h3>Busiest weekdays</h3>'+wdChart+'</div>'+
    '<div class="ins-p"><h3>Top projects</h3>'+(projs.length?insHBars(projs,r=>r.v+' msgs, '+r.s+' sess'):'<p class="muted small" style="margin:0">No projects.</p>')+'</div>'+
-   '<div class="ins-p"><h3>Top tools</h3>'+(tools.length?insHBars(tools,r=>insNum(r.v)):'<p class="muted small" style="margin:0">No tool calls.</p>')+'</div>'+
+   '<div class="ins-p"><h3>Top tools</h3>'+(tools.length?insCap('clTools',tools,5,x=>insHBars(x,r=>insNum(r.v))):'<p class="muted small" style="margin:0">No tool calls.</p>')+'</div>'+
    '<div class="ins-p"><h3>Longest sessions</h3>'+longest+'</div>'+
    '<div class="ins-p"><h3>Session length</h3><div class="ins-two"><div><b>'+esc(sl.medianTurns==null?'-':sl.medianTurns)+'</b><span>Median messages</span></div><div><b>'+esc(sl.p90Turns==null?'-':sl.p90Turns)+'</b><span>90th percentile</span></div></div></div>'+
    models+'</div>';
@@ -3196,8 +3202,8 @@ function agyBody(d){
    '<div class="ins-p wide"><h3>Your messages per day</h3>'+dayChart+dayTbl+'</div>'+
    '<div class="ins-p"><h3>Busiest hours</h3>'+hourChart+'</div>'+
    '<div class="ins-p"><h3>Busiest weekdays</h3>'+wdChart+'</div>'+
-   '<div class="ins-p"><h3>By repo</h3>'+(repos.length?insHBars(repos,r=>r.v+' msgs, '+r.c+' conv'):'<p class="muted small" style="margin:0">No repos.</p>')+'</div>'+
-   '<div class="ins-p"><h3>Top tools</h3>'+(tools.length?insHBars(tools,r=>insNum(r.v)):'<p class="muted small" style="margin:0">No tool calls.</p>')+'</div>'+
+   '<div class="ins-p"><h3>By repo</h3>'+(repos.length?insCap('agyRepos',repos,5,x=>insHBars(x,r=>r.v+' msgs, '+r.c+' conv')):'<p class="muted small" style="margin:0">No repos.</p>')+'</div>'+
+   '<div class="ins-p"><h3>Top tools</h3>'+(tools.length?insCap('agyTools',tools,5,x=>insHBars(x,r=>insNum(r.v))):'<p class="muted small" style="margin:0">No tool calls.</p>')+'</div>'+
    '<div class="ins-p"><h3>Longest conversations</h3>'+longest+'</div>'+models+'</div>'+unk;
 }
 function agySection(){
@@ -3223,11 +3229,11 @@ function repoSection(){
   else{
     const rows=d.repos,mx=Math.max(1,...rows.map(r=>Math.max(r.claude.userTurns,r.agy.userTurns)));
     const bar=(cls,v)=>'<span class="b" aria-hidden="true"><i class="'+cls+'" style="width:'+(v?Math.max(2,v/mx*100).toFixed(1):0)+'%"></i></span>';
-    const list='<ul class="ins-cmp">'+rows.map(r=>{
+    const list=insCap('repoCmp',rows,4,shown=>'<ul class="ins-cmp">'+shown.map(r=>{
       const a='Claude '+r.claude.userTurns+' messages in '+r.claude.sessions+' sessions, about '+insMin(r.claude.estActiveMinutes)+'. agy '+r.agy.userTurns+' messages in '+r.agy.conversations+' conversations, about '+insMin(r.agy.estActiveMinutes)+'.';
       return '<li aria-label="'+esc(r.repo+'. '+a)+'"><div class="top"><span class="n">'+esc(r.repo)+(r.parent&&r.parent!=='Repo'?'<small> in '+esc(r.parent)+'</small>':'')+'</span><span class="v">'+(r.lastActivity?'last '+esc(ssRel(r.lastActivity)):'')+'</span></div>'+
        '<div class="ln"><span class="k">Claude</span>'+bar('cl',r.claude.userTurns)+'<span class="v">'+r.claude.userTurns+' msgs, '+r.claude.sessions+' sess, ~'+esc(insMin(r.claude.estActiveMinutes))+'</span></div>'+
-       '<div class="ln"><span class="k">agy</span>'+bar('ag',r.agy.userTurns)+'<span class="v">'+r.agy.userTurns+' msgs, '+r.agy.conversations+' conv, ~'+esc(insMin(r.agy.estActiveMinutes))+'</span></div></li>'}).join('')+'</ul>';
+       '<div class="ln"><span class="k">agy</span>'+bar('ag',r.agy.userTurns)+'<span class="v">'+r.agy.userTurns+' msgs, '+r.agy.conversations+' conv, ~'+esc(insMin(r.agy.estActiveMinutes))+'</span></div></li>'}).join('')+'</ul>');
     const t=d.totals;
     inner=(RPO.err?ssState('Could not refresh',RPO.err,true,rt):'')+'<div class="ins-two" style="margin:0 0 12px"><div><b>'+t.claude.sessions+'</b><span>Claude sessions, '+t.claude.userTurns+' msgs</span></div><div><b>'+t.agy.conversations+'</b><span>agy conversations, '+t.agy.userTurns+' msgs</span></div></div>'+list+
      '<details class="ins-tbl"><summary>Show as table</summary><div class="sc"><table><caption class="sr">Claude and agy activity by repo</caption><thead><tr><th scope="col">Repo</th><th scope="col">Claude msgs</th><th scope="col">Claude sess.</th><th scope="col">agy msgs</th><th scope="col">agy conv.</th><th scope="col">Last activity</th></tr></thead><tbody>'+
@@ -3383,6 +3389,9 @@ function impAiSectionHtml(d,fmt,ai){
   const st=ai&&typeof ai==='object'?ai:{};
   const selProv=String(st.prov||'auto');
   const busy=!!st.busy;
+  const noCopy=(Number(d&&d.summary&&d.summary.deliverables)||0)<=0;
+  const off=noCopy?' disabled aria-describedby="impNoCopy"':'';
+  const why=noCopy?'<span class="imp-ai-note" id="impNoCopy">Nothing to copy yet: the update has no commit-backed deliverables.</span>':'';
   const err=String(st.err||'');
   const res=st.res&&typeof st.res==='object'&&typeof st.res.markdown==='string'&&st.res.markdown.trim()?st.res:null;
   let bar='';
@@ -3392,18 +3401,18 @@ function impAiSectionHtml(d,fmt,ai){
     bar='<div class="imp-aibar" role="region" aria-label="Generate leadership summary with your local AI">'+
       '<span class="imp-aibar-lbl">Use your local AI</span>'+
       '<select id="impAiProv" class="imp-ai-sel" aria-label="Local AI CLI"'+(busy?' disabled':'')+'>'+opts+'</select>'+
-      '<button type="button" class="btn sm primary" data-act="impAiGen"'+(busy?' disabled':'')+'>'+(busy?'<span class="spin" aria-hidden="true"></span>Summarizing\u2026':'Generate AI Summary')+'</button>'+
-      '<button type="button" class="btn sm" data-act="impCopyPrompt">Copy Prompt for '+esc(deskLbl)+'</button>'+
-      '<button type="button" class="btn sm" data-act="impDownload">Download (.md)</button>'+
+      '<button type="button" class="btn sm primary" data-act="impAiGen"'+(busy&&!noCopy?' disabled':'')+off+'>'+(busy?'<span class="spin" aria-hidden="true"></span>Summarizing\u2026':'Generate AI Summary')+'</button>'+
+      '<button type="button" class="btn sm" data-act="impCopyPrompt"'+off+'>Copy Prompt for '+esc(deskLbl)+'</button>'+
+      '<button type="button" class="btn sm" data-act="impDownload"'+off+'>Download (.md)</button>'+why+
       '<span class="imp-ai-note">Auto tries installed headless CLIs (Claude, Grok/Cursor Agent, Windsurf CLI, Codex, Gemini, Ollama) in order with fallback. '+(desk.length?'Detected desktop AI: '+esc(desk.map(p=>p.label).join(', '))+' \u2014 use Copy Prompt to paste straight into chat.':'Or copy/download the prompt for any AI chat.')+'</span></div>';
   }else{
     bar='<div class="imp-aibar" role="region" aria-label="Local AI summary">'+
       '<span class="imp-aibar-lbl">Use your local AI</span>'+
-      '<button type="button" class="btn sm primary" data-act="impCopyPrompt">Copy Prompt for '+esc(deskLbl)+'</button>'+
-      '<button type="button" class="btn sm" data-act="impDownload">Download (.md)</button>'+
+      '<button type="button" class="btn sm primary" data-act="impCopyPrompt"'+off+'>Copy Prompt for '+esc(deskLbl)+'</button>'+
+      '<button type="button" class="btn sm" data-act="impDownload"'+off+'>Download (.md)</button>'+why+
       '<span class="imp-ai-note">'+(desk.length?'Detected desktop AI: '+esc(desk.map(p=>p.label).join(', '))+' (GUI apps do not expose headless print mode \u2014 paste the copied prompt straight into chat, or install a headless CLI like cursor-agent / claude / codex / ollama for 1-click generation).':'No local headless AI CLI detected on PATH. Copy or download the ready-to-use prompt and paste it into Grok Build, Cursor, Windsurf, ChatGPT, or Claude.')+'</span></div>';
   }
-  const errHtml=err?'<div class="state" role="alert"><b>Local AI summary failed</b>'+esc(err)+' <button type="button" class="btn sm" data-act="impAiGen">Retry</button> <button type="button" class="btn sm" data-act="impCopyPrompt">Copy Prompt for '+esc(deskLbl)+'</button></div>':'';
+  const errHtml=err?'<div class="state" role="alert"><b>Local AI summary failed</b>'+esc(err)+' <button type="button" class="btn sm" data-act="impAiGen"'+off+'>Retry</button> <button type="button" class="btn sm" data-act="impCopyPrompt"'+off+'>Copy Prompt for '+esc(deskLbl)+'</button></div>':'';
   let outHtml='';
   if(res){
     const badge=(res.providerLabel||res.provider||'Local AI')+' \u00b7 '+(res.style==='engineering'?'Engineering detail':res.style==='eli5'?'ELI5 (Simple)':'Executive summary')+(res.cached?' \u00b7 cached':'');
@@ -3411,7 +3420,7 @@ function impAiSectionHtml(d,fmt,ai){
       '<div class="imp-ai-head"><h3>AI Leadership Summary</h3><span class="oc-meta-chip">'+esc(badge)+'</span>'+
       '<div class="imp-ai-acts">'+
       '<button type="button" class="btn sm primary" data-act="impAiCopy">Copy AI Summary</button>'+
-      '<button type="button" class="btn sm" data-act="impAiRegen"'+(busy?' disabled':'')+'>Regenerate</button>'+
+      '<button type="button" class="btn sm" data-act="impAiRegen"'+(busy&&!noCopy?' disabled':'')+off+'>Regenerate</button>'+
       '<button type="button" class="btn sm" data-act="impAiClear">Hide</button>'+
       '</div></div>'+
       '<pre class="imp-ai-pre">'+esc(res.markdown)+'</pre></div>';
@@ -3889,7 +3898,7 @@ function tokCacheBlock(d){
 }
 function tokToolBlock(d){
   const t=d.claude.toolOutput||{},rows=(t.tools||[]).map(x=>({n:x.name,v:x.chars,s:x.sharePct,k:x.results}));
-  return '<div class="ins-p"><h3>Tool output volume (Claude)</h3>'+(rows.length?insHBars(rows,r=>r.s+'%, '+insNum(r.v)+' chars'):'<p class="muted small" style="margin:0">No tool results in this range.</p>')+
+  return '<div class="ins-p"><h3>Tool output volume (Claude)</h3>'+(rows.length?insCap('tokTools',rows,5,x=>insHBars(x,r=>r.s+'%, '+insNum(r.v)+' chars')):'<p class="muted small" style="margin:0">No tool results in this range.</p>')+
    '<p class="ins-note" style="margin:10px 0 0">Size in characters of what tools sent back into the conversation, not the content. Share is of all tool output.'+(t.approx?' '+esc(t.approx):'')+' Characters are only a rough guide to tokens.</p></div>';
 }
 function tokOverBlock(d){
@@ -6993,6 +7002,7 @@ document.addEventListener('click',e=>{
     case 'impRetry':IMP.err='';impFetch(false);render();break;
     case 'impFmt':IMP.fmt=(b.dataset.v==='eng'||b.dataset.v==='eli5')?b.dataset.v:'exec';render();break;
     case 'impPrevToggle':IMP.showPrev=!IMP.showPrev;try{localStorage.setItem('paneboard.impPrev',IMP.showPrev?'1':'0')}catch(e){}render();break;
+    case 'insMore':{const k=b.dataset.k||'';INSOPEN[k]=!INSOPEN[k];render();break}
     case 'impCatMore':{const c=b.dataset.c||'';IMP.catsOpen[c]=!IMP.catsOpen[c];render();break}
     case 'impCopy':{const md=impMarkdown(IMP.d,IMP.fmt);if(md)ssCopy(md,IMP.fmt==='eng'?'Engineering detail copied':IMP.fmt==='eli5'?'ELI5 summary copied':'Executive summary copied');else toast('Nothing to copy yet');break}
     case 'impAiGen':impAiRun(false);break;

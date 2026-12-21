@@ -135,5 +135,47 @@ class RenderExclusionTests(unittest.TestCase):
         self.assertNotIn("│", md)
 
 
+class AiOutputSanitiseTests(unittest.TestCase):
+    def test_clean_ai_markdown_strips_but_keeps_structure(self):
+        ai = ("# Weekly Wins\n\n"
+              "## Top Impacts\n"
+              "1. **Payouts dashboard** shipped (thanks %s)\n"
+              "  - nested bullet keeps indent\n"
+              "- Contact: <%s>\n"
+              "┌──┐\n"
+              "│ Lens │\n"
+              '<pasted_content id="7">From: %s\nleaked line two\n</pasted_content>\n'
+              "| Col | Val |\n|---|---|\n| a | 1 |\n"
+              "Done." % (FAKE_A, FAKE_B, FAKE_A))
+        out = imp._clean_ai_markdown(ai)
+        self.assertNotIn("@", out)
+        self.assertNotIn("example", out)
+        self.assertNotIn("pasted_content", out)
+        self.assertNotIn("leaked line two", out)
+        self.assertFalse(any(0x2500 <= ord(ch) <= 0x259F for ch in out))
+        lines = out.split("\n")
+        self.assertEqual(lines[0], "# Weekly Wins")
+        self.assertEqual(lines[1], "")
+        self.assertIn("## Top Impacts", lines)
+        self.assertIn("1. **Payouts dashboard** shipped (thanks", out)
+        self.assertIn("  - nested bullet keeps indent", lines)
+        self.assertIn("- Contact:", lines)
+        self.assertIn("| Col | Val |", lines)
+        self.assertIn("|---|---|", lines)
+        self.assertEqual(lines[-1], "Done.")
+        self.assertNotIn("\n\n\n", out)
+
+    def test_cli_error_snippet_never_shows_paste_or_email(self):
+        err = '<pasted_content id="1">\nuser %s secret body\n</pasted_content>\nboom: bad flag for %s' % (FAKE_A, FAKE_B)
+        msg = imp._summarize_cli_error("claude", 2, err)
+        self.assertNotIn("@", msg)
+        self.assertNotIn("secret body", msg)
+        self.assertIn("boom: bad flag for", msg)
+
+    def test_sanitize_share_markdown_empty(self):
+        self.assertEqual(imp.sanitize_share_markdown(None), "")
+        self.assertEqual(imp.sanitize_share_markdown(FAKE_A + "\n──\n"), "")
+
+
 if __name__ == "__main__":
     unittest.main()

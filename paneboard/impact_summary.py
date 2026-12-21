@@ -239,8 +239,8 @@ MIN_PROMPT_TITLE_CHARS = 12
 _PLACEHOLDER_TITLES = frozenset(("", "untitled update", "(no prompt text)"))
 
 
-def sanitize_share_text(text):
-    """Remove pasted-content blocks/tags, box-drawing chars and email addresses; collapse whitespace."""
+def _strip_share_unsafe(text):
+    """Removal step only (pasted blocks/tags, box chars, emails); keeps newlines and indentation."""
     s = text or ""
     if not s:
         return ""
@@ -249,8 +249,30 @@ def sanitize_share_text(text):
     s = _PASTED_CLOSE_RE.sub(" ", s)
     s = _BOX_CHARS_RE.sub(" ", s)
     s = _EMAIL_RE.sub(" ", s)
-    s = _EMPTY_BRACKETS_RE.sub(" ", s)
-    return re.sub(r"\s+", " ", s).strip()
+    return _EMPTY_BRACKETS_RE.sub(" ", s)
+
+
+def sanitize_share_text(text):
+    """Remove pasted-content blocks/tags, box-drawing chars and email addresses; collapse whitespace."""
+    return re.sub(r"\s+", " ", _strip_share_unsafe(text)).strip()
+
+
+def sanitize_share_markdown(text):
+    """Multi-line variant for AI output: same removals, but headings/bullets/newlines survive.
+
+    Whole-text pass first so multi-line pasted blocks go entirely; then per line: trailing space
+    trimmed, internal space runs collapsed (indentation kept), repeated blank lines collapsed.
+    """
+    raw = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    out = []
+    for ln in _strip_share_unsafe(raw).split("\n"):
+        ln = re.sub(r"(?<=\S)[ \t]{2,}", " ", ln).rstrip()
+        if not ln.strip():
+            if out and out[-1] == "":
+                continue
+            ln = ""
+        out.append(ln)
+    return "\n".join(out).strip("\n")
 
 
 def is_conversational_title(title):
@@ -1032,7 +1054,7 @@ def detect_desktop_ai_apps(which_fn=None):
 
 def _clean_ai_markdown(text, safe_fn=None):
     """Redact secrets and scrub absolute filesystem paths from AI output while preserving Markdown."""
-    raw = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    raw = sanitize_share_markdown(text).strip()
     if len(raw) > AI_MAX_OUTPUT_CHARS:
         raw = raw[:AI_MAX_OUTPUT_CHARS].rstrip() + "\n..."
     out_lines = []
@@ -1139,6 +1161,7 @@ def _summarize_cli_error(provider, returncode, stderr_text, stdout_text=""):
     """Turn a local CLI stderr/stdout failure into a safe, redacted, actionable 1-line hint."""
     raw = ((stderr_text or "").strip() or (stdout_text or "").strip())
     low = raw.lower()
+    raw = sanitize_share_markdown(raw)  # multi-line pasted blocks / emails never become the snippet
     if any(k in low for k in ("not logged in", "login", "unauthorized", "401", "api key", "api_key", "authenticate", "credentials", "sign in")):
         hint = "Sign in to %s first (or copy the prompt into Grok Build / Cursor / Windsurf)." % provider
         return "The local %s CLI is not signed in or missing credentials (exit %d). %s" % (provider, returncode, hint)

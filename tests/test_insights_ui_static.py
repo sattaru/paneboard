@@ -58,6 +58,19 @@ class InsightsUiStatic(unittest.TestCase):
         self.assertIn("Nothing to copy yet", HTML)
         self.assertIn(" in update'", HTML)
 
+    def test_empty_update_disables_ai_actions(self):
+        body = fn_body("impAiSectionHtml")
+        self.assertIn('id="impNoCopy"', body)
+        for act in ("impAiGen", "impCopyPrompt", "impDownload", "impAiRegen"):
+            for tag in re.findall(r'data-act="' + act + r'".{0,60}', body):
+                self.assertIn("off+", tag, tag)
+
+    def test_long_lists_are_capped_with_toggle(self):
+        for key, cap in (("allProj", 5), ("clTools", 5), ("agyRepos", 5), ("agyTools", 5), ("repoCmp", 4), ("tokTools", 5)):
+            self.assertRegex(HTML, r"insCap\('%s',\w+,%d," % (key, cap))
+        self.assertIn("case 'insMore':", HTML)
+        self.assertIn('data-fk="insm-', fn_body("insCap"))
+
     def test_preview_default_closed_and_category_cap(self):
         self.assertIn("showPrev:false", HTML)
         self.assertIn("paneboard.impPrev", HTML)
