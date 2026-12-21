@@ -2101,6 +2101,14 @@ function allToolsInsSection(){
   return '<section class="card s12" aria-labelledby="hAllTools"><div class="ins-head"><h2 id="hAllTools">All AI tools activity<span class="sub"><a href="#/sessions">Open Sessions</a></span></h2></div>'+
     '<p class="ins-note">Combined read-only session overview across Grok Build, Codex, Cursor, Claude Code, agy, Gemini CLI, and Copilot.</p>'+inner+'</section>';
 }
+const INSTAB={tab:'repo'};
+try{if(localStorage.getItem('paneboard.insTab')==='general')INSTAB.tab='general'}catch(e){}
+function insTabsHtml(){
+  const on=INSTAB.tab==='general'?'general':'repo';
+  return '<div class="s12"><div class="tabs ss-subtabs" role="group" aria-label="Insights view">'+
+    '<button type="button" data-act="insTab" data-t="repo" data-fk="ins-repo" aria-pressed="'+(on==='repo')+'">Repo insights</button>'+
+    '<button type="button" data-act="insTab" data-t="general" data-fk="ins-gen" aria-pressed="'+(on==='general')+'">General insights</button></div></div>';
+}
 function vInsights(){
   const L=S.focusLog,mx=Math.max(...L)+2,W=480,H=210,l=34,b=30,pw=W-l-26,ph=H-b-16;
   const pts=L.map((v,i)=>[l+i*pw/(L.length-1),16+ph-(v/mx)*ph]);
@@ -2115,11 +2123,12 @@ function vInsights(){
   const counts=liveProjects().map(p=>({p,n:S.tasks.filter(t=>t.project===p.id).length})).filter(x=>x.n);{const np=liveTasks().filter(t=>!S.projects.some(p=>p.id===t.project)).length;if(np)counts.push({p:proj(''),n:np})}const rawTot=counts.reduce((a,x)=>a+x.n,0),tot=rawTot||1,R=60,C=2*Math.PI*R;let off=0;
   const donut='<svg viewBox="0 0 160 160" role="img" aria-label="Tasks by project: '+(rawTot?counts.map(x=>x.p.name+' '+x.n).join(', '):'0 tasks')+'"><circle cx="80" cy="80" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="22"/><g transform="rotate(-90 80 80)">'+(rawTot?counts.map(x=>{const len=x.n/tot*C,s='<circle cx="80" cy="80" r="'+R+'" fill="none" stroke="'+x.p.color+'" stroke-width="22" stroke-dasharray="'+Math.max(0,len-2).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>';off+=len;return s}).join(''):'')+'</g><text x="80" y="78" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">'+rawTot+'</text><text x="80" y="96" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--muted)">tasks</text></svg>';
   const done=liveTasks().filter(t=>t.done).length;
-  return '<h2 class="sr">Insights</h2><div class="grid">'+raSection()+impSection()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
+  if(INSTAB.tab!=='general')return '<h2 class="sr">Insights</h2><div class="grid">'+insTabsHtml()+raSection()+impSection()+repoSection()+'</div>';
+  return '<h2 class="sr">Insights</h2><div class="grid">'+insTabsHtml()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
    '<section class="card s5" aria-labelledby="hBp"><h2 id="hBp">Tasks by project</h2><div class="donutwrap">'+donut+'<ul class="list" style="flex:1;min-width:130px">'+(counts.length?counts.map(x=>'<li class="row" style="padding:4px 0"><i class="dot" style="--c:'+x.p.color+'"></i><div class="t"><b>'+esc(x.p.name)+'</b></div><span class="small muted">'+x.n+'</span></li>').join(''):'<li class="empty" style="padding:10px 4px;text-align:left">No tasks yet.<div style="margin-top:8px"><a class="btn sm" href="#/tasks">Go to Tasks</a></div></li>')+'</ul></div></section>'+
    '<div class="chips"><div class="chip" style="--c:var(--mint)"><span class="ico">'+ic('check')+'</span><div><b>'+Math.round(done/Math.max(1,liveTasks().length)*100)+'%</b><span>Completion rate</span></div></div>'+
    '<div class="chip" style="--c:var(--accent)"><span class="ico">'+ic('clock')+'</span><div><b>'+(L.reduce((a,b)=>a+b,0)/L.length).toFixed(1)+'h</b><span>Average focus per week</span></div></div>'+
-   '<div class="chip" style="--c:var(--rose)"><span class="ico">'+ic('alert')+'</span><div><b>'+liveTasks().filter(isOver).length+'</b><span>Overdue now</span></div></div></div>'+allToolsInsSection()+budSection()+usageSection()+insSection()+agySection()+repoSection()+tokSection()+'</div>';
+   '<div class="chip" style="--c:var(--rose)"><span class="ico">'+ic('alert')+'</span><div><b>'+liveTasks().filter(isOver).length+'</b><span>Overdue now</span></div></div></div>'+allToolsInsSection()+budSection()+usageSection()+insSection()+agySection()+tokSection()+'</div>';
 }
 
 function vTeam(){return teamHtml()}
@@ -6948,6 +6957,7 @@ document.addEventListener('click',e=>{
     case 'insRetry':INS.err='';insFetch();render();break;
     case 'ssRetryDetail':{const r=ssRoute();if(r)ssLoadDetail(r,true);render();break}
     case 'ssSrc':SS.src=b.dataset.v||'';render();break;
+    case 'insTab':INSTAB.tab=b.dataset.t==='general'?'general':'repo';try{localStorage.setItem('paneboard.insTab',INSTAB.tab)}catch(e){}render();break;
     case 'ssTab':SS.tab=b.dataset.t==='outcomes'?'outcomes':'transcripts';if(SS.tab==='outcomes')ocEnsure();render();break;
     case 'ocRefresh':ocFetch(true);break;
     case 'ocRetry':OC.error='';ocFetch(false);render();break;

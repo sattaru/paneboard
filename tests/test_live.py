@@ -111,6 +111,55 @@ class LiveFeedTest(unittest.TestCase):
         self.assertEqual((s["status"], s["progress"], s["outcome"], s["commits"], s["repoId"]), ("unfinished", 75, "unmerged", 3, "r1234567890"))
 
 
+class StructuredAskTest(unittest.TestCase):
+    def test_build_asks_keeps_header_options_and_multi(self):
+        info = {"ask_questions": [
+            {"question": "Pick one? " + "y" * 300, "header": "Scope", "multi": False,
+             "options": ["Dev", "Prod"], "optionDetails": [{"label": "Dev", "description": "dev only"}, {"label": "Prod", "description": ""}]},
+            {"question": "Which?", "header": "Tasks", "multi": True, "options": ["A"]},
+        ]}
+        asks = live.build_asks(info, lambda text, n: str(text)[:n])
+        self.assertEqual(len(asks), 2)
+        self.assertEqual(asks[0]["header"], "Scope")
+        self.assertFalse(asks[0]["multi"])
+        self.assertGreater(len(asks[0]["question"]), 190)  # not cut at the old 190-char limit
+        self.assertEqual([o["label"] for o in asks[0]["options"]], ["Dev", "Prod"])
+        self.assertEqual(asks[0]["options"][0]["description"], "dev only")
+        self.assertTrue(asks[1]["multi"])
+        self.assertEqual(asks[1]["options"], [{"label": "A", "description": ""}])
+
+    DECISIONS = (
+        "The board is above.\n\nDecisions I need from you\n"
+        "1. T4 latency.\n   - My recommendation: retry only fast failures.\n   - Alternatives: cap at 2 attempts.\n"
+        "2. Prod for #2263. Cherry-pick 844e4a6e to main, which auto-deploys prod.\n"
+        "3. Bokun timeout (T5). I recommend not raising it. Do you still want it raised?\n"
+        "4. Ops access for prod pm2 and heap.\n\n"
+        "Not green on dev yet. The board is at C:\\board.md."
+    )
+
+    def test_plain_text_decision_list_needs_you_and_is_extracted(self):
+        info = {"pending": [], "text": self.DECISIONS, "last": "reply"}
+        self.assertEqual(live.status_of(30, info), "needs_you")   # recent file write must not hide it as "working"
+        self.assertEqual(live.status_of(5000, info), "needs_you")
+        items = live.decision_items(self.DECISIONS)
+        self.assertEqual(len(items), 4)
+        self.assertIn("My recommendation", items[0])
+        self.assertTrue(items[1].startswith("Prod for #2263"))
+        asks = live.build_asks({"ask_questions": [], "text": self.DECISIONS}, lambda t, n: str(t)[:n])
+        self.assertEqual([a["header"] for a in asks], ["Decision 1", "Decision 2", "Decision 3", "Decision 4"])
+        qs, _ = live.extract_questions({"ask_questions": [], "text": self.DECISIONS}, lambda t, n: str(t)[:n])
+        self.assertEqual(len(qs), 4)
+
+    def test_no_decision_heading_is_not_needs_you(self):
+        info = {"pending": [], "text": "Done. All tests pass and the change is merged.", "last": "reply"}
+        self.assertEqual(live.decision_items(info["text"]), [])
+        self.assertNotEqual(live.status_of(5000, info), "needs_you")
+
+    def test_build_asks_empty_and_bad_input(self):
+        self.assertEqual(live.build_asks({}, lambda t, n: t), [])
+        self.assertEqual(live.build_asks({"ask_questions": ["x", {"question": ""}]}, lambda t, n: t), [])
+
+
 class LiveUiStaticTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

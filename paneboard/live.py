@@ -53,10 +53,60 @@ WAITING_RE = re.compile(
     r"\bsay\s+[\"'](?:merge|push|yes|go|signed\s+in)[\"']|"
     r"tell\s+me\s+to\s+|"
     r"go\s+with\s+that|"
-    r"which\s+one\s+would\s+you"
+    r"which\s+one\s+would\s+you|"
+    r"decisions?\s+(?:i\s+)?need\s+from\s+you|"
+    r"i\s+need\s+(?:from\s+you|your\s+(?:call|decisions?))"
     r")",
     re.I,
 )
+# A heading that introduces a numbered list of things the user must decide. It can sit well above the end of the message.
+DECISIONS_HDR_RE = re.compile(
+    r"(?:decisions?|questions?)\s+(?:i\s+)?need\s+(?:from\s+you|your\s+(?:answers?|decisions?|input))|"
+    r"need\s+your\s+(?:answers?|decisions?|input)|waiting\s+on\s+you",
+    re.I,
+)
+_DECISION_LINE_RE = re.compile(r"^\s*(\d{1,2})[.)]\s+(\S.*)$")
+
+
+def decision_items(text, limit=4, max_chars=700):
+    """Numbered decisions under a 'Decisions I need from you' style heading, each with its indented follow-up lines."""
+    raw = str(text or "")
+    m = None
+    for m in DECISIONS_HDR_RE.finditer(raw):
+        pass
+    if m is None:
+        return []
+    items = []
+    cur = None
+    for line in raw[m.end():].splitlines():
+        dm = _DECISION_LINE_RE.match(line)
+        if dm:
+            if cur is not None:
+                items.append(cur)
+            cur = [dm.group(2).strip()]
+            continue
+        if cur is None:
+            continue
+        stripped = line.strip()
+        if not stripped:
+            items.append(cur)
+            cur = None
+            if len(items) >= limit:
+                break
+            continue
+        if line[:1] in (" ", "\t") or stripped[:1] in ("-", "*", "\u2022"):
+            cur.append(stripped)
+        else:
+            items.append(cur)
+            cur = None
+    if cur is not None:
+        items.append(cur)
+    out = []
+    for it in items[:limit]:
+        body = re.sub(r"\s+", " ", " ".join(it)).strip()
+        if body:
+            out.append(body[:max_chars])
+    return out
 UNFINISHED_RE = re.compile(
     r"(?:"
     r"not\s+committed\s+yet|"
@@ -476,6 +526,10 @@ def _strip_md(s):
 def build_asks(info, safe_text):
     """Full structured questions for the UI: each question with its own short header, options and multi-select flag."""
     out = []
+    if not (info.get("ask_questions") or []):
+        for n, item in enumerate(decision_items(info.get("text")), 1):
+            out.append({"question": safe_text(_strip_md(item), 700), "header": "Decision %d" % n, "multi": False, "options": []})
+        return out
     for q in (info.get("ask_questions") or [])[:4]:
         if not isinstance(q, dict):
             continue
@@ -532,6 +586,12 @@ def extract_questions(info, safe_text):
     if questions:
         return questions, suggestions
 
+    # 1b. A numbered "Decisions I need from you" list in the reply text
+    for n, item in enumerate(decision_items(info.get("text")), 1):
+        add_q("%d. %s" % (n, item))
+    if questions:
+        return questions, suggestions
+
     # 2. Extract from assistant reply text
     tail = str(info.get("text") or "").strip()[-1500:]
     if not tail:
@@ -580,7 +640,7 @@ def status_of(age, info, outcome=None):
     if any(n in ASKING_TOOLS for n in info["pending"]):
         return "needs_you"
     tail = (info["text"] or "").strip()[-400:]
-    asks = tail.endswith("?") or bool(WAITING_RE.search(tail))
+    asks = tail.endswith("?") or bool(WAITING_RE.search(tail)) or bool(decision_items(info["text"] or ""))
     if age <= WORKING_SECS:
         if info["last"] == "reply" and asks:
             return "needs_you"

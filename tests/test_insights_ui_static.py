@@ -27,7 +27,15 @@ class InsightsUiStatic(unittest.TestCase):
         self.assertIn("const INS={days:7,", HTML)
 
     def test_sections_wired_in_order(self):
-        self.assertIn("+usageSection()+insSection()+agySection()+repoSection()+tokSection()+", HTML)
+        # General tab keeps its order; the repo sections moved to their own tab.
+        self.assertIn("+usageSection()+insSection()+agySection()+tokSection()+", HTML)
+        self.assertIn("insTabsHtml()+raSection()+impSection()+repoSection()+", HTML)
+
+    def test_insights_has_repo_and_general_tabs(self):
+        self.assertIn('data-act="insTab" data-t="repo"', HTML)
+        self.assertIn('data-act="insTab" data-t="general"', HTML)
+        self.assertIn("case 'insTab':", HTML)
+        self.assertIn("paneboard.insTab", HTML)
 
     def test_staggered_and_coalesced_fetches(self):
         for ensure in ("usgEnsure", "tokEnsure"):
