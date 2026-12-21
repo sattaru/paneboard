@@ -2663,7 +2663,7 @@ function ssChatStatus(r){
 function ssBannerHtml(r){
   const ls=askSessionById(r.id),tg=ssTermTarget(r);
   if(tg.t)return '<div class="ss-banner ok" role="note"><b>Connected to a Paneboard terminal.</b> Your message is typed straight into <code>'+esc(tg.t.label||'Claude')+'</code> ('+esc(tg.t.repo)+'), the same terminal the session is running in.</div>';
-  const active=!!(SS.d&&SS.d.session&&SS.d.session.active)||!!(ls&&(ls.status==='working'||ls.status==='needs_you'));
+  const active=(!r.fromLive&&!!(SS.d&&SS.d.session&&SS.d.session.active))||!!(ls&&(ls.status==='working'||ls.status==='needs_you'));
   if(!active)return '';
   if(tg.n>1)return '<div class="ss-banner" role="note"><b>'+tg.n+' Paneboard Claude terminals are open in this repo, so Paneboard cannot tell which one is this session.</b> Messages here run a separate background <code>claude --resume</code> and will not appear in a terminal. Close the extra terminals to connect.</div>';
   return '<div class="ss-banner" role="note"><b>This session is open in a terminal Paneboard does not control.</b> Messages sent here run a separate background <code>claude --resume</code> and will <u>not</u> appear in that terminal, and its own prompt keeps waiting. To reply into the live terminal, answer there, or start it with <code>paneboard wrap claude</code> (terminals must be enabled).</div>';
@@ -8030,7 +8030,7 @@ function lvReplyBox(s,showQuick){
   if(running)stHtml='<div class="lv-rst run" role="status"><span class="spin" aria-hidden="true"></span>Sending to '+esc(toolLbl)+'…'+(rs&&rs.sent?' <em>'+esc(rs.sent)+'</em>':'')+'</div>';
   else if(errMsg)stHtml='<div class="lv-rst err" role="alert">'+esc(errMsg)+'</div>';
   else if(rs&&rs.status==='done')stHtml='<div class="lv-rst ok" role="status">'+(rs.reply?esc(rs.reply):'Reply delivered')+'</div>';
-  return '<div class="lv-reply" data-lv-box="1">'+askHtml+qChips+
+  return '<div class="lv-reply" data-lv-box="1">'+ssBannerHtml({id:s.id,fromLive:true})+askHtml+qChips+
     '<div class="lv-rrow"><label class="sr" for="lvIn-'+esc(id)+'">Send reply or command to '+esc(s.title)+'</label>'+
     '<textarea id="lvIn-'+esc(id)+'" class="lv-in" rows="2" maxlength="8000" data-lv-in="s" data-id="'+esc(id)+'" data-source="'+esc(src)+'" placeholder="Reply to '+esc(toolLbl)+' · Enter to send"'+(running?' disabled':'')+'>'+esc(draft)+'</textarea>'+
     '<button type="button" class="btn sm primary" data-lv="sendReply" data-kind="s" data-source="'+esc(src)+'" data-id="'+esc(id)+'"'+(running?' disabled':'')+'>'+(running?'Sending…':'Send')+'</button></div>'+stHtml+'</div>';
@@ -9294,6 +9294,21 @@ function lvAssignRepoProj(repoName,pid){
   toast(target?('Assigned '+projRepoDisp(repoName)+' to '+target.name):('Unassigned '+projRepoDisp(repoName)));
 }
 function lvSendReply(kind,id,rawText,token,source){
+  if(kind==='s'&&typeof ssTermTarget==='function'){
+    const tg=ssTermTarget({id});
+    const key='s:'+id,text=String(rawText!=null?rawText:(LV.drafts[key]||'')).trim();
+    if(tg.t&&text){
+      const tk='t:'+tg.t.id;
+      LV.sending[key]=true;LV.replyErr[key]='';LV.drafts[tk]=text;lvPatch();
+      return Promise.resolve(lvSendReplyCore('t',tg.t.id,text,token)).then(()=>{
+        if(!LV.drafts[tk])LV.drafts['s:'+id]='';
+        LV.replyErr['s:'+id]=LV.replyErr[tk]||'';
+      }).finally(()=>{delete LV.sending['s:'+id];lvPatch()});
+    }
+  }
+  return lvSendReplyCore(kind,id,rawText,token,source);
+}
+function lvSendReplyCore(kind,id,rawText,token,source){
   if(!id)return Promise.resolve();
   const key=kind+':'+id;
   const text=String(rawText!=null?rawText:(LV.drafts[key]||'')).trim();
