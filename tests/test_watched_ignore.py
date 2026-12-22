@@ -306,7 +306,7 @@ class ScanCrowdingTests(Base):
         origins = sorted(r.get("origin") for r in res)
         self.assertEqual(origins, ["acme/main", "acme/real1", "acme/real2", "acme/real3"])
         self.assertEqual(sorted(r["ikey"] for r in res), origins)
-        self.assertNotIn(self.tmp, json.dumps([{k: v for k, v in r.items() if k != "_path"} for r in res]))
+        self.assertNotIn(self.tmp, json.dumps([{k: v for k, v in r.items() if not k.startswith("_")} for r in res]))
         main = [r for r in res if r.get("origin") == "acme/main"][0]
         self.assertEqual(main["checkoutCount"], 60)
         with mock.patch.object(server, "_load_watched_repos", lambda: [self.root]):

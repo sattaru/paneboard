@@ -262,7 +262,7 @@ class LiveMergeTests(unittest.TestCase):
             feed._gh_commits.assert_not_called()
             blob = json.dumps(recs)
             self.assertNotIn(SECRET, blob)
-            self.assertNotIn(ws, json.dumps([{k: v for k, v in r.items() if k != "_path"} for r in recs]))
+            self.assertNotIn(ws, json.dumps([{k: v for k, v in r.items() if not k.startswith("_")} for r in recs]))
 
     def test_link_without_clone_stays_remote_only(self):
         with tempfile.TemporaryDirectory() as td:

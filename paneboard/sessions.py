@@ -1087,7 +1087,8 @@ def build_env(adapter_keys=(), extra_keys=(), source=None, pipe_mode=False):
     """Minimal child environment: base keys + adapter/config allowlisted keys. Values never leave the server."""
     src = os.environ if source is None else source
     want = list(BASE_ENV_KEYS) + (list(WINDOWS_ENV_KEYS) if IS_WINDOWS else []) + list(adapter_keys) + list(extra_keys)
-    want_u = {k.upper() for k in want if isinstance(k, str) and ENV_KEY_RE.match(k.replace("(X86)", ""))}
+    valid = [k for k in want if isinstance(k, str) and ENV_KEY_RE.match(k.replace("(X86)", ""))]
+    want_u = {k.upper() for k in valid} | set(valid)  # exact names too: no_proxy is not NO_PROXY on POSIX
     env = {}
     for k, v in src.items():
         if (k.upper() if IS_WINDOWS else k) in want_u or k in want_u:
