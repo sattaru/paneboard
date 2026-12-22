@@ -9,7 +9,10 @@ secret"; an int means "only that group is the secret" (the key name / flag befor
 import re
 
 # Lookbehind instead of \b so "xxxxAKIA..." and "srv-sk-ant-..." still match, but "task-abc" does not.
-_NB = r"(?<![A-Za-z0-9])"
+# JSON-escaped text carries a literal backslash + n/t/r before the next word ("\\nghp_..."): that "n" is a separator, not
+# part of the word, so a backslash-n/t/r before the secret also counts as a boundary.
+_NB = r"(?:(?<![A-Za-z0-9])|(?<=\\[ntr]))"
+_BB = r"(?:\b|(?<=\\[ntr]))"
 
 # Values after a secret-sounding key name that are not secrets (see the KEY=value entry of SECRET_RES).
 _VEND = r"(?=[\s\"',;&]|\Z)"
@@ -27,14 +30,16 @@ SECRET_RES = [
     (re.compile(_NB + r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{8,}|" + _NB + r"github_pat_[A-Za-z0-9_]{8,}"), None),
     (re.compile(r"(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])"), None),
     (re.compile(_NB + r"xox[abprse]-[A-Za-z0-9-]{6,}"), None),
+    (re.compile(_NB + r"xapp-[A-Za-z0-9-]{8,}"), None),
     (re.compile(_NB + r"AIza[0-9A-Za-z_-]{30,}"), None),
+    (re.compile(_NB + r"hf_[A-Za-z0-9]{30,}"), None),
     (re.compile(_NB + r"glpat-[A-Za-z0-9_-]{16,}"), None),
     (re.compile(_NB + r"npm_[A-Za-z0-9]{30,}"), None),
     (re.compile(_NB + r"pypi-[A-Za-z0-9_-]{16,}"), None),
     (re.compile(_NB + r"(?:whsec|rk_live|sk_live|tok_live)_[A-Za-z0-9]{8,}"), None),
     (re.compile(_NB + r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), None),
-    (re.compile(r"(?i)\b(bearer\s{1,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
-    (re.compile(r"(?i)\b(authorization\s{0,32}:\s{0,32}(?:basic|token|digest|bearer)?\s{0,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
+    (re.compile(r"(?i)" + _BB + r"(bearer\s{1,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
+    (re.compile(r"(?i)" + _BB + r"(authorization\s{0,32}:\s{0,32}(?:basic|token|digest|bearer)?\s{0,32})([A-Za-z0-9._~+/=-]{8,})"), 2),
     # URL userinfo password: scheme://user:PASSWORD@host
     (re.compile(r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,31}://[^/\s:@]{1,256}:)([^@\s/]{1,512})(?=@)"), 2),
     # mysql -pSECRET / mysqldump -pSECRET / sshpass -p SECRET (the -p<pw> style)
@@ -48,14 +53,14 @@ SECRET_RES = [
     # The value is not masked when it is a boolean / null word or a path (api_key_found: false, PWD=/c/Repo), or a
     # plain number after a token-count name (tokens: 1234, max_tokens=4096). A number after password / secret stays masked.
     (re.compile(r"(?i)((?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|(?P<tk>token))[A-Za-z0-9_.-]{0,64})"
-                r"(\s{0,16}[=:]\s{0,16})(?!(?(tk)" + _NUM + r"|(?!))" + _VEND + r"|" + _BENIGN + r")"
-                r"(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)"), 4),
+                r"([\"']?\s{0,16}[=:]\s{0,16})(?!(?(tk)" + _NUM + r"|(?!))" + _VEND + r"|" + _BENIGN + r")"
+                r"(\"[^\"\n]*\"|'[^'\n]*'|(?:[^\s\"',;&\\]|\\(?![ntr]))+)"), 4),
 ]
 
 # Text that starts a secret but may not be complete yet (used to hold a streamed partial word back).
 AWS_KEY_PREFIXES = ("AKIA", "ASIA")
 SECRET_PREFIX = re.compile(
-    _NB + r"(?:(?:ghp|gho|ghu|ghs|ghr)_|github_pat_|sk-|(?:sk|rk|pk)_|xox[abprse]-|glpat-|npm_|pypi-|whsec_|eyJ)"
+    _NB + r"(?:(?:ghp|gho|ghu|ghs|ghr)_|github_pat_|sk-|(?:sk|rk|pk)_|xox[abprse]-|xapp-|hf_|glpat-|npm_|pypi-|whsec_|eyJ)"
     r"|(?<![A-Z0-9])(?:AKIA|ASIA)[0-9A-Z]{0,16}\Z|" + _NB + r"AIza|-----BEGIN"
     r"|(?i:(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)[A-Za-z0-9_.-]{0,64}\s{0,16}[=:])")
 
