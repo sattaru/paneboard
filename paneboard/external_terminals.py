@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-from . import redact_patterns
+from . import providers, redact_patterns
 
 IS_WINDOWS = sys.platform.startswith("win")
 CACHE_TTL = 5.0
@@ -33,11 +33,8 @@ EXTERNAL_NOTE = (
 
 # Canonical executable basename -> (label, kind)
 RECOGNISED = {
-    # Agents
-    "claude": ("Claude Code", "agent"),
-    "codex": ("Codex", "agent"),
-    "gemini": ("Gemini CLI", "agent"),
-    "agy": ("agy", "agent"),
+    # Agents come from the provider table (paneboard/providers.py).
+    **providers.agent_commands(),
     # Shells
     "pwsh": ("PowerShell", "shell"),
     "powershell": ("Windows PowerShell", "shell"),
@@ -49,14 +46,15 @@ RECOGNISED = {
 
 # Shells started by these are tool/automation helpers (an agent's tool shell, a browser
 # extension's native-messaging host, an MCP or dev server), not terminals a person opened.
-HELPER_PARENTS = frozenset({
-    "claude", "codex", "gemini", "agy",
+HELPER_PARENTS = frozenset(set(providers.agent_commands()) | {
     "chrome", "msedge", "firefox", "brave", "opera", "vivaldi",
     "node", "npm", "npx", "python", "python3", "pythonw",
 })
 
 _SHELLS = frozenset(name for name, (_label, kind) in RECOGNISED.items() if kind == "shell")
 _AGENTS = frozenset(name for name, (_label, kind) in RECOGNISED.items() if kind == "agent")
+# Agents whose name could be an ordinary executable: listed only inside a shell tab.
+_WEAK_AGENTS = providers.weak_commands()
 # Launchers that can sit between a tab's shell and the agent running in it.
 _LAUNCHERS = _SHELLS | {"node", "npm", "npx", "python", "python3", "pythonw"}
 
@@ -576,6 +574,8 @@ def _one_per_tab(procs):
                 if aname in _SHELLS:
                     hidden.add(apid)  # the tab this agent runs in
                     host_of.setdefault(pid, apid)
+            if name in _WEAK_AGENTS and pid not in host_of:
+                hidden.add(pid)  # no shell tab above it (editor/browser/helper child): not a terminal
     return hidden, host_of
 
 

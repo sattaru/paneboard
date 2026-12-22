@@ -32,6 +32,28 @@ The id `shell` picks a default: `pwsh`, then `powershell`, then `cmd` on Windows
 
 `AGY_PROMPTS` and the Claude select-dialog footer (`Enter to confirm · Esc to cancel`) come from real output; agy's tool-approval wording was not observed. The other prompt regexes (`CLAUDE_PROMPTS`, `CODEX_PROMPTS`, `GEMINI_PROMPTS`) were written from memory of each tool's confirmation wording and may not match current versions. Override or add patterns per adapter with `terminals.promptPatterns`. A session whose prompt is not recognised shows `idle`, not `waiting`.
 
+## Detected agent CLIs
+
+External terminals ([terminals.md](terminals.md)) are recognised from one table in `paneboard/providers.py`, by exact process image name (case-insensitive, without `.exe`). Detection only lists the process; it never reads command lines. Transcripts are read for Claude Code, Codex, Cursor and agy only.
+
+| Key | Label | Process name | Listed when |
+| --- | --- | --- | --- |
+| `claude` | Claude Code | `claude` | always |
+| `codex` | Codex | `codex` | always |
+| `gemini` | Gemini CLI | `gemini` | always |
+| `agy` | agy | `agy` | always |
+| `copilot` | GitHub Copilot CLI | `copilot` | always |
+| `opencode` | OpenCode | `opencode` | always |
+| `kiro` | Kiro | `kiro-cli` | always |
+| `qwen` | Qwen Code | `qwen` | always |
+| `grok` | Grok | `grok` | always |
+| `cursor-agent` | Cursor Agent | `cursor-agent` | always |
+| `amp` | Amp | `amp` | weak: only inside a shell tab |
+| `droid` | Factory Droid | `droid` | weak: only inside a shell tab |
+| `kimi` | Kimi | `kimi` | weak: only inside a shell tab |
+
+A weak entry has a short name that could be an ordinary program. It is listed only when its parent chain, through shells and `node`/`npm`/`npx`/`python` launchers, reaches a shell; a process started by an editor, browser or helper alone is not listed. Names such as `amp-helper` or `ampere` never match.
+
 ## Add a generic CLI adapter in config
 
 Add to `paneboard.config.json`, then restart:
