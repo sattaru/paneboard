@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 from . import safety
+from .stop_reason import classify as classify_stop, looks_like_error_reply
 
 WINDOW_SECS = 24 * 3600
 WORKING_SECS = 90
@@ -178,6 +179,32 @@ def _prefer_compact_transcript(path):
     return path
 
 
+def _result_error_text(results):
+    """Tail of the text of failed tool_result blocks (raw; only ever classified, never shown)."""
+    parts = []
+    for b in results:
+        if not b.get("is_error"):
+            continue
+        c = b.get("content")
+        if isinstance(c, list):
+            c = " ".join(x.get("text", "") for x in c if isinstance(x, dict) and isinstance(x.get("text"), str))
+        if isinstance(c, str):
+            parts.append(c[-1500:])
+    return "\n".join(parts)[-1500:]
+
+
+def stop_reason_for(status, info):
+    """Label for why a not-working session stopped, from its last reply or failed tool result. None if unknown."""
+    if status == "working" or not isinstance(info, dict):
+        return None
+    last = info.get("last")
+    text = info.get("err") if last == "tool_result" else info.get("text") if last == "reply" else ""
+    if last == "reply" and not looks_like_error_reply(text):
+        return None
+    hit = classify_stop(text or "")
+    return hit["label"] if hit else None
+
+
 def parse_tail(path, size):
     """Events from the end of one transcript. Text is raw here; the caller redacts what it returns."""
     off = max(0, size - TAIL_BYTES)
@@ -221,11 +248,13 @@ def parse_tail(path, size):
                 out["last"] = "interrupted"
             elif results:
                 out["last"] = "tool_result"
+                out["err"] = _result_error_text(results)
             elif text and not text.startswith("<"):
                 pending.clear()
                 ask_pending.clear()
                 out["last"], out["prompt"] = "prompt", text
             continue
+        out["err"] = ""
         ts = _ts(o.get("timestamp"))
         usage = m.get("usage")
         if isinstance(usage, dict):  # one message spans several lines; the id keeps it counted once
@@ -1809,6 +1838,9 @@ class LiveFeed:
                     "files": len(touched), "subagents": subs, "tool": ", ".join(info["pending"])[:60],
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
+                sr = stop_reason_for(status, info)
+                if sr:
+                    sessions[-1]["stopReason"] = sr
                 inspect_agents.append({
                     "id": sid, "provider": "claude", "title": sessions[-1]["title"],
                     "cwd": str(info.get("cwd") or ""), "projectDir": "",
@@ -1835,6 +1867,7 @@ class LiveFeed:
                 repo_label = self.safe_text(_repo_name(raw_cwd, "agy"), 60)
                 rid = _match(raw_cwd, repo_label)
                 n_calls, n_tok, touched, a_subs, a_tool, a_note = 0, 0, set(), 0, "", ""
+                ainfo_last = None
                 agy_path = self._resolve_agy_transcript(r, aid, agy_source)
                 if agy_path:
                     live_paths.add(agy_path)
@@ -1856,6 +1889,7 @@ class LiveFeed:
                                     or (ainfo["last_tool_ts"] > 0 and now - ainfo["last_tool_ts"] <= RATE_SECS)
                                 ):
                                     a_tool = self.safe_text(", ".join(ainfo["recent_tools"]), 60)
+                            ainfo_last = {"last": ainfo["last"], "text": ainfo["text"] if ainfo["last"] == "reply" else ""}
                             if ainfo["text"]:
                                 a_note = self.safe_text(re.sub(r"\s+", " ", ainfo["text"])[-600:], 600)
                     except Exception:  # noqa: BLE001  one bad agy file must not hide the row
@@ -1872,6 +1906,9 @@ class LiveFeed:
                     "calls": n_calls, "tokens": n_tok, "files": len(touched), "subagents": a_subs, "tool": a_tool,
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
+                sr = stop_reason_for(st, ainfo_last) if ainfo_last else None
+                if sr:
+                    sessions[-1]["stopReason"] = sr
                 inspect_agents.append({
                     "id": aid, "provider": "agy", "title": sessions[-1]["title"],
                     "cwd": str(r.get("cwd") or ""), "projectDir": "",
@@ -1922,6 +1959,9 @@ class LiveFeed:
                         "progress": pct, "stage": stage, "outcome": "", "commits": 0,
                         "questions": qs, "suggestions": sugs, "asks": asks,
                     })
+                    sr = stop_reason_for(st, info) if info.get("last") else None
+                    if sr:
+                        sessions[-1]["stopReason"] = sr
                     inspect_agents.append({
                         "id": eid, "provider": esrc, "title": sessions[-1]["title"],
                         "cwd": str(r.get("cwd") or ""), "projectDir": str(r.get("projectDir") or ""),

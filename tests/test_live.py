@@ -81,6 +81,14 @@ class LiveFeedTest(unittest.TestCase):
         self.assertEqual(d["terminals"], [])
         self.assertEqual(d["skipped"], 2)
 
+    def test_stop_reason_label_only_when_not_working(self):
+        txt = [{"type": "text", "text": "API Error: 429 rate limit, secret-fabricated-detail"}]
+        quiet = self.snap(txt, 600)["sessions"][0]
+        self.assertEqual(quiet["stopReason"], "Rate limited, retry later")
+        self.assertNotIn("secret-fabricated-detail", quiet["stopReason"])
+        self.assertNotIn("stopReason", self.snap(txt, 0)["sessions"][0])
+        self.assertNotIn("stopReason", self.snap([{"type": "text", "text": "All done."}], 600)["sessions"][0])
+
     def test_waiting_and_unfinished_cues_with_progress_and_repo_id(self):
         self.assertEqual(
             self.snap([{"type": "text", "text": 'Waiting on you: say "merge" to ship.'}], 600)["sessions"][0]["status"],

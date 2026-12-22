@@ -863,6 +863,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-sdot{display:inline-block;width:8px;height:8px;border-radius:50%;vertical-align:middle;margin-right:6px;background:var(--c,var(--lv-accent))}
 .lv-item span{display:block;color:var(--lv-muted);font-size:11.5px;margin:3px 0}.lv-item em{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-style:normal;font-size:12px;line-height:1.45;color:var(--lv-ink)}
 .lv-rdot{display:inline-block;width:7px;height:7px;border-radius:50%;vertical-align:middle;margin-right:5px;background:var(--rc,var(--lv-accent))}
+.lv-stop{margin:2px 0;font-size:11px;color:var(--lv-muted)}
 .lv-pct{display:flex;align-items:center;gap:6px;margin:4px 0 2px;font-size:11px;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--lv-muted)}
 .lv-bar{flex:1;height:4px;background:var(--lv-bar);border-radius:99px;overflow:hidden}.lv-bar i{display:block;height:100%;border-radius:99px;background:var(--c,var(--lv-accent))}
 .lv-acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
@@ -2623,7 +2624,7 @@ function ssBody(){
   if(!rows.length)return ssState('No matches','No session matches that filter. Clear the filter, pick All projects or switch the source.');
   return '<div class="tblwrap ss-rows"><table class="tbl ss-tbl"><caption class="sr">AI coding sessions</caption><thead><tr><th scope="col">First prompt</th><th scope="col">Project</th><th scope="col">Branch</th><th scope="col">Last activity</th><th scope="col">Size</th></tr></thead><tbody>'+
    rows.map(s=>{const k=ssSrc(s),h=ssHref(s),agy=ssIsAgy(k),pRaw=agy?(s.project||'unknown'):ssShort(s),pLbl=agy?(s.project||'unknown'):ssShort(s).replace(/^.*\/(?=[^/]+\/[^/]+$)/,'');return '<tr data-href="'+esc(h)+'"><td data-l="Prompt"><div class="ss-prow">'+ssBadge(s)+'<a class="ss-title" href="'+esc(h)+'">'+esc(s.firstPrompt||s.title||'(no prompt text)')+'</a>'+ssResumeBtn(s,false)+'</div>'+
-    (s.title&&s.firstPrompt?'<span class="muted small ss-sub">'+esc(s.title)+'</span>':'')+'</td>'+
+    (s.title&&s.firstPrompt?'<span class="muted small ss-sub">'+esc(s.title)+'</span>':'')+(function(){const l=askSessionById(s.id);return l&&l.stopReason?'<span class="muted small ss-sub">Stopped: '+esc(l.stopReason)+'</span>':''})()+'</td>'+
     '<td data-l="Project"><span class="'+rpToneClass(pRaw)+'" title="'+esc(ssShort(s))+'">'+esc(pLbl)+'</span></td>'+
     '<td data-l="Branch"><span class="br small">'+esc(s.gitBranch||'')+'</span></td>'+
     '<td data-l="Last"><span title="'+esc(s.lastActivity)+'">'+esc(ssRel(s.lastActivity))+'</span>'+(s.active?' <span class="cls ss-live" title="Written to in the last 2 minutes"><i aria-hidden="true"></i>active now</span>':'')+'</td>'+
@@ -8010,6 +8011,9 @@ function lvRepoIdFor(s){
   }
   return '';
 }
+function lvStop(s){
+  return s&&s.stopReason?'<div class="lv-stop muted small">Stopped: '+esc(s.stopReason)+'</div>':'';
+}
 function lvPct(s){
   if(typeof s.progress!=='number')return '';
   const p=Math.max(0,Math.min(100,Math.round(s.progress)));
@@ -8135,7 +8139,7 @@ function lvDetail(s){
   const rc=lvRepoCol(s.repo,false);
   return '<div class="lv-mhdr"><button type="button" class="btn sm" data-lv="back">Back</button>'+
     '<button type="button" class="btn sm" data-lv="hideSess" data-id="'+esc(s.id)+'" data-title="'+esc(s.title)+'" data-repo="'+esc(s.repo)+'" title="Archive / hide this session from Live view">Archive</button></div>'+
-    '<h2 class="lv-h" style="--c:'+lvCol(s.status)+'">'+esc(s.title)+'</h2>'+lvPct(s)+lvReplyBox(s,true)+lvSessionActs(s,false)+'<dl>'+
+    '<h2 class="lv-h" style="--c:'+lvCol(s.status)+'">'+esc(s.title)+'</h2>'+lvPct(s)+lvStop(s)+lvReplyBox(s,true)+lvSessionActs(s,false)+'<dl>'+
     row('Status',LV_NAME[s.status]+', '+lvAge(s.age))+'<dt>Project folder</dt><dd><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+'</dd>'+row('Branch',s.branch)+row('Source',s.source)+row('Running tool',s.status==='dormant'?'':s.tool)+
     row('Last minute',s.calls+' calls, '+lvNum(s.tokens)+' tokens')+row('Subagents',s.subagents?String(s.subagents):'')+row('Asked',s.prompt)+row('Latest reply',s.note)+
     row('Recent files ('+s.files+')',(s.fileNames||[]).join(', '))+'</dl>';
@@ -8154,7 +8158,7 @@ function lvItem(s,showActs){
   const showNote=cleanNote&&k!=='dormant'&&!(inlineReply&&k==='needs_you');
   const archBtn='<button type="button" class="btn sm" data-lv="hideSess" data-id="'+esc(s.id)+'" data-title="'+esc(s.title)+'" data-repo="'+esc(s.repo)+'" title="Archive / hide from Live view">Archive</button>';
   const actsHtml=showActs?(lvSessionActs(s,true)?lvSessionActs(s,true).replace('</div>',archBtn+'</div>'):'<div class="lv-acts">'+archBtn+'</div>'):'';
-  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="s" data-id="'+esc(s.id)+'" style="--c:'+lvCol(k)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(s.title)+'</b><span><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+' · '+lvAge(s.age)+(s.tool&&k!=='dormant'?' · '+esc(s.tool):'')+'</span>'+lvPct(s)+(showNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvReplyBox(s,true):'')+actsHtml+'</div>';
+  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="s" data-id="'+esc(s.id)+'" style="--c:'+lvCol(k)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(s.title)+'</b><span><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+' · '+lvAge(s.age)+(s.tool&&k!=='dormant'?' · '+esc(s.tool):'')+'</span>'+lvPct(s)+lvStop(s)+(showNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvReplyBox(s,true):'')+actsHtml+'</div>';
 }
 function lvTermItem(t){
   const rc=lvRepoCol(t.repo||'local terminals',!t.repo||t.repo==='local terminals');
