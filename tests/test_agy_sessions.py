@@ -444,6 +444,28 @@ class TestPendingApprovals(Base):
         self.assertIs(rows[("agy-ide", CID1)]["awaitingApproval"], False)   # the CLI log speaks for agy-cli only
         self.assertNotIn(CANARY, json.dumps(list(rows.values())))
 
+    def test_tool_confirmation_prompt_open_and_closed(self):
+        surf = lambda n: "I1222 00:16:31.133731    1515 tool_confirmation_manager.go:299] Surfacing tool confirmation: \"Bash\" at step %d" % n
+        resp = lambda c, n: "I1222 00:13:36.686451      95 input_loop.go:1310] Responding to tool confirmation: convID=%s, stepIdx=%d, approved=true, sandboxOverride=false" % (c, n)
+        done = lambda c, n: "I1222 00:13:36.686451  361654 server.go:3539] Tool confirmation for conversation %s step %d (type=*x approved=true)" % (c, n)
+        start = lambda c: "I1222 00:23:46.818275    1514 server.go:1609] Starting conversation update stream for " + c
+        s = self.sess(False)
+        # open prompt: the log's current conversation is the one waiting
+        self.log("cli-20261220_201401.log", [start(CID2), "noise " + CANARY, surf(976), resp(CID1, 975), surf(977)])
+        self.assertEqual(s.pending_approvals(), {CID1})
+        # answered: the response closes the step
+        self.log("cli-20261220_201401.log", [surf(976), resp(CID1, 976), done(CID1, 976)])
+        self.assertEqual(self.sess(False).pending_approvals(), set())
+        # a surfaced step without any conversation id in the tail cannot be attributed
+        self.log("cli-20261220_201401.log", [surf(5)])
+        self.assertEqual(self.sess(False).pending_approvals(), set())
+        # two conversations in one log: the later stream start must not steal the prompt of the one that asked
+        self.log("cli-20261220_201401.log", [start(CID1), resp(CID1, 975), done(CID1, 975), surf(976), start(CID2)])
+        self.assertEqual(self.sess(False).pending_approvals(), {CID1})
+        # auto-approved steps never surface
+        self.log("cli-20261220_201401.log", [start(CID1), "I1222 tool_confirmation_manager.go:239] auto mode: auto-approving file write \"Edit\" at step 104", done(CID1, 104)])
+        self.assertEqual(self.sess(False).pending_approvals(), set())
+
     def test_cache_refreshes_on_resolution(self):
         s = self.sess(False)
         p = self.log("cli-20261220_201401.log", [approval_line("add", CID1, 3)])

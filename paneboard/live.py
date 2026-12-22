@@ -13,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+from . import pathcheck
 from . import repo_identity
 from . import safety
 from .stop_reason import classify as classify_stop, looks_like_error_reply
@@ -305,6 +306,20 @@ def parse_tail(path, size):
     return out
 
 
+AGY_WAIT_KEYS = ("CommandLine", "Command", "AbsolutePath", "TargetFile", "FilePath", "Path", "Url", "URL", "Query", "Prompt", "toolSummary", "toolAction")
+
+
+def _agy_wait_summary(args):
+    """One short line that says what an agy tool call wants to do (raw here; the caller passes it through safe_text)."""
+    if not isinstance(args, dict):
+        return ""
+    for k in AGY_WAIT_KEYS:
+        v = _agy_plain(args.get(k))
+        if isinstance(v, str) and v.strip():
+            return re.sub(r"\s+", " ", v.strip())[:300]
+    return ""
+
+
 def parse_agy_tail(path, size):
     """Events from the bounded tail of one Antigravity (agy) transcript.jsonl (read-only).
 
@@ -320,6 +335,7 @@ def parse_agy_tail(path, size):
         "tokens": {},
         "files": set(),
         "pending": [],
+        "wait": {},
         "recent_tools": [],
         "last_tool_ts": 0.0,
         "last": "",
@@ -334,6 +350,7 @@ def parse_agy_tail(path, size):
     if off:
         lines = lines[1:]  # first line is cut
     pending = []
+    wait_last = {}
     recent_tools = []
     last_tool_ts = 0.0
     for idx, raw in enumerate(lines):
@@ -385,6 +402,7 @@ def parse_agy_tail(path, size):
                 tok_key = ("step", key) if isinstance(key, int) and not isinstance(key, bool) else ("line", idx)
                 out["tokens"][tok_key] = (ts, tok)
             turn_tools = []
+            wait_now = {}
             if isinstance(tcs, list):
                 for tc in tcs:
                     if not isinstance(tc, dict):
@@ -398,6 +416,7 @@ def parse_agy_tail(path, size):
                     args = tc.get("args")
                     if not isinstance(args, dict):
                         args = tc.get("input") if isinstance(tc.get("input"), dict) else tc.get("arguments")
+                    wait_now[tname] = _agy_wait_summary(args)
                     if isinstance(args, dict):
                         for k in AGY_FILE_KEYS:
                             pv = _agy_plain(args.get(k))
@@ -406,6 +425,7 @@ def parse_agy_tail(path, size):
                                 if cleaned:
                                     out["files"].add(cleaned)
             if turn_tools:
+                wait_last = {k: v for k, v in wait_now.items() if v}
                 pending = list(turn_tools)
                 recent_tools = list(dict.fromkeys(turn_tools))
                 last_tool_ts = ts
@@ -425,6 +445,7 @@ def parse_agy_tail(path, size):
                 pending.pop(0)
             out["last"] = "tool_result"
     out["pending"] = list(dict.fromkeys(pending))
+    out["wait"] = {k: v for k, v in wait_last.items() if k in out["pending"]}
     out["recent_tools"] = recent_tools
     out["last_tool_ts"] = last_tool_ts
     return out
@@ -718,6 +739,7 @@ def progress_of(status, outcome=None, commits=0):
 
 
 _orig_cache = {}
+_orig_cache_lock = threading.Lock()
 
 
 def _original_repo_name(cwd):
@@ -726,16 +748,18 @@ def _original_repo_name(cwd):
     if not key or not os.path.isabs(key):
         return ""
     now = time.monotonic()
-    hit = _orig_cache.get(key)
+    with _orig_cache_lock:
+        hit = _orig_cache.get(key)
     if hit and now - hit[0] < 30.0:
         return hit[1]
     try:
         name = repo_identity.original_name(key)
     except Exception:  # noqa: BLE001
         name = ""
-    if len(_orig_cache) > 300:
-        _orig_cache.clear()
-    _orig_cache[key] = (now, name)
+    with _orig_cache_lock:
+        if len(_orig_cache) > 300:
+            _orig_cache.clear()
+        _orig_cache[key] = (now, name)
     return name
 
 
@@ -899,6 +923,7 @@ def _merge_checkouts(group, by_path, safe_text):
     base = next((r for c, r in pairs if c == primary), None) or pairs[0][1]
     rec = dict(base)
     rec["origin"] = group["key"] if group["kind"] == "origin" else ""
+    rec["ikey"] = group.get("ikey") or repo_identity.ignore_key_for(group["kind"], group["key"])  # ignore-list key; never a path
     rec["checkoutCount"] = len(group["checkouts"])
     if group.get("name"):
         rec["name"] = safe_text(group["name"], 60)  # always the ORIGINAL repo's name, never a worktree folder
@@ -906,10 +931,11 @@ def _merge_checkouts(group, by_path, safe_text):
     shown = listed[:6]  # inspected ones first; the rest are counted (checkoutCount) but carry no branch
     rec["checkouts"] = [{"name": safe_text(os.path.basename(os.path.normpath(c)) or c, 40), "branch": (r or {}).get("branch") or "",
                          "dirty": int((r or {}).get("dirtyCount") or 0), "working": 0} for c, r in shown]
-    rec["_checkout_paths"] = [c for c, _r in shown]
+    rec["_checkout_paths"] = [c for c, _r in listed]  # ALL checkouts match sessions; the UI list above stays capped at 6
     if len(pairs) < 2:
         return rec
-    rec["dirtyCount"] = sum(int(r.get("dirtyCount") or 0) for _c, r in pairs)
+    known = [r.get("dirtyCount") for _c, r in pairs if r.get("dirtyCount") is not None]
+    rec["dirtyCount"] = sum(int(x) for x in known) if known else None
     rec["active"] = any(r.get("active") for _c, r in pairs)
     rec["committingNow"] = any(r.get("committingNow") for _c, r in pairs)
     seen, merged = set(), []
@@ -1429,11 +1455,18 @@ def attribute_commit_usage(commits, agents):
         commit["costEstimated"] = commit["costUsd"] is not None
 
 
+REPO_SCAN_CAP = 600  # checkout folders collected per scan (worktrees count); projects are capped after grouping
+REPO_SCAN_BUDGET = 3.0
+REPO_SCAN_MIN_SLICE = 0.4  # every watched folder gets at least this many seconds, whatever the total budget
+MAX_REPO_PROJECTS = 40
+MAX_FULL_INSPECT_PROJECTS = 12  # newest projects get the git read; older ones a cheap HEAD-mtime read
+
+
 class LiveFeed:
     def __init__(self, projects_root, agy_rows, safe_text, terminal_rows=None, external_rows=None,
                  outcome_map=None, repo_matcher=None, reply_states=None, can_reply=None,
                  agy_transcript_path=None, extra_rows=None, repo_paths=None, extra_transcript_path=None,
-                 reply_sources=None, repo_scan_async=False):
+                 reply_sources=None, repo_scan_async=False, ignored_keys=None):
         self.root, self.agy_rows, self.safe_text = projects_root, agy_rows, safe_text
         self.repo_scan_async = bool(repo_scan_async)  # True: repo git scan runs in the background, never inside snapshot()
         self._repo_scan_lock = threading.Lock()
@@ -1447,6 +1480,7 @@ class LiveFeed:
         self.agy_transcript_path = agy_transcript_path
         self.extra_rows = extra_rows
         self.repo_paths = repo_paths
+        self.ignored_keys = ignored_keys  # optional callable -> set of repo_identity ignore keys (repos hidden from a watched folder)
         self.extra_transcript_path = extra_transcript_path
         self.reply_sources = reply_sources
         self._cache = {}  # path -> (size, mtime_ns, parsed)
@@ -1741,30 +1775,58 @@ class LiveFeed:
         skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
         local_paths = []
         gh_slugs = []
+        try:
+            ignored = set(self.ignored_keys() or ()) if callable(self.ignored_keys) else set()
+        except Exception:  # noqa: BLE001
+            ignored = set()
+        skipped = [0]  # repos inside a folder dropped by the ignore list (the folder is not a project then)
 
-        def _walk_repos(root_dir, depth=0):
-            if depth > 3 or len(local_paths) >= 40:
-                return
-            has_git = os.path.exists(os.path.join(root_dir, ".git"))
-            if has_git and depth > 0:
-                local_paths.append(root_dir)
-                return
+        walked = set()  # checkouts found by walking inside a folder (only these can be hidden by the ignore list)
+
+        def _walk_repos(root, budget):
+            """Breadth-first: repos at depth 1 are found before descending; never enter a repo; each folder has its own time slice."""
+            scan_deadline = time.monotonic() + budget
+            truncated = False
+            root_git = os.path.exists(os.path.join(root, ".git"))
             before = len(local_paths)
-            try:
-                for entry in os.scandir(root_dir):
-                    if len(local_paths) >= 40:
+            skipped_before = skipped[0]
+            queue = [(root, 0)]
+            qi = 0
+            while qi < len(queue):
+                if len(local_paths) >= REPO_SCAN_CAP or time.monotonic() >= scan_deadline:
+                    truncated = True
+                    break
+                cur, depth = queue[qi]
+                qi += 1
+                try:
+                    entries = list(os.scandir(cur))
+                except OSError:
+                    continue
+                for entry in entries:
+                    if len(local_paths) >= REPO_SCAN_CAP or time.monotonic() >= scan_deadline:
+                        truncated = True
                         break
-                    if entry.is_dir(follow_symlinks=False) and entry.name not in skip_dirs and not entry.name.startswith("."):
-                        _walk_repos(entry.path, depth + 1)
-            except OSError:
-                pass
-            if not has_git and depth == 0 and len(local_paths) == before:
-                local_paths.append(root_dir)  # no repo inside: the folder itself is the project (a non-git project)
-            if has_git and depth == 0 and len(local_paths) < 40:
-                inside = len(local_paths) - before  # repos found below it: 2+ means a workspace folder, not a project
-                if inside == 0 or (inside < 2 and os.path.isfile(os.path.join(root_dir, ".git", "HEAD"))):
-                    local_paths.append(root_dir)
+                    try:
+                        if not entry.is_dir(follow_symlinks=False) or entry.name in skip_dirs or entry.name.startswith("."):
+                            continue
+                        if os.path.exists(os.path.join(entry.path, ".git")):
+                            if ignored and repo_identity.ignore_key(entry.path) in ignored:
+                                skipped[0] += 1  # explicit targets are the walk root and never reach this check
+                            else:
+                                local_paths.append(entry.path)
+                                walked.add(os.path.normpath(entry.path))
+                        elif depth + 1 < 3:  # repos sit at depth 1..3
+                            queue.append((entry.path, depth + 1))
+                    except OSError:
+                        continue
+            inside = len(local_paths) - before
+            if not root_git and inside == 0 and skipped[0] == skipped_before and not truncated:  # a cut-off walk proves nothing
+                local_paths.append(root)  # no repo inside: the folder itself is the project (a non-git project)
+            if root_git and len(local_paths) < REPO_SCAN_CAP and (inside == 0 or (inside < 2 and os.path.isfile(os.path.join(root, ".git", "HEAD")))):
+                local_paths.append(root)  # inside 2+ means a workspace folder, not a project
 
+        n_dirs = sum(1 for t in raw_targets if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()))
+        slice_s = max(REPO_SCAN_MIN_SLICE, REPO_SCAN_BUDGET / max(1, n_dirs))
         for t in raw_targets:
             if not isinstance(t, str) or not t.strip():
                 continue
@@ -1776,10 +1838,10 @@ class LiveFeed:
                     gh_slugs.append(slug)
                 continue
             if os.path.isdir(s):
-                _walk_repos(s, 0)
+                _walk_repos(s, slice_s)
         seen = set()
         norms = []
-        for rp in local_paths[:40]:
+        for rp in local_paths[:REPO_SCAN_CAP]:
             norm = os.path.normpath(rp)
             if norm.lower() in seen:
                 continue
@@ -1787,12 +1849,55 @@ class LiveFeed:
             norms.append(norm)
         # identity = git origin: worktrees / second clones of one repo become ONE record
         groups = repo_identity.group_checkouts(norms)
-        busy = list(getattr(self, "_busy_cwds", ()) or ())
+        with self._repo_scan_lock:
+            busy = list(getattr(self, "_busy_cwds", ()) or ())
+        busy_n = [norm_repo_path(c) for c in busy]
+        recency = {}
+        busy_g = {}
         for g in groups:
-            g["_inspect"] = _pick_inspect(g, busy)
+            recency[id(g)] = max((repo_identity._mtime(c) for c in g["checkouts"]), default=0.0)
+            busy_g[id(g)] = any(bn and (norm_repo_path(c) == bn or path_within(bn, norm_repo_path(c))) for c in g["checkouts"] for bn in busy_n)
+        # the 40-project cap counts projects, never worktrees; busy and newest projects survive it
+        groups = sorted(groups, key=lambda x: (not busy_g[id(x)], -recency[id(x)]))[:MAX_REPO_PROJECTS]
+        hot = {id(g) for g in sorted(groups, key=lambda x: recency[id(x)], reverse=True)[:MAX_FULL_INSPECT_PROJECTS]}
+        light = set()  # checkouts read cheaply (HEAD mtime, no git); they turn full once they rank in the newest projects
+        for g in groups:
+            is_busy = any(bn and (norm_repo_path(c) == bn or path_within(bn, norm_repo_path(c))) for c in g["checkouts"] for bn in busy_n)
+            if id(g) in hot or is_busy:
+                g["_inspect"] = _pick_inspect(g, busy)
+                busy_set = {c for c in g["_inspect"] if c != g["primary"] and any(
+                    bn and (norm_repo_path(c) == bn or path_within(bn, norm_repo_path(c))) for bn in busy_n)}
+                light.update(c for c in g["_inspect"] if c != g["primary"] and c not in busy_set and len(g["_inspect"]) > 2)
+            else:
+                g["_inspect"] = [g["primary"]]
+                light.add(g["primary"])
         flat = [c for g in groups for c in g["_inspect"]]
 
+        def _light(norm):
+            non_git = not os.path.exists(os.path.join(norm, ".git"))
+            head = ""
+            if not non_git:
+                try:
+                    head = repo_identity._read(os.path.join(repo_identity._git_dirs(norm)[0], "HEAD"), 512).strip()
+                except Exception:  # noqa: BLE001
+                    head = ""
+            branch = head[16:] if head.startswith("ref: refs/heads/") else head[:7]
+            mt = repo_identity._mtime(norm)
+            age = max(0, int(now - mt)) if mt else None
+            return {
+                "name": self.safe_text(os.path.basename(norm) or norm, 60),
+                "folder": self.safe_text(os.path.basename(os.path.dirname(norm)) or "", 60),
+                "branch": self.safe_text(branch, 60), "dirtyCount": None,  # unknown: no git status was run
+                "active": bool(age is not None and age <= WINDOW_SECS), "committingNow": False,
+                "lastCommitAge": age, "ageIsActivity": True,  # folder activity, not a commit age
+                "lastAuthor": "", "lastSubject": "", "commits": [], "contributors": [],
+                "light": True, "_path": norm,
+                **({"nonGit": True} if non_git else {}),
+            }
+
         def _inspect(norm):
+            if norm in light:
+                return _light(norm)
             name = os.path.basename(norm) or norm
             parent_folder = os.path.basename(os.path.dirname(norm)) or ""
             if not os.path.exists(os.path.join(norm, ".git")):
@@ -1849,6 +1954,7 @@ class LiveFeed:
         for g in groups:
             rec = _merge_checkouts(g, by_path, self.safe_text)
             if rec:
+                rec["ignorable"] = bool(g["checkouts"]) and all(c in walked for c in g["checkouts"])
                 out.append(rec)
                 if g["kind"] == "origin":
                     origin_rec[g["key"]] = rec
@@ -1859,6 +1965,8 @@ class LiveFeed:
                 continue
             rec = self._gh_commits(slug, now)
             if rec:
+                rec["ikey"] = key or ""
+                rec["ignorable"] = False
                 out.append(rec)
         _disambiguate_repo_names(out, self.safe_text)
         return out
@@ -2031,6 +2139,7 @@ class LiveFeed:
                 repo_label = self.safe_text(_repo_name(raw_cwd, "agy"), 60)
                 rid = _match(raw_cwd, repo_label)
                 n_calls, n_tok, touched, a_subs, a_tool, a_note = 0, 0, set(), 0, "", ""
+                a_wait = None
                 ainfo_last = None
                 agy_path = self._resolve_agy_transcript(r, aid, agy_source)
                 if agy_path:
@@ -2053,6 +2162,9 @@ class LiveFeed:
                                     or (ainfo["last_tool_ts"] > 0 and now - ainfo["last_tool_ts"] <= RATE_SECS)
                                 ):
                                     a_tool = self.safe_text(", ".join(ainfo["recent_tools"]), 60)
+                            if st == "needs_you" and ainfo.get("wait"):
+                                w_tool, w_sum = next(iter(ainfo["wait"].items()))
+                                a_wait = {"tool": self.safe_text(w_tool, 60), "summary": self.safe_text(w_sum, 300)}
                             ainfo_last = {"last": ainfo["last"], "text": ainfo["text"] if ainfo["last"] == "reply" else ""}
                             if ainfo["text"]:
                                 a_note = self.safe_text(re.sub(r"\s+", " ", ainfo["text"])[-600:], 600)
@@ -2070,6 +2182,8 @@ class LiveFeed:
                     "calls": n_calls, "tokens": n_tok, "files": len(touched), "subagents": a_subs, "tool": a_tool,
                     "progress": pct, "stage": stage, "outcome": oc_res, "commits": oc_commits,
                 })
+                if a_wait:
+                    sessions[-1]["waitingOn"] = a_wait
                 sr = stop_reason_for(st, ainfo_last) if ainfo_last else None
                 if sr:
                     sessions[-1]["stopReason"] = sr
@@ -2211,8 +2325,17 @@ class LiveFeed:
                     reply_sources, errors = [], errors + 1
             else:
                 reply_sources = ["claude"] if can_reply else []
-            self._busy_cwds = [a["cwd"] for a in inspect_agents if a.get("cwd") and a.get("age", 1e9) <= 600]
+            busy_now = [a["cwd"] for a in inspect_agents if a.get("cwd") and a.get("age", 1e9) <= 600]
+            with self._repo_scan_lock:
+                self._busy_cwds = busy_now
             repo_rows = self._repo_activity_nowait(now) if self.repo_scan_async else self._scan_repo_activity(now)
+            if callable(self.ignored_keys):   # a repo hidden a moment ago leaves the page at once, before the next scan
+                try:
+                    hidden = set(self.ignored_keys() or ())
+                except Exception:  # noqa: BLE001
+                    hidden = set()
+                if hidden:
+                    repo_rows = [r for r in repo_rows if not (r.get("ignorable") and r.get("ikey") in hidden)]
             repos_act = self._decorate_repos(repo_rows, inspect_agents, now)
             return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,
                     "files": len(files), "skipped": errors, "replies": replies, "canReply": can_reply,
@@ -2253,7 +2376,8 @@ def _find_session_cwd(projects_root, sid):
         except OSError:
             return None
         cwd = str(info.get("cwd") or "").strip()
-        if cwd and os.path.isdir(cwd):
+        # pathcheck BEFORE isdir: isdir on a UNC path would open an SMB connection (NTLM leak on Windows)
+        if cwd and pathcheck.is_safe_local_path(cwd) and os.path.isdir(cwd):
             return cwd
         # Fallback: scan the start of the transcript in case the tail had no cwd entry
         try:
@@ -2266,7 +2390,7 @@ def _find_session_cwd(projects_root, sid):
                     continue
                 if isinstance(o, dict):
                     c2 = str(o.get("cwd") or "").strip()
-                    if c2 and os.path.isdir(c2):
+                    if c2 and pathcheck.is_safe_local_path(c2) and os.path.isdir(c2):
                         return c2
         except OSError:
             pass
@@ -2274,11 +2398,27 @@ def _find_session_cwd(projects_root, sid):
     return None
 
 
-def _default_claude_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT):
+# Characters cmd.exe treats specially when a .cmd / .bat shim re-parses its arguments.
+_CMD_META = re.compile(r'[\x00-\x1f"%!^&|<>]')
+
+
+def _reply_env(source, extra_keys=()):
+    """Minimal child environment for a reply process: sessions.build_env() base keys plus the adapter's own
+    allowlisted keys (API key, base URL, config dir) plus terminals.envAllow.<source> from the config file.
+    Never the full os.environ (other tools' tokens and secrets stay out of the child)."""
+    from . import sessions as _sessions  # noqa: PLC0415  (lazy: sessions is large and only needed here)
+    adapter_id = "claude" if source == "claude" else "codex" if source == "codex" else None
+    keys = ()
+    if adapter_id:
+        ad = _sessions.builtin_adapters().get(adapter_id)
+        keys = tuple(getattr(ad, "env_allow", ()) or ()) if ad is not None else ()
+    return _sessions.build_env(adapter_keys=keys, extra_keys=tuple(extra_keys or ()), pipe_mode=True)
+
+
+def _default_claude_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT, env=None):
     """Run `claude --resume <sid> -p` with prompt on stdin in the session's verified folder (no console window)."""
-    env = dict(os.environ)
-    for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
-        env.pop(k, None)
+    if env is None:
+        env = _reply_env("claude")
     kw = {}
     if os.name == "nt":
         kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -2298,7 +2438,7 @@ def _default_claude_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT):
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def _hidden_run(argv, text, timeout, cwd=None):
+def _hidden_run(argv, text, timeout, cwd=None, env=None):
     kw = {}
     if os.name == "nt":
         kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -2311,44 +2451,130 @@ def _hidden_run(argv, text, timeout, cwd=None):
         encoding="utf-8",
         errors="replace",
         cwd=cwd,
+        env=env,
         timeout=timeout,
         **kw,
     )
     return proc.returncode, proc.stdout or "", proc.stderr or ""
 
 
-def _default_grok_reply_runner(exe, sid, text, cwd, timeout=45):
+def _grok_argv(exe, sid, text):
+    """argv for `grok-build desktop send`. "--" ends option parsing so text that starts with "-" stays text.
+    A Windows .cmd / .bat shim re-parses argv through cmd.exe, so there text with cmd metacharacters is refused."""
+    if os.name == "nt" and str(exe).lower().endswith((".cmd", ".bat")) and _CMD_META.search(text):
+        raise LiveReplyError(
+            "bad_input",
+            "This Grok Build install cannot take quotes, %, !, ^, &, |, <, > or line breaks in a reply. "
+            "Remove them or answer in Grok Build.",
+            400,
+        )
+    return [exe, "desktop", "send", "--", sid, text]
+
+
+def _default_grok_reply_runner(exe, sid, text, cwd, timeout=45, env=None):
     """Send text to a running Grok Build / Cursor desktop thread. Does not launch the GUI."""
-    return _hidden_run([exe, "desktop", "send", sid, text], None, min(int(timeout or 45), 45), None)
+    return _hidden_run(_grok_argv(exe, sid, text), None, min(int(timeout or 45), 45), None,
+                       env if env is not None else _reply_env("grok-build"))
 
 
-def _default_codex_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT):
+def _default_codex_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT, env=None):
     """Resume a Codex session non-interactively and pass the reply on stdin."""
-    return _hidden_run([exe, "exec", "resume", sid], text, timeout, cwd if cwd and os.path.isdir(cwd) else None)
+    return _hidden_run([exe, "exec", "resume", sid], text, timeout, cwd if cwd and os.path.isdir(cwd) else None,
+                       env if env is not None else _reply_env("codex"))
+
+
+def check_reply_cwd(cwd, roots=()):
+    """Real path of a reply working folder, or LiveReplyError. Refuses UNC / device paths, roots and sensitive
+    folders (pathcheck) before touching the disk, then, when workspace roots are configured, anything outside
+    them."""
+    try:
+        full = pathcheck.check_local_path(cwd)
+    except pathcheck.UnsafePath:
+        raise LiveReplyError("bad_cwd", "That session's working folder is not an allowed local folder.", 403)
+    if not os.path.isdir(full):
+        raise LiveReplyError("not_found", "Could not locate that Claude session's working folder on disk.", 404)
+    real = os.path.realpath(full)
+    good_roots = [r for r in (roots or ()) if isinstance(r, str) and r.strip() and pathcheck.is_safe_local_path(r)]
+    if not good_roots:
+        return real
+    for r in good_roots:
+        rr = os.path.realpath(os.path.abspath(os.path.expanduser(r)))
+        try:
+            if os.path.normcase(os.path.commonpath([rr, real])) == os.path.normcase(rr):
+                return real
+        except ValueError:  # different drives
+            continue
+    raise LiveReplyError("cwd_outside_workspace",
+                         "That session's working folder is outside the tracked repos and workspace roots.", 403)
 
 
 class LiveReplyManager:
     """Safely send follow-up replies to Claude Code sessions directly from the Live browser panel."""
 
     def __init__(self, projects_root, safe_text, on_change=None, runner=None, which=None, kill_check=None,
-                 grok_runner=None, codex_runner=None):
+                 grok_runner=None, codex_runner=None, enabled=None, audit=None, roots=None, env_extra=None):
+        """enabled: callable, False turns browser replies off (liveReply setting). audit: callable returning the
+        safety.AuditLog (or None); every reply is written there BEFORE the process starts and is refused when
+        it cannot be. roots: callable returning the workspace roots a reply cwd must sit in (empty = any safe
+        local folder). env_extra: callable returning {source: [extra env keys]} (terminals.envAllow)."""
         self.root = projects_root
         self.safe_text = safe_text
         self.on_change = on_change
-        self._runner = runner or _default_claude_reply_runner
-        self._grok_runner = grok_runner or _default_grok_reply_runner
-        self._codex_runner = codex_runner or _default_codex_reply_runner
+        self._runner = runner or (lambda exe, sid, text, cwd, timeout: _default_claude_reply_runner(
+            exe, sid, text, cwd, timeout, env=self._child_env("claude")))
+        self._grok_runner = grok_runner or (lambda exe, sid, text, cwd, timeout: _default_grok_reply_runner(
+            exe, sid, text, cwd, timeout, env=self._child_env("grok-build")))
+        self._codex_runner = codex_runner or (lambda exe, sid, text, cwd, timeout: _default_codex_reply_runner(
+            exe, sid, text, cwd, timeout, env=self._child_env("codex")))
         self._which = which or shutil.which
         self._kill_check = kill_check
+        self._enabled = enabled
+        self._audit_get = audit
+        self._roots = roots
+        self._env_extra = env_extra
         self._confirms = safety.ConfirmTokens()
         self._lock = threading.Lock()
         self._states = {}  # sid -> dict
 
+    def enabled(self):
+        if not callable(self._enabled):
+            return True
+        try:
+            return bool(self._enabled())
+        except Exception:  # noqa: BLE001
+            return False
+
+    def _child_env(self, source):
+        extra = ()
+        if callable(self._env_extra):
+            try:
+                m = self._env_extra() or {}
+                key = "claude" if source == "claude" else "codex" if source == "codex" else source
+                extra = tuple(k for k in (m.get(key) or ()) if isinstance(k, str))
+            except Exception:  # noqa: BLE001
+                extra = ()
+        return _reply_env(source, extra)
+
+    def _write_audit(self, action, sid, text, level, **extra):
+        """Fail closed: True only when the row is on disk."""
+        if not callable(self._audit_get):
+            return False
+        try:
+            log = self._audit_get()
+            if log is None:
+                return False
+            log.write(action, session_id=sid, text=text, level=level, via="live_reply", **extra)
+            return True
+        except Exception:  # noqa: BLE001  (AuditError or anything else: refuse)
+            return False
+
     def available(self):
-        return bool(self._which("claude"))
+        return self.enabled() and bool(self._which("claude"))
 
     def sources(self):
         """Tools that can take a reply typed in Paneboard."""
+        if not self.enabled():
+            return []
         out = []
         if self._which("claude"):
             out.append("claude")
@@ -2376,7 +2602,10 @@ class LiveReplyManager:
 
     def submit(self, sid, text, confirm_token=None, source="claude"):
         """Validate, classify, and start a background reply. Returns a JSON-ready dict."""
-        if callable(self._kill_check) and self._kill_check():
+        if not self.enabled():
+            raise LiveReplyError("reply_disabled",
+                                 "Replies from Paneboard are off (liveReply setting). Answer in the tool itself.", 403)
+        if self._tripped():
             raise LiveReplyError("kill_switch", "Kill switch is tripped; reset it before sending replies.", 403)
         source = str(source or "claude").strip().lower()
         raw_sid = str(sid or "").strip()
@@ -2408,6 +2637,7 @@ class LiveReplyManager:
         level = verdict.get("level")
         reasons = list(verdict.get("reasons") or [])
         if level == "block":
+            self._write_audit("blocked", sid, text, "block", source=source, rules=verdict.get("rules") or None)
             raise LiveReplyError("blocked", "Paneboard blocked this input.", 403, {"reasons": reasons})
         if level == "confirm":
             if not (confirm_token and self._confirms.redeem(confirm_token, sid, text)):
@@ -2432,6 +2662,13 @@ class LiveReplyManager:
             cwd = _find_session_cwd(self.root, sid)
             if not cwd:
                 raise LiveReplyError("not_found", "Could not locate that Claude session's working folder on disk.", 404)
+            roots = ()
+            if callable(self._roots):
+                try:
+                    roots = tuple(self._roots() or ())
+                except Exception:  # noqa: BLE001
+                    raise LiveReplyError("unavailable", "Could not check the session's working folder.", 503)
+            cwd = check_reply_cwd(cwd, roots)
         elif source in GROK_DESKTOP_SOURCES:
             exe = self._which("grok-build")
             runner = self._grok_runner
@@ -2439,6 +2676,7 @@ class LiveReplyManager:
             cwd = None
             if not exe:
                 raise LiveReplyError("unavailable", "Grok Build CLI (`grok-build`) was not found on PATH. Open Grok Build and answer there.", 503)
+            _grok_argv(exe, sid, text)  # refuse text a .cmd shim would re-parse, before anything is queued
         else:
             exe = self._which("codex")
             runner = self._codex_runner
@@ -2463,6 +2701,20 @@ class LiveReplyManager:
                 "startedAt": int(now),
                 "finishedAt": 0,
             }
+
+        def _refuse(code, message, status):
+            with self._lock:
+                self._states.pop(sid, None)
+            raise LiveReplyError(code, message, status)
+
+        # Audit row BEFORE the process starts; no row, no reply (fail closed).
+        cwd_tag = os.path.basename(os.path.normpath(cwd)) if cwd else None
+        if not self._write_audit("confirm" if level == "confirm" else "send", sid, text,
+                                 "confirm" if level == "confirm" else "ok", source=source, cwd=cwd_tag,
+                                 rules=verdict.get("rules") or None):
+            _refuse("audit_failed", "Audit log could not be written; reply refused.", 503)
+        if self._tripped():  # tripped while we were checking
+            _refuse("kill_switch", "Kill switch is tripped; reset it before sending replies.", 403)
         self._notify()
 
         def _worker():
@@ -2489,15 +2741,31 @@ class LiveReplyManager:
                         st["status"] = "error"
                         st["error"] = "%s took longer than %ds (it may still be running)." % (label, timeout)
                         st["finishedAt"] = int(time.time())
-            except Exception as exc:  # noqa: BLE001
+            except LiveReplyError as exc:  # our own message, written for the user
                 with self._lock:
                     st = self._states.get(sid)
                     if st is not None:
                         st["status"] = "error"
-                        st["error"] = self.safe_text("%s: %s" % (type(exc).__name__, exc), 200)
+                        st["error"] = self.safe_text(exc.message, 200)
+                        st["finishedAt"] = int(time.time())
+            except Exception:  # noqa: BLE001  (never echo raw exception text: it can hold paths or secrets)
+                with self._lock:
+                    st = self._states.get(sid)
+                    if st is not None:
+                        st["status"] = "error"
+                        st["error"] = "%s could not be started. Check that it is installed and try again." % label
                         st["finishedAt"] = int(time.time())
             finally:
                 self._notify()
 
         threading.Thread(target=_worker, name="pb-live-reply", daemon=True).start()
         return {"ok": True, "queued": True, "sessionId": sid, "source": source, "status": "running"}
+
+    def _tripped(self):
+        """Kill switch check; an error reading it counts as tripped (fail closed)."""
+        if not callable(self._kill_check):
+            return False
+        try:
+            return bool(self._kill_check())
+        except Exception:  # noqa: BLE001
+            return True

@@ -39,6 +39,16 @@ RX_CREATED = re.compile(rb'"created_at"\s*:\s*"([^"]+)"')
 # and "updatePendingApprovalsQueue: adding to removed list: <cid> step 271".
 RX_APPROVAL = re.compile(rb"updatePendingApprovalsQueue: (added to queue|adding to removed list)[^:\r\n]*: "
                          rb"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) step (\d+)")
+# Newer agy builds ask for a tool permission through the tool-confirmation manager instead of the queue above:
+# 'Surfacing tool confirmation: "Bash" at step 977' opens it (no conversation id on that line); the answer is logged as
+# "Responding to tool confirmation: convID=<cid>, stepIdx=977, approved=..." and "Tool confirmation for conversation <cid> step 977".
+# One agy process writes one log, so an open step belongs to the conversation that log mentioned last.
+_CID = rb"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+RX_CONFIRM = re.compile(
+    rb'(?:Surfacing tool confirmation: "[^"\r\n]{0,80}" at step (?P<open>\d+))'
+    rb"|(?:Responding to tool confirmation: convID=(?P<rc>" + _CID + rb"), stepIdx=(?P<rs>\d+))"
+    rb"|(?:Tool confirmation for conversation (?P<dc>" + _CID + rb") step (?P<ds>\d+))"
+    rb"|(?:Starting conversation update stream for (?P<sc>" + _CID + rb"))")
 LOG_TAIL = 512 * 1024
 LOG_FRESH_SECS = 900       # a log not written for 15 min belongs to an exited agy process: its open entries are stale
 SUMMARY_KEYS = ("CommandLine", "Command", "AbsolutePath", "TargetFile", "FilePath", "Path", "SearchPath", "DirectoryPath",
@@ -133,6 +143,38 @@ class AgySessions:
         self._hist = (st.st_size, st.st_mtime_ns, rows)
         return rows
 
+    @staticmethod
+    def _open_confirmations(data):
+        """Conversation ids that have a tool-confirmation prompt open in this log tail (see RX_CONFIRM).
+
+        An open step is attributed to the conversation whose last answered confirmation step is the closest one below it
+        (steps count up inside a conversation); with no such answer yet, to the conversation the log streamed last."""
+        open_steps, last_step, stream_cid, seq = set(), {}, None, 0
+        for m in RX_CONFIRM.finditer(data):
+            seq += 1
+            if m.group("open") is not None:
+                open_steps.add(int(m.group("open")))
+            elif m.group("rc") is not None or m.group("dc") is not None:
+                cid = (m.group("rc") or m.group("dc")).decode("ascii")
+                n = int(m.group("rs") or m.group("ds"))
+                open_steps.discard(n)
+                prev = last_step.get(cid)
+                if prev is None or n >= prev[0]:
+                    last_step[cid] = (n, seq)
+            else:
+                stream_cid = m.group("sc").decode("ascii")
+        out = set()
+        for n in open_steps:
+            best = None
+            for cid, (k, sq) in last_step.items():
+                if k < n and (best is None or (k, sq) > best[0]):
+                    best = ((k, sq), cid)
+            if best:
+                out.add(best[1])
+            elif stream_cid:
+                out.add(stream_cid)
+        return out
+
     def pending_approvals(self, now=None):
         """Conversation ids with a tool call waiting for the user's approval, from agy's own CLI logs.
 
@@ -174,7 +216,9 @@ class AgySessions:
                     open_steps.add(key)
                 else:
                     open_steps.discard(key)
-            ids = frozenset(k[0] for k in open_steps)
+            ids = set(k[0] for k in open_steps)
+            ids |= self._open_confirmations(data)
+            ids = frozenset(ids)
             self._approvals[p] = (st.st_size, st.st_mtime_ns, ids)
             out |= ids
         return out

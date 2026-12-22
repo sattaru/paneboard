@@ -939,10 +939,15 @@ async function setupDemoTerminals(baseUrl, termStatus, feRepoId, personalRegexes
 }
 
 function loadPersonalRegexes() {
-  const p = path.join(REPO_ROOT, '.github', 'personal-strings.txt');
-  if (!fs.existsSync(p)) return [];
-  return fs
-    .readFileSync(p, 'utf8')
+  // Same sources as scripts/check_personal_strings.py: env PERSONAL_STRINGS, else the gitignored
+  // .personal-strings.local at the repo root. Neither is in the public repo.
+  let raw = process.env.PERSONAL_STRINGS || '';
+  if (!raw.trim()) {
+    const p = path.join(REPO_ROOT, '.personal-strings.local');
+    if (!fs.existsSync(p)) return [];
+    raw = fs.readFileSync(p, 'utf8');
+  }
+  return raw
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'))

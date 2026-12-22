@@ -161,9 +161,19 @@ class GroupTests(unittest.TestCase):
         with open(os.path.join(b, ".git", "logs", "HEAD"), "w", encoding="utf-8") as fh:
             fh.write("x\n")
         os.utime(os.path.join(b, ".git", "logs", "HEAD"), (1_100_000_000, 1_100_000_000))
+        for d in (a, b):  # folder mtimes must not matter: pin them equal and recent
+            os.utime(os.path.join(d, ".git"), (1_200_000_000, 1_200_000_000))
         g = ri.group_checkouts([a, b])
         self.assertEqual(len(g), 1)
         self.assertEqual(g[0]["primary"], b)
+
+    def test_equal_activity_tie_breaks_on_path(self):
+        a = _mkrepo(self.root, "a", "https://github.com/acme/app")
+        b = _mkrepo(self.root, "b", "https://github.com/acme/app")
+        for p in (a, b):
+            os.utime(os.path.join(p, ".git", "HEAD"), (1_000_000_000, 1_000_000_000))
+        for order in ([a, b], [b, a]):
+            self.assertEqual(ri.group_checkouts(order)[0]["primary"], b)
 
     def test_realpath_and_case_dedupe(self):
         p = _mkrepo(self.root, "app", None)
@@ -404,3 +414,73 @@ class WorktreeAttributionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def _git(cwd, *args):
+    subprocess.run(["git", "-C", cwd] + list(args), check=True, capture_output=True,
+                   env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e.x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e.x"))
+
+
+@unittest.skipUnless(shutil.which("git"), "git not on PATH")
+class NoRemoteWorktreeTests(unittest.TestCase):
+    def _make(self, td):
+        main = os.path.join(td, "ws", "app")
+        os.makedirs(main)
+        _git(main, "init", "-q")
+        _git(main, "commit", "-q", "--allow-empty", "-m", "init")
+        wt = os.path.join(td, "ws", "app-wt")
+        _git(main, "worktree", "add", "-q", "-b", "feat", wt)
+        return main, wt
+
+    def test_group_checkouts_merges_main_and_worktree_without_origin(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = os.path.realpath(td)
+            main, wt = self._make(td)
+            g = ri.group_checkouts([main, wt])
+            self.assertEqual(len(g), 1)
+            self.assertEqual(g[0]["primary"], main)
+            self.assertEqual(sorted(g[0]["checkouts"]), sorted([main, wt]))
+
+    def test_team_repo_paths_single_entry(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = os.path.realpath(td)
+            main, wt = self._make(td)
+            with mock.patch.object(server, "REPOS", []), mock.patch.object(server, "_insights_extra_repos", []), \
+                 mock.patch.object(server, "_load_watched_repos", lambda: [os.path.join(td, "ws")]):
+                out = server._team_repo_paths(limit=20)
+            self.assertEqual([os.path.basename(p) for p in out], ["app"])
+
+    def test_live_merges_to_one_record(self):
+        with tempfile.TemporaryDirectory() as td:
+            td = os.path.realpath(td)
+            main, wt = self._make(td)
+            feed = live.LiveFeed(td, list, lambda s, n: str(s)[:n], repo_paths=lambda: [os.path.join(td, "ws")])
+            feed._git_ro = lambda repo, args, timeout=3: "main\n" if args[0] == "rev-parse" else ""
+            recs = feed._collect_repo_activity(1_700_001_000)
+            self.assertEqual(len(recs), 1)
+            self.assertEqual(recs[0]["checkoutCount"], 2)
+
+
+class ManyWorktreeMatchTests(unittest.TestCase):
+    def test_session_in_ninth_checkout_lands_on_repo(self):
+        with tempfile.TemporaryDirectory() as td:
+            paths = []
+            for i in range(9):
+                p = os.path.join(td, "app-w%d" % i)
+                os.makedirs(os.path.join(p, "src"))
+                paths.append(p)
+            rec = {"name": "app", "commits": [], "contributors": [], "_path": paths[0], "_checkout_paths": paths,
+                   "checkouts": [{"name": "app-w%d" % i, "branch": "", "dirty": 0, "working": 0} for i in range(6)]}
+            feed = live.LiveFeed(td, list, lambda s, n: str(s)[:n])
+            agent = {"cwd": os.path.join(paths[8], "src"), "provider": "claude", "id": "s1", "age": 5, "title": "t"}
+            out = feed._decorate_repos([rec], [agent], 1_700_000_000)
+            self.assertEqual(len(out[0]["agents"]), 1)
+            self.assertEqual(len(out[0]["checkouts"]), 6)
+            self.assertNotIn("_checkout_paths", out[0])
+
+    def test_merge_keeps_all_paths_but_lists_six(self):
+        group = {"key": "acme/app", "kind": "origin", "primary": "/p/0", "checkouts": ["/p/%d" % i for i in range(9)], "name": "app"}
+        by_path = {c: {"name": "x", "branch": "b", "dirtyCount": 0} for c in group["checkouts"]}
+        rec = live._merge_checkouts(group, by_path, lambda s, n: str(s)[:n])
+        self.assertEqual(len(rec["_checkout_paths"]), 9)
+        self.assertEqual(len(rec["checkouts"]), 6)

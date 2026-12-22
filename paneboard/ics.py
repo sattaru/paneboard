@@ -109,18 +109,19 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         try:
-            normalize_url(newurl)
-            _check_dns(urlsplit(newurl).hostname)
+            clean = normalize_url(newurl)  # follow the CHECKED form (https, lower-case host, no fragment)
+            _check_dns(urlsplit(clean).hostname)
         except FeedError:
             raise FeedError("blocked_host", "The calendar server redirected somewhere that is not allowed.") from None
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return super().redirect_request(req, fp, code, msg, headers, clean)
 
 
 def fetch_ics(url, opener=None):
     """Fetch an already normalized URL. Returns text. Raises FeedError (never with the URL in it)."""
     url = normalize_url(url)
     _check_dns(urlsplit(url).hostname)
-    op = opener or urllib.request.build_opener(_Redirects())
+    # ProxyHandler({}): ignore HTTPS_PROXY / ALL_PROXY env vars, so the connection goes to the host _check_dns() vetted
+    op = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}), _Redirects())
     req = urllib.request.Request(url, headers={"User-Agent": "Paneboard-calendar/1.0", "Accept": "text/calendar, text/plain"})
     deadline = time.time() + FETCH_TIMEOUT
     try:

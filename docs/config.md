@@ -30,6 +30,7 @@ All optional. `~` is expanded. Wrong types are ignored.
 | `budgets` | Optional local token budgets (below). | not configured |
 | `outcomes` | Optional Session Outcomes Tracker branch mapping (below). | default dev/prod lists |
 | `terminals` | Managed terminals settings (below). | off |
+| `liveReply` | `false` turns off the reply box on the Live and Sessions pages (`POST /api/live/reply`, which resumes a Claude Code, Codex or Grok Build session with your text). Independent of `terminals.enabled`. Restart needed. | `true` |
 
 A source marked "not configured" returns `{"configured": false, "status": "not_configured", ...}` from `GET /api/items`, and its tab says so. A missing sessions or agy folder gives empty lists, not an error.
 
@@ -87,7 +88,7 @@ First match wins; the folder must be creatable:
 3. The checkout folder, when started with `python serve.py` or when it already contains local Paneboard state files (`calendars.local.json`, `jira.local.json`, or the tasks/settings state file). Never for an installed copy or a zipapp.
 4. Platform data folder: Windows `%LOCALAPPDATA%\paneboard`, macOS `~/Library/Application Support/paneboard`, Linux `$XDG_DATA_HOME/paneboard` or `~/.local/share/paneboard`.
 
-`paneboard doctor` shows the choice and where it came from. Files: the local Paneboard state file for tasks and settings (+ `.bak1`-`.bak3`, rotated at most every 5 minutes), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, and the local server log (rotated near 1 MB, written only when there is no console). The terminals audit log is `paneboard-audit.jsonl` (plus `.key`, `.head`, `.ctr`, `.lock`) and follows the same order, with one exception: a source checkout started with `python serve.py` with no `PANEBOARD_DATA_DIR`/`--data-dir` and no `dataDir` keeps it in `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never in the checkout folder. See [terminals.md](terminals.md#audit-log).
+`paneboard doctor` shows the choice and where it came from. Files: the local Paneboard state file for tasks and settings (+ `.bak1`-`.bak3`, rotated at most every 5 minutes), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, and the local server log (rotated near 1 MB, written only when there is no console). The terminals audit log (which also records every Live / Sessions reply) is `paneboard-audit.jsonl` (plus `.key`, `.head`, `.ctr`, `.lock`) and follows the same order, with one exception: a source checkout started with `python serve.py` with no `PANEBOARD_DATA_DIR`/`--data-dir` and no `dataDir` keeps it in `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never in the checkout folder. See [terminals.md](terminals.md#audit-log).
 
 ## Environment variables
 
@@ -104,11 +105,22 @@ Environment variables override the config file. Empty values count as unset.
 | `PANEBOARD_JIRA_FILE` | Path of the Jira settings file |
 | `PANEBOARD_TOOLBOX_*` | Test overrides for Toolbox paths (vault plugins, skills, catalog, cache) |
 | `PANEBOARD_TERMINALS` | `1`, `true`, `on` or `yes` enables terminals |
+| `PANEBOARD_LIVE_REPLY` | `0`, `false`, `off` or `no` turns the Live / Sessions reply box off; `1`, `true`, `on` or `yes` turns it on. Wins over `liveReply`. |
 | `PANEBOARD_FORCE_NO_DPAPI`, `PANEBOARD_JIRA_BASE`, `PANEBOARD_GITHUB_BASE` | Tests only: pretend DPAPI is missing; point Jira or GitHub calls at a localhost mock |
 
 ## Command line
 
 `paneboard [--host 127.0.0.1|localhost] [--port N] [--config PATH] [--data-dir PATH] [serve|doctor]` and `--version`. Options set the environment variables above, so `python serve.py` and `paneboard` behave the same.
+
+## Removing repos found inside a watched folder
+
+When you watch a high-level folder, every repo inside it is picked up. To drop one without un-watching the whole folder, ignore it. Paneboard stores the ignore list in `watched-ignored.local.json` in the data folder (up to 500 entries, each with a key, a short label and a time).
+
+- An ignored repo disappears from the Live feed and from Team insights, and a rescan does not bring it back.
+- Ignoring covers every checkout and worktree of the repo, because they share one identity (the git origin, or the folder for a repo with no origin).
+- A repo you add by its own path or GitHub link always wins. Adding it removes it from the ignore list.
+- To restore, remove the entry from the ignore list in Settings, or delete `watched-ignored.local.json`.
+- To see what a folder holds before you add it, use the preview (`POST /api/watched-repos/preview` with `{"path": ...}`). It reads the folder only. It runs no git command, uses no network and returns names, identity keys and idle time, never full paths.
 
 ## Known limitations
 

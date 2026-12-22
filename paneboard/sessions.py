@@ -1145,6 +1145,11 @@ class _Session:
         self.sends = deque()
         self.pushes = deque()
         self.allowlist = safety.SessionAllowlist()
+        # Text sent with enter=False that the user has not submitted yet. send() classifies pending + new text so
+        # a command cannot be split across sends ("rm -r" then "f /") to dodge the classifier. Cleared by a send
+        # with enter, by a newline in the text and by the enter / ctrl-c keys.
+        self.input_pending = ""
+        self.input_lock = threading.Lock()
         self.reader = None
         self.closed = False
 
@@ -1641,10 +1646,13 @@ def _deny_key_for_prompt(prompt_text, mode):
     return "\x1b"
 
 
-def _wrap_adapter_for_label(label):
-    """Adapter metadata for a `paneboard wrap` session; known agent names get their prompt patterns."""
+def _wrap_adapter_for_label(label, command=None):
+    """Adapter metadata for a `paneboard wrap` session. label is display text only (`--label` is free text).
+    The classify mode and prompt patterns come from command, the wrapped program's basename: a known agent gets
+    heuristic mode and its prompt patterns, anything else (or no command) gets strict."""
     clean = re.sub(r"[\x00-\x1f\x7f]", "", str(label or "wrap")).strip()[:60] or "wrap"
-    base = re.sub(r"\.exe$", "", os.path.basename(clean).lower())
+    cmd = re.sub(r"[\x00-\x1f\x7f]", "", command).strip()[:260] if isinstance(command, str) else ""
+    base = re.sub(r"\.(?:exe|cmd|bat)$", "", os.path.basename(cmd.replace("\\", "/")).lower())
     agent_pats = {"claude": CLAUDE_PROMPTS, "codex": CODEX_PROMPTS, "gemini": GEMINI_PROMPTS, "agy": AGY_PROMPTS}
     if base in agent_pats:
         return Adapter("wrap", clean, "agent", ("wrap",), prompt_patterns=agent_pats[base], classify_mode="heuristic")
@@ -2019,18 +2027,36 @@ class SessionManager:
         if not isinstance(allow_session, bool):
             raise SessionError("bad_input", "allow_session must be true or false.", 400)
         self._live(s)
-        bound = text + ("\n<enter>" if enter else "")
-        verdict = self.safety.classify_input(text, s.adapter.id, mode=getattr(s.adapter, "classify_mode", "strict"))
+        with s.input_lock:
+            return self._send_locked(s, text, confirm_token, enter, allow_session)
+
+    @staticmethod
+    def _after_send_pending(line, enter):
+        """What stays typed but unsubmitted after writing line (enter=False keeps the part after the last newline)."""
+        if enter:
+            return ""
+        return re.split(r"[\r\n]", line)[-1]
+
+    def _send_locked(self, s, text, confirm_token, enter, allow_session):
+        pending = s.input_pending
+        line = pending + text  # what the program will see on its input line once this text is written
+        if len(line) > MAX_SEND_CHARS:
+            raise SessionError("bad_input", "Unsent typed input is too long; press Enter or Ctrl-C first.", 400)
+        extra_p = {"pending_chars": len(pending)} if pending else {}
+        bound = line + ("\n<enter>" if enter else "")
+        verdict = self.safety.classify_input(line, s.adapter.id, mode=getattr(s.adapter, "classify_mode", "strict"))
         level = verdict["level"]
-        allowlisted = (level == "confirm" and confirm_token is None and s.allowlist.contains(text))
+        allowlisted = (level == "confirm" and confirm_token is None and s.allowlist.contains(line))
         self._check_rate(s, probe=level == "block" or (level == "confirm" and confirm_token is None and not allowlisted))
         if level == "block":
-            self._audit("blocked", s.id, text=text, level="block", rules=verdict["rules"], severity=verdict["severity"])
+            self._audit("blocked", s.id, text=line, level="block", rules=verdict["rules"], severity=verdict["severity"],
+                        **extra_p)
             return {"ok": False, "error": "blocked", "level": "block", "severity": verdict["severity"],
                     "reasons": verdict["reasons"], "rules": verdict["rules"]}
         if level == "confirm":
             if allowlisted:
-                if not self._audit("send", s.id, text=text, level="ok", allowlisted=True, rules=verdict["rules"]):
+                if not self._audit("send", s.id, text=line, level="ok", allowlisted=True, rules=verdict["rules"],
+                                   **extra_p):
                     raise SessionError("audit_failed", "Audit log could not be written; send refused.", 500)
             else:
                 if confirm_token is None:
@@ -2041,12 +2067,13 @@ class SessionManager:
                 if not self.tokens.redeem(confirm_token, s.id, bound):
                     raise SessionError("bad_token", "Confirmation expired or does not match this input. Try again.", 409)
                 extra = {"allow_session": True} if allow_session else {}
-                if not self._audit("confirm", s.id, text=text, level="confirm", rules=verdict["rules"],
+                extra.update(extra_p)
+                if not self._audit("confirm", s.id, text=line, level="confirm", rules=verdict["rules"],
                                    severity=verdict["severity"], **extra):
                     raise SessionError("audit_failed", "Audit log could not be written; send refused.", 500)
                 if allow_session:
-                    s.allowlist.add(text)
-        elif not self._audit("send", s.id, text=text, level="ok"):
+                    s.allowlist.add(line)
+        elif not self._audit("send", s.id, text=line, level="ok", **extra_p):
             raise SessionError("audit_failed", "Audit log could not be written; send refused.", 500)
         if self.kill_switch.is_tripped():  # tripped between the guard and the write
             raise SessionError("kill_switch", "Kill switch is on.", 423)
@@ -2055,6 +2082,7 @@ class SessionManager:
             s.proc.write(payload)
         except (OSError, ValueError) as e:
             raise SessionError("write_failed", "Could not write to the session (%s)." % type(e).__name__, 409)
+        s.input_pending = self._after_send_pending(line, enter)
         return {"ok": True, "sent": True, "level": level, "severity": verdict["severity"]}
 
     def approve(self, session_id, action, prompt_hash=None, confirm_token=None):
@@ -2134,7 +2162,7 @@ class SessionManager:
                 targets.append({"sid": sid, "adapter": s.adapter.id, "repo": repo, "status": "exited", "risk": None})
             elif s.adapter.kind == "agent" and not include_agents:
                 targets.append({"sid": sid, "adapter": s.adapter.id, "repo": repo, "status": "skipped_agent", "risk": None})
-            elif st != "idle":
+            elif st != "idle" or s.input_pending:  # unsent typed input: the line would be pending + text
                 targets.append({"sid": sid, "adapter": s.adapter.id, "repo": repo, "status": "skipped_busy", "risk": None})
             else:
                 v = self.safety.classify_input(text, s.adapter.id, mode=getattr(s.adapter, "classify_mode", "strict"))
@@ -2215,6 +2243,7 @@ class SessionManager:
             payload = text + ("\r" if s.mode == "pty" else "\n")
             try:
                 s.proc.write(payload)
+                s.input_pending = ""
                 results.append({"sid": t["sid"], "status": "sent"})
             except (OSError, ValueError):
                 results.append({"sid": t["sid"], "status": "failed"})
@@ -2288,6 +2317,8 @@ class SessionManager:
                     "level": verdict["level"], "severity": verdict["severity"], "reasons": list(verdict["reasons"])}
         if dst_st != "idle":
             raise SessionError("target_busy", "Target pane must be idle before relaying.", 409)
+        if dst.input_pending:
+            raise SessionError("target_busy", "Target pane has typed input that was not sent; press Enter or Ctrl-C there first.", 409)
         now = self._clock()
         pair = (min(src.id, dst.id), max(src.id, dst.id))
         with self._lock:
@@ -2329,16 +2360,18 @@ class SessionManager:
             dst.proc.write(wire)
         except (OSError, ValueError) as e:
             raise SessionError("write_failed", "Could not write to target session (%s)." % type(e).__name__, 409)
+        dst.input_pending = ""
         return {"ok": True, "sent": True, "from_sid": src.id, "to_sid": dst.id, "mode": mode}
 
     # -- wrapped sessions (`paneboard wrap` loopback bridge) --
-    def attach(self, label="wrap", cwd=None, cols=80, rows=24):
-        """Register a wrapped CLI session backed by _WrappedProc."""
+    def attach(self, label="wrap", cwd=None, cols=80, rows=24, command=None):
+        """Register a wrapped CLI session backed by _WrappedProc. command: wrapped program basename (sets the
+        classify mode; missing means strict)."""
         self._guard()
         cols = _int(cols, 20, 500, 80)
         rows = _int(rows, 5, 200, 24)
         real = resolve_cwd(cwd, self.settings.workspace_roots) if cwd else ""
-        ad = _wrap_adapter_for_label(label)
+        ad = _wrap_adapter_for_label(label, command)
         with self._lock:
             live = [s for s in self._sessions.values() if s.exit_code is None and s.error is None]
             if len(live) + self._reserved >= self.settings.max_sessions:
@@ -2452,6 +2485,13 @@ class SessionManager:
             raise SessionError("bad_key", "Key is not on the allowlist.", 400)
         self._live(s)
         self._check_rate(s)
+        with s.input_lock:
+            # enter submits the typed line, ctrl-c discards it, backspace removes one character. Other keys
+            # (arrows, tab, esc) leave the model as is: it stays a superset of what was typed, never less.
+            if key in ("enter", "ctrl-c"):
+                s.input_pending = ""
+            elif key == "backspace":
+                s.input_pending = s.input_pending[:-1]
         if key == "ctrl-c" and s.mode == "pipe":
             # Pipes do not turn \x03 into SIGINT: signal the process group instead. Not a kill: if the signal
             # cannot be delivered the caller is told (delivered=False) and can offer Kill; nothing is terminated.

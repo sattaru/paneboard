@@ -4,8 +4,17 @@ Paneboard is a local tool for one person on one machine. This page lists what it
 
 ## Threat model
 
-- In scope: other websites you have open trying to reach the local server, other local users, accidental exposure on a network, secrets leaking into logs or the browser.
-- Out of scope: malware running as your own user, a hostile local administrator, or running Paneboard behind a reverse proxy or on a shared host. Anything running as your user can read Paneboard's files and call its API by reading the token.
+- In scope: other websites you have open trying to reach the local server, accidental exposure on a network, secrets leaking into logs or the browser.
+- Out of scope: malware running as your own user, other local users on a shared machine, a hostile local administrator, or running Paneboard behind a reverse proxy or on a shared host.
+
+### Every local process is trusted
+
+Paneboard trusts every process that can open a connection to its loopback port. Be clear about what that means:
+
+- `GET /api/csrf` hands the write token (`X-Paneboard-Token`) to any local client that sends no `Origin` header (browsers always send one on cross-site requests, so other websites are refused; a script, a CLI or another program is not). With that token a local program can call every write route, including terminals and the AI summary, the same as the dashboard can.
+- The scoped bridge token in `paneboard-bridge.json` (used by `paneboard wrap`) only works on the 4 bridge routes (attach, push, detach, poll input). It limits what that file alone grants to a process that can read it. It is not a boundary against a local process, which can ask `GET /api/csrf` for the full token instead.
+- A bridge caller says which program it wraps (`command`). Only the basenames `claude`, `codex`, `gemini` and `agy` get the lenient (heuristic) input check; any other or missing name gets strict. Paneboard cannot verify the claim.
+- On a machine with more than one user account, `127.0.0.1` is shared: other users' processes can reach the port and fetch the token too. Do not run Paneboard with terminals enabled on a shared or multi-user machine.
 
 ## Network surface
 
@@ -50,6 +59,10 @@ See [config.md](config.md) for the data folder order. Files: your local Paneboar
 - The Settings page shows which storage is active, based on what the server reports. Secrets are not put in `localStorage`, logs or API responses. The calendar list returns only a masked host and the last 6 characters; the Jira token is never shown again after you save it.
 - To revoke: remove the calendar in Paneboard and reset its secret address at Google (or unpublish at Outlook); revoke the Jira token at id.atlassian.com.
 
+## Local AI summary
+
+"Generate AI Summary" runs only Claude Code (`claude -p --tools "" --strict-mcp-config`, prompt on stdin), `llm` or Ollama, in an empty temp folder with a minimal environment. Codex and other agent CLIs are not started for summaries: their tools (Codex's read-only sandbox still runs shell commands) could read credential files into the text. Use "Copy Prompt" with them. The child gets the CLI's own auth keys plus proxy / TLS names (`HTTPS_PROXY`, `HTTP_PROXY`, `NO_PROXY`, `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, `XDG_CONFIG_HOME`) and, for Claude Code on Bedrock / Vertex, `CLAUDE_CODE_USE_BEDROCK`, `CLAUDE_CODE_USE_VERTEX`, `ANTHROPIC_MODEL`, `AWS_REGION`, `AWS_DEFAULT_REGION` and `AWS_PROFILE`. Static AWS keys (`AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN`) are never passed: Bedrock users sign in with a named profile or SSO.
+
 ## Reading your local data
 
 Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), agy data (`~/.gemini`), your Obsidian vault checkboxes, Claude memory notes, git worktree status, MCP config files, and folder names for the Toolbox. For the Live view it also reads the current folder of your own terminal processes, to show which repo each one is in (on Windows this is a read-only look at the process's memory, never another user's process; PowerShell shells are skipped because their folder is not tracked in the process). Insights holds only counts, sizes, timestamps, tool and model names in memory. SQLite files under `~/.gemini` are never opened. The Sessions page shows transcript text, with common secret shapes (`sk-`, `ghp_`, `AKIA`, JWTs, private keys, `password=` values) replaced by `[redacted]`. This is pattern matching, not a guarantee, so do not expose the page.
@@ -58,12 +71,14 @@ Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), a
 
 The riskiest feature, and off by default. See [terminals.md](terminals.md): repo-bound launches, server-built argv, minimal environment, input classifier (a speed bump, not a sandbox), confirm tokens, kill switch, hash-chained audit log, Windows job objects.
 
+The Live / Sessions reply box (`POST /api/live/reply`) is separate from managed terminals and stays on unless `liveReply` is `false` or `PANEBOARD_LIVE_REPLY=0` (see [config.md](config.md)). Each reply runs through the same input classifier and confirm tokens, is refused while the kill switch is tripped (also the saved `paneboard-killswitch.json` when terminals are off), is written to `paneboard-audit.jsonl` before the process starts (no row, no reply), runs with the minimal environment (plus `terminals.envAllow.claude` / `.codex`), and only in the session's own folder when that folder is a local path (no network / UNC paths) inside `sources.git.repos` or `terminals.workspaceRoots` (any safe local folder when neither is set). Error messages never echo raw exception text.
+
 ## Known limitations
 
 - No external security review has been done. No signed releases yet.
 - The HTML `Content-Security-Policy` allows `'unsafe-inline'` in `style-src` (required by the single-file HTML architecture's inline `<style>` block and dynamic `style="..."` attributes), and permits Google Fonts and on-demand GitHub endpoints listed above. `script-src` does not allow `'unsafe-inline'` (it uses a dynamic SHA-256 hash of the inline `<script>` block).
 - Plain-text secrets on macOS and Linux (0600 only).
 - The data file is not encrypted on any platform.
-- Same-user malware is not defended against.
+- Same-user malware and other local users are not defended against (see "Every local process is trusted").
 - Transcript redaction is best effort.
 - Windows is the only platform tested by hand. Permission and DPAPI-fallback behaviour on macOS and Linux is covered by unit tests in CI but unproven in daily use.

@@ -1083,5 +1083,114 @@ class W11EscapeStringTests(unittest.TestCase):
         self.assertEqual("".join(t for _, t, _ in s.chunks), "visible again\n")
 
 
+
+class SplitSendTests(Base):
+    """HOLISTIC_REVIEW 1.4: un-entered input is buffered per session and classified together with the next send."""
+
+    def setUp(self):
+        Base.setUp(self)
+        self.m = self.mgr(send_rate=100)
+        self.sid = self.m.launch("shell:fake", self.repo)["id"]
+        self.proc = self.m.backend.spawned[-1]["proc"]
+
+    def _pending(self):
+        return self.m._sessions[self.sid].input_pending
+
+    def _send(self, text, enter):
+        """Send, confirming once when strict mode asks (a partial word is not on the read-only allowlist)."""
+        r = self.m.send(self.sid, text, enter=enter)
+        if r.get("needs_confirm"):
+            r = self.m.send(self.sid, text, enter=enter, confirm_token=r["token"])
+        self.assertTrue(r.get("sent"), r)
+        return r
+
+    def test_split_dangerous_command_is_blocked_on_the_second_fragment(self):
+        r1 = self.m.send(self.sid, "rm -r", enter=False)
+        if r1.get("needs_confirm"):  # strict mode: "rm -r" alone already needs confirm; confirm it
+            r1 = self.m.send(self.sid, "rm -r", enter=False, confirm_token=r1["token"])
+        self.assertTrue(r1.get("sent"), r1)
+        self.assertEqual(self._pending(), "rm -r")
+        r2 = self.m.send(self.sid, "f /", enter=True)
+        self.assertEqual((r2["ok"], r2.get("error"), r2.get("level")), (False, "blocked", "block"))
+        self.assertEqual(self.proc.written, ["rm -r"])  # the second fragment never reached the process
+        self.assertEqual(self.actions()[-1], "blocked")
+        row = self.audit.tail(1)[-1]
+        self.assertEqual(row.get("pending_chars"), 5)
+
+    def test_enter_newline_and_ctrl_c_clear_the_buffer(self):
+        self._send("git sta", enter=False)
+        self.assertEqual(self._pending(), "git sta")
+        r = self.m.send(self.sid, "tus", enter=True)  # "git status" as a whole is allowlisted: no confirm
+        self.assertTrue(r["sent"], r)
+        self.assertEqual(self._pending(), "")
+        self._send("ls", enter=False)
+        self.m.send_key(self.sid, "ctrl-c")
+        self.assertEqual(self._pending(), "")
+        self._send("ls", enter=False)
+        self.m.send_key(self.sid, "enter")
+        self.assertEqual(self._pending(), "")
+        self._send("ls\npwd", enter=False)
+        self.assertEqual(self._pending(), "pwd")  # text after the last newline stays typed
+
+    def test_backspace_edits_the_buffer(self):
+        self._send("lsx", enter=False)
+        self.m.send_key(self.sid, "backspace")
+        self.assertEqual(self._pending(), "ls")
+
+    def test_confirm_token_is_bound_to_pending_plus_text(self):
+        self._send("git", enter=False)
+        r = self.m.send(self.sid, " push origin main", enter=True)
+        self.assertTrue(r.get("needs_confirm"), r)
+        ok = self.m.send(self.sid, " push origin main", enter=True, confirm_token=r["token"])
+        self.assertTrue(ok["sent"])
+        self.assertEqual(self.proc.written, ["git", " push origin main\r"])
+        self.assertEqual(self._pending(), "")
+
+    def test_relay_and_broadcast_skip_a_pane_with_pending_input(self):
+        self._send("rm -r", enter=False)
+        res = self.m.broadcast([self.sid], "f /", preview_only=True)
+        self.assertEqual(res["targets"][0]["status"], "skipped_busy")
+
+
+class WrapClassifyModeTests(unittest.TestCase):
+    """HOLISTIC_REVIEW 1.4: the classify mode follows the wrapped command, not the free-text --label."""
+
+    def test_label_alone_never_downgrades_to_heuristic(self):
+        ad = sessions._wrap_adapter_for_label("claude")
+        self.assertEqual(ad.classify_mode, "strict")
+        ad = sessions._wrap_adapter_for_label("claude", "bash")
+        self.assertEqual(ad.classify_mode, "strict")
+        self.assertEqual(ad.label, "claude")
+
+    def test_command_basename_picks_agent_mode(self):
+        for cmd in ("claude", "C:/tools/claude.exe", "/usr/local/bin/codex", "gemini.cmd", "agy"):
+            ad = sessions._wrap_adapter_for_label("my label", cmd)
+            self.assertEqual(ad.classify_mode, "heuristic", cmd)
+        self.assertEqual(sessions._wrap_adapter_for_label("x", "python").classify_mode, "strict")
+
+    def test_unknown_or_look_alike_command_falls_back_to_strict(self):
+        # A bridge-token caller sends `command`; only the 4 listed agent basenames get heuristic mode.
+        for cmd in ("bash", "pwsh", "claude-evil", "claude.sh", "my-claude", "claude.exe.bat", "codex2",
+                    "/usr/bin/claude/bash", "C:/tools/claude/cmd.exe", "", "   ", "claude\x00x", "..", None, 5, ["claude"]):
+            self.assertEqual(sessions._wrap_adapter_for_label("claude", cmd).classify_mode, "strict", repr(cmd))
+
+    def test_attach_uses_command(self):
+        tmp = tempfile.mkdtemp(prefix="paneboard-wrapmode-")
+        try:
+            settings = sessions.TerminalSettings(workspace_roots=[tmp])
+            m = sessions.SessionManager(settings, audit=safety.AuditLog(os.path.join(tmp, "a.jsonl")),
+                                        flag=lambda: True, backend=FakeBackend(), kill_switch=safety.KillSwitch(),
+                                        adapters=fake_adapters(), tokens=safety.ConfirmTokens(ttl=60))
+            try:
+                sid = m.attach(label="claude")["id"]
+                self.assertTrue(m.send(sid, "explain this function").get("needs_confirm"))
+                sid2 = m.attach(label="anything", command="claude")["id"]
+                self.assertTrue(m.send(sid2, "explain this function").get("sent"))
+            finally:
+                m.shutdown(timeout=1.0)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()

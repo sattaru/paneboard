@@ -618,7 +618,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
 
         # Missing CLI raises unavailable
         with self.assertRaises(imp.AiSummaryError) as ctx:
-            imp.generate_ai_summary(sample, provider="agy", which_fn=lambda _n: None)
+            imp.generate_ai_summary(sample, provider="ollama", which_fn=lambda _n: None)
         self.assertEqual(ctx.exception.code, "unavailable")
 
         # Invalid provider raises bad_request
@@ -643,7 +643,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
         # Fetch CSRF token and call POST /api/insights/impact/ai-summary with mocked local CLI
         _, _, tok_body = self._req("/api/csrf")
         tok = json.loads(tok_body.decode("utf-8"))["token"]
-        with mock.patch.object(imp.shutil, "which", side_effect=lambda name: "/usr/bin/" + name if name == "agy" else None), \
+        with mock.patch.object(imp.shutil, "which", side_effect=lambda name: "/usr/bin/" + name if name in ("agy", "claude") else None), \
                 mock.patch.object(imp, "_default_ai_runner", side_effect=fake_runner):
             conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=15)
             try:
@@ -656,7 +656,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
                 body_ok = r_ok.read().decode("utf-8")
                 self.assertEqual(r_ok.status, 200, body_ok)
                 d_ok = json.loads(body_ok)
-                self.assertEqual(d_ok["provider"], "agy")
+                self.assertEqual(d_ok["provider"], "claude")  # agy is detected but never run for summaries
                 self.assertEqual(d_ok["style"], "engineering")
                 self.assertNotIn(SECRET_GH, d_ok["markdown"])
             finally:
@@ -738,7 +738,7 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
 
         def fallback_runner(provider, exe, prompt, timeout=65):
             tried.append(provider)
-            if provider == "agent":
+            if provider == "llm":
                 raise imp.AiSummaryError("failed", "not logged in")
             return "## Summary\nShipped desktop sync via %s" % provider
 
@@ -746,11 +746,11 @@ class ImpactAndOnboardingHttpTests(unittest.TestCase):
             sample,
             provider="auto",
             style="eli5",
-            which_fn=lambda n: ("/usr/bin/" + n) if n in ("agent", "windsurf-agent", "grok-build", "cursor") else None,
+            which_fn=lambda n: ("/usr/bin/" + n) if n in ("agent", "windsurf-agent", "codex", "llm", "ollama", "grok-build", "cursor") else None,
             runner=fallback_runner,
         )
-        self.assertEqual(tried, ["agent", "windsurf-agent"])
-        self.assertEqual(res["provider"], "windsurf-agent")
+        self.assertEqual(tried, ["llm", "ollama"])  # agent / windsurf-agent / codex are not summary-capable
+        self.assertEqual(res["provider"], "ollama")
         self.assertEqual(res["style"], "eli5")
 
         desk = imp.detect_desktop_ai_apps(which_fn=lambda n: ("/bin/" + n) if n in ("grok-build", "windsurf") else None)

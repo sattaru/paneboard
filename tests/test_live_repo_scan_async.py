@@ -79,11 +79,8 @@ class RepoScanAsyncTests(unittest.TestCase):
 
         feed._git_ro = fake_git
         repos = feed.snapshot()["repos"]
-        # the scan must keep the order folders are discovered in (Windows lists them sorted, Linux does not)
-        with os.scandir(root) as it:
-            discovered = [e.name for e in it]
-        self.assertEqual(sorted(discovered), sorted(names))
-        self.assertEqual([r["name"] for r in repos], discovered)
+        # projects are ordered by recency (newest first) before the cap, so only the set is stable here
+        self.assertEqual(sorted(r["name"] for r in repos), sorted(names))
         self.assertLessEqual(peak[0], live.REPO_SCAN_WORKERS)
 
 

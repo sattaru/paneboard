@@ -4,13 +4,15 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEMO_PATH = os.path.join(HERE, "docs", "demo", "index.html")
-PERSONAL_STRINGS_PATH = os.path.join(HERE, ".github", "personal-strings.txt")
+sys.path.insert(0, os.path.join(HERE, "scripts"))
+import check_personal_strings  # noqa: E402  (scripts/ is not a package)
 
 VOID_TAGS = frozenset({
     "area", "base", "br", "col", "embed", "hr", "img", "input",
@@ -72,16 +74,9 @@ class _TagBalanceParser(HTMLParser):
 
 
 def _load_personal_patterns():
-    if not os.path.isfile(PERSONAL_STRINGS_PATH):
-        return []
-    pats = []
-    with open(PERSONAL_STRINGS_PATH, encoding="utf-8") as fh:
-        for raw in fh:
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            pats.append((line, re.compile(line, re.IGNORECASE)))
-    return pats
+    """Patterns from env PERSONAL_STRINGS or the gitignored .personal-strings.local (none on a fork: skipped)."""
+    pats, _src = check_personal_strings.load_patterns(HERE)
+    return [("pattern #%d" % i, rx) for i, rx in enumerate(pats, 1)]
 
 
 class DemoStaticTests(unittest.TestCase):
@@ -162,7 +157,7 @@ class DemoStaticTests(unittest.TestCase):
     def test_zero_personal_strings(self):
         patterns = _load_personal_patterns()
         if not patterns:
-            self.skipTest(".github/personal-strings.txt not present")
+            self.skipTest("no personal-string patterns (PERSONAL_STRINGS / .personal-strings.local)")
         for raw, rx in patterns:
             m = rx.search(self.html)
             self.assertIsNone(m, "Personal string pattern %r matched in docs/demo/index.html" % (raw,))

@@ -101,9 +101,9 @@ jobs:
       - name: Fail on secret-looking strings outside allowlisted files
         shell: bash
         run: |
-          # Allowlist: paneboard/server.py and README.md hold redaction-pattern code and docs
-          # (they name the prefixes to redact), not real secrets.
-          if git grep -n -I -E '(ghp_|github_pat_|AKIA|sk-ant-|xox[bp]-|-----BEGIN [A-Z ]*PRIVATE KEY)' -- . ':!tests' ':!paneboard/redact_patterns.py' ':!docs' ':!paneboard/server.py' ':!README.md' ':!.github/workflows/test.yml'; then
+          # Allowlist: paneboard/redact_patterns.py and README.md hold redaction-pattern code and docs
+          # (they name the prefixes to redact), not real secrets. server.py now delegates to redact_patterns.py.
+          if git grep -n -I -E '(ghp_|github_pat_|AKIA|sk-ant-|xox[bp]-|-----BEGIN [A-Z ]*PRIVATE KEY)' -- . ':!tests' ':!paneboard/redact_patterns.py' ':!docs' ':!README.md' ':!.github/workflows/test.yml'; then
             echo "::error::Secret-looking string found (see lines above)."
             exit 1
           fi
@@ -118,17 +118,12 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Fail on strings listed in .github/personal-strings.txt
+      # The patterns live in the PERSONAL_STRINGS repository secret (one regex per line), not in this public
+      # repo. Forks and PRs from forks get no secrets: the script then prints a notice and passes.
+      # Output names file, line and pattern number only, never the pattern or the matched text.
+      # Maintainers: see CONTRIBUTING.md "Personal-strings check".
+      - name: Fail on personal strings (patterns from the PERSONAL_STRINGS secret)
         shell: bash
-        run: |
-          # One extended regex per line; blank lines and lines starting with '#' are ignored.
-          grep -v -e '^[[:space:]]*#' -e '^[[:space:]]*$' .github/personal-strings.txt > "$RUNNER_TEMP/patterns.txt"
-          if [ ! -s "$RUNNER_TEMP/patterns.txt" ]; then
-            echo "::error::.github/personal-strings.txt has no patterns."
-            exit 1
-          fi
-          if git grep -n -I -i -E -f "$RUNNER_TEMP/patterns.txt" -- . ':!LICENSE' ':!.github/personal-strings.txt'; then
-            echo "::error::Personal string found (see lines above)."
-            exit 1
-          fi
-          echo "No personal strings found."
+        env:
+          PERSONAL_STRINGS: ${{ secrets.PERSONAL_STRINGS }}
+        run: python3 scripts/check_personal_strings.py

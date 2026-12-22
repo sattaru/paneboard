@@ -434,12 +434,12 @@ class AuditLogTests(unittest.TestCase):
 
 
 # --- strict mode (shell / generic adapters) ------------------------------------------------------------
-STRICT_OK = ["ls -la", "dir", "cd ..", "pwd", "echo hello", "cat README.md", "type a.txt", "head -n 5 x.py",
+STRICT_OK = ["ls -la", "dir", "cd src", "cd src/app", "Set-Location -Path src", "sl docs", "pwd", "echo hello", "cat README.md", "type a.txt", "head -n 5 x.py",
              "tail -f log.txt", "grep -rn foo src", "rg TODO", "find . -name x.py -type f", "git status", "git diff",
              "git log --oneline -5", "git show abc", "git branch", "git branch -a", "pytest -q", "npm test",
              "npm run test", "npm run lint", "npm run build", "python --version", "node -v", "which python",
              "where python", "whoami", "date", "Get-ChildItem", "python -m pytest tests", "git log -- src/x.py",
-             "git --no-pager log -3", "", "ls", "ls -l src", "ls -R", "dir /s", "cat src/app/index.js",
+             "git --no-pager log -3", "", "ls", "ls -l src", "ls -R", "cat src/app/index.js",
              "head -5 notes.md", "tail -n 20 server.log", "wc -l a.py b.py", "grep -i todo README.md",
              "grep --include=x.py -rn foo .", "rg -i foo src", "fd -H conf", "tree -L 2", "sort -rn data.txt",
              "jq . package.json", "diff -u a.txt b.txt", "file x.bin", "stat a", "du -sh src", "df -h",
@@ -467,7 +467,13 @@ STRICT_CONFIRM = ["rm a.txt", "echo hi > f.txt", "echo $(whoami)", "echo `id`", 
                   "Get-ChildItem -r", "Get-Content -Path:x", "Get-ChildItem @args", "hostname newname", "date 1200",
                   "cd -", "pytest --co", "pytest ../x", "pytest C:/x", "npm test -- --watch", "node --version x",
                   "go test ./...", "cargo test", "python -m unittest", "python -c 1", "cat //srv/share/x",
-                  "cat COM1", "cat nul.txt", "tail -f /dev/zero", "ls\tx", "ls\u00a0x", "git log --format=%H"]
+                  "cat COM1", "cat nul.txt", "tail -f /dev/zero", "ls\tx", "ls\u00a0x", "git log --format=%H",
+                  # HOLISTIC_REVIEW 1.4: Windows switches (sort /o writes a file) and single top-level "/x" words
+                  "sort /o C:/x/target.txt input.txt", "sort /O out.txt in.txt", "sort /oC:/x in.txt",
+                  "sort /o/x in.txt", "sort /T C:/tmp in.txt", "dir /s", "ls /tmp", "cat /x",
+                  # cd / set-location / sl may not leave the workspace (absolute, '..', drive, bare)
+                  "cd ..", "cd", "cd /tmp/untrusted", "cd C:/x", "cd src/../..", "Set-Location", "sl",
+                  "Set-Location -Path /tmp", "set-location ..", "sl C:/Windows"]
 
 
 class StrictModeTests(unittest.TestCase):
@@ -574,6 +580,30 @@ class RedosBudgetTests(unittest.TestCase):
                 if best >= 0.5:
                     slow.append((i, s[:12], round(best, 2)))
         self.assertEqual(slow, [])
+
+
+
+class BangPrefixNormalisationTests(unittest.TestCase):
+    """HOLISTIC_REVIEW 1.4: the agent "!" bash-mode check runs on normalised text."""
+
+    def test_zero_width_before_bang_keeps_substitution_rule(self):
+        for t in ("!echo $(id)", "\u200b!echo $(id)", "\ufeff!echo $(id)", "\uff01echo $(id)", "  \u200d!echo $(id)"):
+            v = safety.classify_input(t, "claude")
+            self.assertIn("command-substitution", v["rules"], repr(t))
+
+    def test_plain_prose_still_drops_substitution(self):
+        self.assertNotIn("command-substitution", safety.classify_input("explain $(id) here", "claude")["rules"])
+
+
+class StrictSwitchAndCdTests(unittest.TestCase):
+    def test_sort_output_switch_needs_confirm(self):
+        for t in ("sort /o C:/Users/demo/target.txt input.txt", "sort /O out", "sort /REC 10 a.txt"):
+            self.assertEqual(safety.classify_input(t, SH, mode="strict")["level"], "confirm", t)
+
+    def test_cd_inside_workspace_is_free_outside_is_not(self):
+        self.assertEqual(safety.classify_input("cd src", SH, mode="strict")["level"], "ok")
+        for t in ("cd /tmp/untrusted", "cd ..", "cd", "sl", "Set-Location -Path /tmp/x"):
+            self.assertEqual(safety.classify_input(t, SH, mode="strict")["level"], "confirm", t)
 
 
 if __name__ == "__main__":

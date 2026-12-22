@@ -18,6 +18,11 @@ toolbox.cache.local.json
 paneboard.config.json
 dock.config.json
 paneboard-bridge.json
+paneboard-audit.jsonl*
+paneboard-killswitch.json
+calendars_ics/
+# maintainer-only personal-string patterns (scripts/check_personal_strings.py; CI uses the PERSONAL_STRINGS secret)
+.personal-strings.local
 
 # local-only tool config
 .impeccable/

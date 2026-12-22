@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from .repo_identity import worktree_info
+from .repo_identity import checkout_root, worktree_info
 
 MAX_UP = 12
 WHERE_TTL = 15.0      # seconds a terminal's folder lookup is reused (the live view polls every few seconds)
@@ -92,18 +92,7 @@ def process_cwd(pid):
 
 def repo_root(path):
     """Nearest folder at or above `path` that holds a .git entry, or ""."""
-    try:
-        cur = os.path.abspath(path)
-        for _ in range(MAX_UP):
-            if os.path.exists(os.path.join(cur, ".git")):
-                return cur
-            parent = os.path.dirname(cur)
-            if parent == cur:
-                break
-            cur = parent
-    except Exception:  # noqa: BLE001
-        pass
-    return ""
+    return checkout_root(path, max_up=MAX_UP)
 
 
 def holds_several_repos(root, limit=300):

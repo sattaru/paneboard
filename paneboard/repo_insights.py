@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 
+from . import pathcheck
 from . import redact_patterns
 
 MAX_COMMITS = 400
@@ -145,10 +146,18 @@ def resolve_target(target, known_repos=None):
     raw = str(target or "").strip().strip('"').strip("'")
     if not raw or len(raw) > 500:
         raise RepoInsightsError("bad_request", "Enter a local repo path, folder, or GitHub URL / owner/repo.")
+    # UNC / device / control-char paths are refused before ANY exists/isdir/git call (no SMB lookups).
+    try:
+        pathcheck.check_local_path(raw)
+        local_ok = True
+    except pathcheck.UnsafePath as e:
+        if e.code != "sensitive_path":
+            raise RepoInsightsError("bad_request", e.message) from None
+        local_ok = False
 
     # 1. Check if it's a GitHub URL or owner/repo slug
     slug = parse_github_slug(raw)
-    if slug and not os.path.exists(os.path.expanduser(raw)):
+    if slug and not (local_ok and os.path.exists(os.path.expanduser(raw))):
         matched = []
         target_name = slug.split("/", 1)[1].lower()
         for kp in (known_repos or ()):
@@ -168,6 +177,8 @@ def resolve_target(target, known_repos=None):
         return matched, slug
 
     # 2. Local path / folder resolution
+    if not local_ok:
+        raise RepoInsightsError("bad_request", "That folder holds system or credential files, or is a drive root, and is not allowed.")
     expanded = os.path.abspath(os.path.expanduser(raw))
     if not os.path.exists(expanded):
         raise RepoInsightsError("not_found", "That path was not found on this machine.", 404)

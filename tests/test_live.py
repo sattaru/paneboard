@@ -295,8 +295,15 @@ class LiveReplyManagerTest(unittest.TestCase):
                 calls.append((exe, sid, text, cwd))
                 return 0, "Done. Token sk-ant-api03-SECRETSECRETSECRETSECRET1234567890", ""
 
+            rows = []
+
+            class _Audit:
+                def write(self, action, **kw):
+                    rows.append((action, kw))
+
             mgr = live.LiveReplyManager(
-                root, lambda s, n: str(s)[:n], runner=fake_runner, which=lambda _: "/bin/claude"
+                root, lambda s, n: str(s)[:n], runner=fake_runner, which=lambda _: "/bin/claude",
+                audit=lambda: _Audit(),
             )
             # Risky force-push command requires confirmation token first
             r1 = mgr.submit(SID, "git push --force origin main")
@@ -319,7 +326,10 @@ class LiveReplyManagerTest(unittest.TestCase):
             self.assertNotIn("SECRETSECRET", st["reply"])
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][1], SID)
-            self.assertEqual(calls[0][3], work)
+            self.assertEqual(os.path.realpath(calls[0][3]), os.path.realpath(work))
+            # audited (fail-closed, before the spawn) as a confirmed reply
+            self.assertEqual([a for a, _ in rows], ["confirm"])
+            self.assertEqual(rows[0][1].get("via"), "live_reply")
 
 
 class LiveStartupStaticTests(unittest.TestCase):

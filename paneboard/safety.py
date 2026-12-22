@@ -46,6 +46,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import unicodedata
@@ -524,21 +525,31 @@ def _classify_line(raw_line):
 # --------------------------------------------------------------------------------------------
 MODES = ("strict", "heuristic")
 _STRICT_LINE = re.compile(r"[A-Za-z0-9 _./:=@,+-]+")
+# One leading "/" and no other "/": a cmd.exe-style switch (sort /o out.txt, dir /s) or a single top-level folder.
+# Both are refused in strict mode; deeper absolute paths (/home/me/x) still pass.
+_STRICT_SWITCH = re.compile(r"^/[^/]*$")
 _STRICT_DEVICE = re.compile(r"(?i)^(?:con|prn|aux|nul|com[0-9]|lpt[0-9]|conin|conout)(?:\.[^/]*)?$")
 
 
-def _spec(short="", flags=(), val=(), eq=(), pos=True, num=False, dashdash=False, ci=False, runs_code=False):
+def _spec(short="", flags=(), val=(), eq=(), pos=True, num=False, dashdash=False, ci=False, runs_code=False,
+          need=0, noslash=False):
     """short: no-value single-letter flags that may cluster; flags: other exact flag words; val: flags that take
     the next word as a value; eq: long names allowed as --name=value; pos: positional args allowed (True,
     False, or a max count); num: -N numeric (head -5, git log -3); ci: case-insensitive flag names
-    (PowerShell); runs_code: positionals must be relative paths without '..'."""
+    (PowerShell); runs_code: positionals must be relative paths without '..'; need: at least this many
+    positionals or flag values (a bare `cd` goes to the home folder, outside the workspace); noslash: no word may
+    start with "/" at all (Windows sort.exe reads /O, /OUTPUT, /T... as switches that write files)."""
     return {"short": set(short), "flags": set(flags), "val": set(val), "eq": set(eq), "pos": pos, "num": num,
-            "dashdash": dashdash, "ci": ci, "runs_code": runs_code}
+            "dashdash": dashdash, "ci": ci, "runs_code": runs_code, "need": need,
+            "noslash": noslash}
 
 
 _PS_PATH = ("-path", "-literalpath")
 _STRICT_CMDS = {
-    "ls": _spec("laAhRrtS1dF"), "dir": _spec(), "pwd": _spec("LP", pos=False), "cd": _spec(pos=1),
+    "ls": _spec("laAhRrtS1dF"), "dir": _spec(), "pwd": _spec("LP", pos=False),
+    # cd / set-location / sl: only a relative folder without '..' (runs_code) and never bare, so a strict session
+    # cannot leave the workspace and then run a free command (pytest, npm test) on code outside it.
+    "cd": _spec(pos=1, runs_code=True, need=1),
     "echo": _spec("n"), "cat": _spec("nAbsvE"), "type": _spec("atp"),
     "head": _spec("qv", val=("-n", "-c"), num=True), "tail": _spec("qvfF", val=("-n", "-c"), num=True),
     "wc": _spec("lwcmL"), "grep": _spec("rRnivwlLcEFHhosqx", val=("-e", "-A", "-B", "-C", "-m"),
@@ -547,7 +558,7 @@ _STRICT_CMDS = {
                 eq=("--type",), dashdash=True),
     "fd": _spec("HIis", val=("-t", "-e", "-d")),
     "find": _spec(val=("-name", "-iname", "-type", "-maxdepth", "-mindepth")),
-    "tree": _spec("adfi", val=("-L",)), "sort": _spec("bfhnruVs", val=("-k", "-t")),
+    "tree": _spec("adfi", val=("-L",)), "sort": _spec("bfhnruVs", val=("-k", "-t"), noslash=True),
     "jq": _spec("crSCM"), "diff": _spec("uqwrbiBy"), "cmp": _spec("slb"), "column": _spec("tx"),
     "file": _spec("bLi"), "stat": _spec("Lt"), "du": _spec("shac", val=("-d",)), "df": _spec("hT"),
     "uname": _spec("asnrvmpio", pos=False), "id": _spec("ugnGr"), "uptime": _spec(pos=False),
@@ -559,7 +570,7 @@ _STRICT_CMDS = {
     "get-childitem": _spec(flags=("-recurse", "-force", "-name", "-file", "-directory", "-hidden"),
                            val=_PS_PATH + ("-filter", "-depth"), ci=True),
     "gci": None, "get-location": _spec(pos=False, ci=True), "gl": None,
-    "set-location": _spec(val=_PS_PATH, pos=1, ci=True), "sl": None,
+    "set-location": _spec(val=_PS_PATH, pos=1, ci=True, runs_code=True, need=1), "sl": None,
     "get-content": _spec(val=_PS_PATH + ("-totalcount", "-tail", "-head", "-first", "-last"), ci=True), "gc": None,
     "select-string": _spec(flags=("-simplematch", "-casesensitive", "-list", "-notmatch", "-quiet"),
                            val=_PS_PATH + ("-pattern",), ci=True), "sls": None,
@@ -602,6 +613,8 @@ def _strict_word_ok(w, runs_code=False):
     """A positional argument or flag value. The line regex already limited the charset."""
     if w.startswith(("-", "@")) or "//" in w or w.lower().startswith("/dev/"):
         return False
+    if _STRICT_SWITCH.match(w):
+        return False  # "/o", "/REC", "/tmp": a Windows switch (sort /o FILE writes a file) or a top-level folder
     if any(_STRICT_DEVICE.match(part) for part in w.split("/") if part):
         return False
     if runs_code and (w.startswith("/") or re.match(r"[A-Za-z]:", w) or ".." in w.split("/")):
@@ -610,7 +623,9 @@ def _strict_word_ok(w, runs_code=False):
 
 
 def _strict_args_ok(spec, args):
-    ci, positional, i, after_dd = spec["ci"], 0, 0, False
+    ci, positional, i, after_dd, values = spec["ci"], 0, 0, False, 0
+    if spec.get("noslash") and any(a.startswith("/") for a in args):
+        return False
     while i < len(args):
         a = args[i]
         i += 1
@@ -630,6 +645,7 @@ def _strict_args_ok(spec, args):
             if i >= len(args) or not _strict_word_ok(args[i], spec["runs_code"]):
                 return False
             i += 1
+            values += 1
         elif f.startswith("--") and "=" in f:
             name, value = f.split("=", 1)
             if name not in spec["eq"] or not value or not _strict_word_ok(value):
@@ -640,7 +656,7 @@ def _strict_args_ok(spec, args):
             pass  # cluster of no-value short flags, each letter at most once
         else:
             return False
-    return True
+    return positional + values >= spec.get("need", 0)
 
 
 def _strict_allowed(text):
@@ -706,7 +722,8 @@ def _classify_heuristic(text, adapter_id=None):
         return {"level": "block", "severity": "critical", "reasons": ["input is not text"], "rules": ["not-text"]}
     if len(text) > MAX_CLASSIFY_CHARS:
         return {"level": "block", "severity": "critical", "reasons": ["input is too large to check"], "rules": ["too-large"]}
-    lines = [ln for ln in _normalize(text).split("\n")]
+    norm_text = _normalize(text)
+    lines = [ln for ln in norm_text.split("\n")]
     hits = []
     risky_lines = 0
     for ln in lines:
@@ -715,7 +732,9 @@ def _classify_heuristic(text, adapter_id=None):
             risky_lines += 1
         hits.extend(h)
     base = (adapter_id or "").split(":")[0]
-    if base in AGENT_ADAPTERS and not text.lstrip().startswith("!"):
+    # The bash-mode check uses the NORMALISED text: a zero-width or full-width character before "!" must not
+    # hide it (and so must not drop the command-substitution rule).
+    if base in AGENT_ADAPTERS and not norm_text.lstrip().startswith("!"):
         # A prompt to an agent is prose: inline `code` and $(...) are text, not substitutions. Agent bash mode
         # ("!cmd") keeps the rule.
         hits = [h for h in hits if h[2] != "command-substitution"]
@@ -748,6 +767,14 @@ ALLOWLIST_MAX = 50
 def killswitch_path_for_audit(audit_path):
     """Path to paneboard-killswitch.json alongside the given audit log file."""
     return os.path.join(os.path.dirname(os.path.abspath(audit_path)), KILLSWITCH_FILENAME)
+
+
+def _warn(msg):
+    """One line on stderr (no paths, no secrets: callers pass fixed text + an exception type name)."""
+    try:
+        sys.stderr.write("paneboard: %s\n" % msg)
+    except Exception:  # noqa: BLE001  (pythonw: no stderr)
+        pass
 
 
 def _atomic_write_private(path, data):
@@ -797,6 +824,7 @@ class KillSwitch:
         self._since = None
         self._listeners = []
         self.persist_path = persist_path
+        self._persist_error = None  # last disk error saving/clearing the state file (shown by state(), never raised)
         if persist_path:
             self._load()
 
@@ -835,18 +863,24 @@ class KillSwitch:
         ).encode("ascii")
         try:
             _atomic_write_private(self.persist_path, payload)
-        except OSError:
-            pass  # never let a disk error prevent tripping or firing listeners
+            self._persist_error = None
+        except OSError as e:
+            # never let a disk error prevent tripping or firing listeners, but do not hide it either:
+            # without the file a restart would come back UN-tripped
+            self._persist_error = "Kill-switch state could not be saved (%s); it will not survive a restart." % type(e).__name__
+            _warn(self._persist_error)
 
     def _clear_persisted(self):
         if not self.persist_path:
             return
         try:
             os.unlink(self.persist_path)
+            self._persist_error = None
         except FileNotFoundError:
-            pass
-        except OSError:
-            pass
+            self._persist_error = None
+        except OSError as e:
+            self._persist_error = "Kill-switch state file could not be removed (%s); a restart may come back tripped." % type(e).__name__
+            _warn(self._persist_error)
 
     def trip(self, reason="manual"):
         with self._lock:
@@ -879,7 +913,14 @@ class KillSwitch:
 
     def state(self):
         with self._lock:
-            return {"tripped": self._tripped, "reason": self._reason, "since": self._since}
+            out = {"tripped": self._tripped, "reason": self._reason, "since": self._since}
+            if self._persist_error:
+                out["persistError"] = self._persist_error
+            return out
+
+    def persist_error(self):
+        with self._lock:
+            return self._persist_error
 
     def add_listener(self, fn):
         with self._lock:
@@ -1338,6 +1379,12 @@ class AuditLog:
         fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
         try:
             os.write(fd, data)
+            os.fsync(fd)  # the head / counter must be on disk before the rename makes it current
+            if os.name == "posix":
+                try:
+                    os.fchmod(fd, 0o600)  # O_TRUNC on a leftover tmp keeps its old mode
+                except OSError:
+                    pass
         finally:
             os.close(fd)
         for i in range(50):  # Windows: a reader holding the target open makes os.replace fail briefly

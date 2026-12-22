@@ -14,6 +14,7 @@ Keys (all optional):
   budgets{dailyTokens, weeklyTokens, pauseOnCap} (optional token budgets; whole numbers + optional boolean pauseOnCap; absent = no alerts),
   outcomes{devBranches[], prodBranches[], repoBranches{}} (optional branch mapping for session outcomes),
   terminals{...} (managed terminals; OFF unless terminals.enabled is true or PANEBOARD_TERMINALS=1)
+  liveReply (Live / Sessions reply box; ON unless false or PANEBOARD_LIVE_REPLY=0)
 
 Sources that need a personal path (obsidian, claudeMemory, git) are OFF until you configure them.
 claudeSessions and agy default to the standard folders under your home directory.
@@ -260,6 +261,8 @@ class Config:
         self.cursor_root = _path(_get(raw, "sources", "cursor", "root")) or os.path.join(home, ".cursor").replace("\\", "/")
         terminals = raw.get("terminals")  # passed through as-is; serve.py / sessions.py validate it
         self.terminals = terminals if isinstance(terminals, dict) else {}
+        # Live / Sessions reply box: on unless "liveReply": false (PANEBOARD_LIVE_REPLY=0 also turns it off)
+        self.live_reply = raw.get("liveReply") is not False
         self.budgets, bproblem = budget.parse_budgets(raw.get("budgets"))  # {} = not configured (feature inactive)
         if bproblem and not self.problem:
             self.problem = bproblem

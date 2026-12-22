@@ -395,5 +395,26 @@ class LiveFeedAgyAggregationTest(unittest.TestCase):
         self.assertEqual(snap["sessions"][0]["fileNames"], [])
 
 
-if __name__ == "__main__":
-    unittest.main()
+class AgyWaitingOnTests(unittest.TestCase):
+    def _info(self, events):
+        with tempfile.TemporaryDirectory() as td:
+            p = _write_jsonl(os.path.join(td, "transcript.jsonl"), events)
+            return live.parse_agy_tail(p, os.path.getsize(p))
+
+    def test_pending_tool_call_summary_is_captured(self):
+        ts = _iso(time.time() - 5)
+        ev = [{"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": ts, "content": "",
+               "tool_calls": [{"name": "run_command", "args": {"CommandLine": "gh pr merge  12\n--merge", "Cwd": "/x"}}]}]
+        info = self._info(ev)
+        self.assertEqual(info["pending"], ["run_command"])
+        self.assertEqual(info["wait"], {"run_command": "gh pr merge 12 --merge"})
+
+    def test_answered_call_leaves_no_wait_and_summary_is_clipped(self):
+        ts = _iso(time.time() - 5)
+        ev = [{"step_index": 1, "source": "MODEL", "type": "PLANNER_RESPONSE", "created_at": ts, "content": "",
+               "tool_calls": [{"name": "run_command", "args": {"CommandLine": "x" * 900}}]},
+              {"step_index": 2, "source": "MODEL", "type": "GENERIC", "status": "DONE", "created_at": ts, "content": "ok"}]
+        info = self._info(ev)
+        self.assertEqual(info["wait"], {})
+        ev2 = ev[:1]
+        self.assertEqual(len(self._info(ev2)["wait"]["run_command"]), 300)

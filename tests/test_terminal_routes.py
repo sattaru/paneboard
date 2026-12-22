@@ -1025,7 +1025,8 @@ class Wave3RoutesTests(Base):
         rid = self.repo_ids()["alpha"]
         # Attach with missing Origin (CLI client) + valid X-Dock-Token -> 201
         st, att, _ = self.call("POST", "/api/terminals/attach",
-                               {"adapter": "wrap", "label": "claude", "repo": rid, "cols": 90, "rows": 25})
+                               {"adapter": "wrap", "label": "claude", "command": "claude", "repo": rid,
+                                "cols": 90, "rows": 25})
         self.assertEqual(st, 201, att)
         sid = att["sid"]
         self.assertTrue(sid.startswith("wrap-"))
@@ -1091,6 +1092,40 @@ class Wave3RoutesTests(Base):
                                 headers={"X-Dock-Token": self.token})
         self.assertEqual((st, pin3["kill"], pin3["writes"]), (200, True, []))
         self.assertNoPaths()
+
+    # 8. paneboard-bridge.json carries a bridge-only token, never the master CSRF token
+    def test_bridge_token_is_scoped_to_the_four_bridge_routes(self):
+        self.assertNotEqual(serve.BRIDGE_TOKEN, self.token)
+        bpath = os.path.join(self.audit_dir, "bridge-default.json")
+        self.assertEqual(serve.write_bridge_file(port=self.port, path=bpath), bpath)
+        with open(bpath, encoding="utf-8") as fh:
+            meta = json.load(fh)
+        serve.remove_bridge_file(bpath)
+        self.assertEqual(meta["token"], serve.BRIDGE_TOKEN)
+        self.assertNotIn(self.token, json.dumps(meta))
+        bt = {"X-Dock-Token": serve.BRIDGE_TOKEN}
+        rid = self.repo_ids()["alpha"]
+        st, att, _ = self.call("POST", "/api/terminals/attach",
+                               {"adapter": "wrap", "label": "claude", "repo": rid, "cols": 90, "rows": 25},
+                               token=False, headers=bt)
+        self.assertEqual(st, 201, att)
+        sid = att["sid"]
+        st, pr, _ = self.call("POST", "/api/terminals/%s/push" % sid, {"data": "hi\n"}, token=False, headers=bt)
+        self.assertEqual(st, 200, pr)
+        st, pin, _ = self.call("GET", "/api/terminals/%s/poll_in" % sid, headers=bt)
+        self.assertEqual(st, 200, pin)
+        # the bridge token opens NOTHING else: browser-only writes, the kill switch, launch, state
+        for m, p, body in (("POST", "/api/terminals/%s/send" % sid, {"text": "x"}),
+                           ("POST", "/api/terminals/%s/kill" % sid, {}),
+                           ("POST", "/api/terminals/killswitch", {"action": "trip", "reason": "x"}),
+                           ("POST", "/api/terminals", {"adapter": "shell", "repo": rid}),
+                           ("PUT", "/api/state", {"baseRev": 0, "state": {}})):
+            st, b, _ = self.call(m, p, body, token=False, headers=bt)
+            self.assertEqual((st, (b or {}).get("error")), (403, "forbidden"), (m, p))
+        self.assertFalse(self.call("GET", "/api/terminals/status")[1]["killSwitch"]["tripped"])
+        st, det, _ = self.call("POST", "/api/terminals/%s/detach" % sid, {"exit_code": 0}, token=False, headers=bt)
+        self.assertEqual(st, 200, det)
+        self.wait_status(sid, "exited")
 
 
 if __name__ == "__main__":

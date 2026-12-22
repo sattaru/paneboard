@@ -129,7 +129,7 @@ paneboard wrap [--label NAME] [--no-bridge] [--] <cmd> [args...]
 
 ### How it works
 
-- When Paneboard runs with managed terminals enabled, it writes `<data_dir>/paneboard-bridge.json` (mode `0600`) with `{"port": <int>, "token": "<csrf-token>", "pid": <int>}` and removes it on clean shutdown.
+- When Paneboard runs with managed terminals enabled, it writes `<data_dir>/paneboard-bridge.json` (mode `0600`) with `{"port": <int>, "token": "<bridge-token>", "pid": <int>}`. The bridge token is accepted only on the terminal attach, push, poll and detach routes; it is not the page token and removes it on clean shutdown.
 - `paneboard wrap` discovers that file using the same data-folder resolution as `paneboard`, validates the port (`1..65535`), and connects strictly to `http://127.0.0.1:<port>` with `X-Paneboard-Token` (no redirects, short ~1.5 s HTTP timeout).
 - **Privacy**: if your current working directory is inside one of `sources.git.repos`, `paneboard wrap` sends only the matching opaque `repoId`; otherwise it omits the repo and never sends raw filesystem paths.
 - **Non-blocking & graceful offline**: if `paneboard-bridge.json` is missing, Paneboard isn't running, or `--no-bridge` is set, `paneboard wrap` runs `<cmd...>` transparently with zero crash or delay. Output pushed to the bridge uses a bounded background queue so a slow or stopped server never stalls your terminal.

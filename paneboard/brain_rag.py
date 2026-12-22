@@ -13,6 +13,7 @@ import os
 import re
 import threading
 
+from . import pathcheck
 from . import redact_patterns
 
 VALID_KINDS = ("obsidian", "markdown", "custom")
@@ -300,8 +301,10 @@ def _validate_path(raw_path):
         raise BrainVaultError("bad_path", "Enter a local folder path for your knowledge vault.", status=400)
     if len(cleaned) > MAX_PATH_LEN:
         raise BrainVaultError("bad_path", "Vault path must be at most %d characters." % MAX_PATH_LEN, status=400)
-    expanded = os.path.expanduser(cleaned)
-    abs_path = os.path.abspath(expanded)
+    try:
+        abs_path = pathcheck.check_local_path(cleaned)  # before any exists/isdir: no SMB lookups for UNC paths
+    except pathcheck.UnsafePath as e:
+        raise BrainVaultError("bad_path", e.message, status=400) from None
     if not os.path.exists(abs_path):
         raise BrainVaultError("not_found", "That folder does not exist on this machine.", status=404)
     if not os.path.isdir(abs_path):
@@ -355,6 +358,8 @@ class BrainVaultStore:
         path = data.get("path")
         if not isinstance(path, str) or not path.strip() or "\x00" in path or len(path) > MAX_PATH_LEN:
             return None
+        if not pathcheck.is_safe_local_path(path):
+            return None  # a hand-edited UNC / sensitive path is treated as not configured (never touched)
         label = data.get("label") if isinstance(data.get("label"), str) else ""
         kind = data.get("kind") if isinstance(data.get("kind"), str) and data.get("kind") in VALID_KINDS else "obsidian"
         return {"path": path.strip(), "label": label.strip()[:MAX_LABEL_LEN], "kind": kind}

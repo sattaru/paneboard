@@ -287,8 +287,9 @@ class BridgeClient:
             except Exception:  # noqa: BLE001
                 pass
 
-    def attach(self, label, repo=None, cols=80, rows=24, pid=None):
-        """Register this wrapped session with local Paneboard. Returns sid or None."""
+    def attach(self, label, repo=None, cols=80, rows=24, pid=None, command=None):
+        """Register this wrapped session with local Paneboard. Returns sid or None.
+        command: the wrapped program's basename; the server picks the input-safety mode from it, not from label."""
         c, r = _clamp_size(cols, rows)
         payload = {
             "adapter": "wrap",
@@ -296,6 +297,8 @@ class BridgeClient:
             "cols": c,
             "rows": r,
         }
+        if isinstance(command, str) and command:
+            payload["command"] = sanitize_label(command)
         if isinstance(repo, str) and repo:
             payload["repo"] = repo
         if _valid_pid(pid):
@@ -375,9 +378,10 @@ class BridgeWorker:
                  poll_interval=POLL_INTERVAL,
                  max_queue_items=MAX_QUEUE_ITEMS,
                  max_queue_bytes=MAX_QUEUE_BYTES,
-                 pid=None):
+                 pid=None, command=None):
         self.client = client
         self.label = label
+        self.command = command
         self.repo = repo
         self.cols, self.rows = _clamp_size(cols, rows)
         self.pid = pid if _valid_pid(pid) else None
@@ -458,7 +462,11 @@ class BridgeWorker:
         return True, False
 
     def _run(self):
-        sid = self.client.attach(self.label, repo=self.repo, cols=self.cols, rows=self.rows, pid=self.pid)
+        if self.command:
+            sid = self.client.attach(self.label, repo=self.repo, cols=self.cols, rows=self.rows, pid=self.pid,
+                                     command=self.command)
+        else:
+            sid = self.client.attach(self.label, repo=self.repo, cols=self.cols, rows=self.rows, pid=self.pid)
         if not sid:
             with self._cond:
                 self._connected = False
@@ -621,7 +629,7 @@ def _set_posix_winsize(fd, cols, rows):
         pass
 
 
-def _run_posix_pty(argv, bridge_info, label, repo_id, stderr=None):
+def _run_posix_pty(argv, bridge_info, label, repo_id, stderr=None, command=None):
     """Run `argv` under a stdlib POSIX PTY, bridging output/input to local Paneboard."""
     import fcntl  # noqa: PLC0415
     import pty  # noqa: PLC0415
@@ -710,6 +718,7 @@ def _run_posix_pty(argv, bridge_info, label, repo_id, stderr=None):
     worker = BridgeWorker(
         client,
         label=label,
+        command=command or default_label(argv),
         repo=repo_id,
         cols=cols,
         rows=rows,
@@ -899,7 +908,7 @@ class _WinConsoleRaw:
             pass
 
 
-def _run_winpty(argv, bridge_info, label, repo_id, pty_cls, stderr=None):
+def _run_winpty(argv, bridge_info, label, repo_id, pty_cls, stderr=None, command=None):
     """Run `argv` under Windows ConPTY (`pywinpty`), bridging output/input to local Paneboard."""
     err = stderr or sys.stderr
     cols, rows = _terminal_size()
@@ -963,6 +972,7 @@ def _run_winpty(argv, bridge_info, label, repo_id, pty_cls, stderr=None):
     worker = BridgeWorker(
         client,
         label=label,
+        command=command or default_label(argv),
         repo=repo_id,
         cols=cols,
         rows=rows,
@@ -1070,6 +1080,7 @@ def wrap_command(argv, label=None, no_bridge=False, cfg=None, data_dir=None, std
         return 2
 
     sess_label = sanitize_label(label) if label else default_label(argv)
+    cmd_base = default_label(argv)  # the real program; --label is display text only
     exec_argv = _resolve_argv(argv)
 
     # Infinite-recursion guard: never double-wrap if already inside a wrapped session.
@@ -1096,6 +1107,6 @@ def wrap_command(argv, label=None, no_bridge=False, cfg=None, data_dir=None, std
                 file=err,
             )
             return _run_transparent(exec_argv, stderr=err)
-        return _run_winpty(exec_argv, bridge_info, sess_label, repo_id, pty_cls, stderr=err)
+        return _run_winpty(exec_argv, bridge_info, sess_label, repo_id, pty_cls, stderr=err, command=cmd_base)
 
-    return _run_posix_pty(exec_argv, bridge_info, sess_label, repo_id, stderr=err)
+    return _run_posix_pty(exec_argv, bridge_info, sess_label, repo_id, stderr=err, command=cmd_base)

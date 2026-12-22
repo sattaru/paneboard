@@ -3,6 +3,7 @@
 Stdlib only; read-only; no subprocess and no network. Remote URLs are reduced to a canonical
 'owner/name' key (or 'host/owner/name' for other hosts); credentials are never kept.
 """
+import hashlib
 import os
 import re
 
@@ -171,23 +172,50 @@ def identity(path):
     if key:
         return ("origin", key)
     try:
+        # no remote: a main clone and its linked worktrees still share one common git dir
+        _gd, common = _git_dirs(path)
+        if common:
+            c = os.path.realpath(common)
+            if os.path.basename(c.rstrip("\\/")).lower() == ".git":
+                c = os.path.dirname(c.rstrip("\\/"))
+            return ("path", os.path.normcase(c))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
         real = os.path.realpath(path)
     except OSError:
         real = path
     return ("path", os.path.normcase(real))
 
 
+def ignore_key_for(kind, key):
+    """Stable, path-free key used by the ignore list: the origin 'owner/name', or 'p:<hash>' for a local-only repo."""
+    if kind == "origin":
+        return key
+    return "p:" + hashlib.sha1(str(key).encode("utf-8", "replace")).hexdigest()[:16]
+
+
+def ignore_key(path):
+    kind, key = identity(path)
+    return ignore_key_for(kind, key)
+
+
 def _mtime(path):
+    """Last activity of a checkout: .git/logs/HEAD or HEAD mtime; folder mtimes only when neither exists."""
     best = 0.0
-    gd, _c = ("", "")
+    gd = ""
     try:
         gd, _c = _git_dirs(path)
     except Exception:  # noqa: BLE001
         pass
-    for cand in (os.path.join(gd, "logs", "HEAD") if gd else "", os.path.join(gd, "HEAD") if gd else "",
-                 os.path.join(path, ".git"), path):
-        if not cand:
+    for cand in ((os.path.join(gd, "logs", "HEAD"), os.path.join(gd, "HEAD")) if gd else ()):
+        try:
+            best = max(best, os.stat(cand).st_mtime)
+        except OSError:
             continue
+    if best:
+        return best
+    for cand in (os.path.join(path, ".git"), path):
         try:
             best = max(best, os.stat(cand).st_mtime)
         except OSError:
@@ -220,7 +248,7 @@ def group_checkouts(paths):
         members = groups[ident]
         mains = [m for m in members if is_main_checkout(m)]
         pool = mains or members
-        primary = pool[0] if len(pool) == 1 else max(pool, key=_mtime)
-        out.append({"key": ident[1], "kind": ident[0], "primary": primary, "checkouts": members,
+        primary = pool[0] if len(pool) == 1 else max(pool, key=lambda m: (_mtime(m), m))  # path breaks ties deterministically
+        out.append({"key": ident[1], "ikey": ignore_key_for(ident[0], ident[1]), "kind": ident[0], "primary": primary, "checkouts": members,
                     "name": project_name(primary)})
     return out

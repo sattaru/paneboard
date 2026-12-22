@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from . import ics
+from . import pathcheck
 
 TTL = 15 * 60          # per-feed cache lifetime
 DESKTOP_TTL = 60 * 60  # gentler auto-refresh cadence for local desktop COM/AppleScript
@@ -555,7 +556,10 @@ class Store:
                     fp = str(file_path or "").strip()
                     if not fp:
                         raise ics.FeedError("bad_file", "Choose a .ics file to upload or enter the path to a local .ics file.")
-                    fp = os.path.abspath(os.path.expanduser(fp))
+                    try:
+                        fp = pathcheck.check_local_path(fp)  # before isfile: no SMB lookups for UNC paths
+                    except pathcheck.UnsafePath as e:
+                        raise ics.FeedError("bad_file", e.message) from None
                     if not fp.lower().endswith(".ics") or not os.path.isfile(fp):
                         raise ics.FeedError("bad_file", "That local .ics file could not be found. Make sure the path ends with .ics.")
                     if os.path.getsize(fp) > ics.MAX_BODY:
@@ -651,7 +655,7 @@ class Store:
                     evs = self.desktop_fetch()
                 elif kind == "ics_file":
                     fp = str(f.get("filePath") or "")
-                    if not fp or not os.path.isfile(fp):
+                    if not fp or not pathcheck.is_safe_local_path(fp) or not os.path.isfile(fp):
                         raise ics.FeedError("bad_file", "The local .ics file could not be found.")
                     if os.path.getsize(fp) > ics.MAX_BODY:
                         raise ics.FeedError("too_large", "The local .ics file is too large.")

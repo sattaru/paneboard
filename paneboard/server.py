@@ -32,6 +32,7 @@ from . import ics
 from . import impact_summary
 from . import jira_feed
 from . import live
+from . import pathcheck
 from . import redact_patterns
 from . import repo_identity
 from . import repo_insights
@@ -60,6 +61,18 @@ CFG.data_dir = None if DATA_DIR_SOURCE == "checkout" else DATA_DIR
 STATIC_DIR = resources.static_dir()  # None when imported from a zip: index.html is then served from memory
 ALLOWED_ORIGINS = {"http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT}
 CSRF_TOKEN = secrets.token_urlsafe(32)  # new on every start; served only by GET /api/csrf
+# Written to paneboard-bridge.json for `paneboard wrap`. Valid ONLY on the 4 bridge routes (attach, <sid>/push,
+# <sid>/poll_in, <sid>/detach), so a process that can read that file cannot drive the rest of the API.
+BRIDGE_TOKEN = secrets.token_urlsafe(32)
+_BRIDGE_ROUTE = re.compile(r"^/api/terminals/(?:attach|[A-Za-z0-9_-]{1,80}/(?:push|detach|poll_in))/?$")
+
+
+def _is_bridge_route(method, path):
+    """True for POST /api/terminals/attach, POST /api/terminals/<sid>/{push,detach}, GET /api/terminals/<sid>/poll_in."""
+    m = _BRIDGE_ROUTE.match(path or "")
+    if not m:
+        return False
+    return method == ("GET" if path.rstrip("/").endswith("/poll_in") else "POST")
 MAX_BODY = 4096
 MAX_STATE_BODY = 2 * 1024 * 1024
 DATA_FILE = config.env("DATA_FILE") or CFG.data_path("dock-data.local.json", DATA_DIR)
@@ -367,15 +380,15 @@ def scan_memory():
         if mt:
             mtype = mt
         items.append({
-            "title": clip(title, 160),
-            "summary": clip(hook, 400),
+            "title": safe_text(title, 160),
+            "summary": safe_text(hook, 400),
             "file": fname,
             "kind": "memory",
-            "type": mtype,
+            "type": safe_text(str(mtype), 60),
             "matched": [h[0] for h in hits],
             "strong": any(h[1] for h in hits),
             "bodyOnly": not hits,
-            "openLines": lines_found,
+            "openLines": [safe_text(x, 240) for x in lines_found],
         })
     items.sort(key=lambda x: (not x["strong"], -len(x["openLines"])))
     open_n = len(items)
@@ -460,13 +473,13 @@ def inspect(repo_name, wt, is_main):
         rc, out = git(path, "log", "-1", "--format=%s%x1f%cr%x1f%ct")
         if rc == 0 and out:
             parts = out.split("\x1f")
-            item["lastSubject"] = clip(parts[0], 160)
+            item["lastSubject"] = safe_text(parts[0], 160)
             item["lastRelative"] = parts[1] if len(parts) > 1 else ""
             item["lastTs"] = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
     except subprocess.TimeoutExpired:
         item["error"] = "git timed out"
     except Exception as e:  # noqa: BLE001
-        item["error"] = clip(str(e), 120)
+        item["error"] = safe_text(str(e), 120)
     if item["dirty"] > 0:
         item["classification"] = "dirty"
     elif (item["ahead"] or 0) > 0:
@@ -562,7 +575,7 @@ def build():
         try:
             out[key] = fn()
         except Exception as e:  # noqa: BLE001
-            out[key] = {"error": clip("%s: %s" % (type(e).__name__, e), 200), "items": []}
+            out[key] = {"error": _error_text("The %s scan" % key, e), "items": []}
     return out
 
 
@@ -624,32 +637,28 @@ TURN_TEXT = 4000
 TOOL_SUMMARY = 200
 TOOLS_PER_TURN = 60
 
-REDACTIONS = [
-    re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)", re.S),
-    re.compile(r"\b(?:sk|rk|pk)[-_](?:ant-|live_|test_|proj-)?[A-Za-z0-9_-]{12,}"),
-    re.compile(r"\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}"),
-    re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b"),
-    re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"\bAIza[0-9A-Za-z_-]{30,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{8,}"),
-]
-KV_SECRET = re.compile(
-    r"(?i)\b([A-Za-z0-9_.-]*(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|auth[_-]?token|token)[A-Za-z0-9_.-]*)"
-    r"(\s*[=:]\s*)(\"[^\"\n]*\"|'[^'\n]*'|[^\s\"',;&]+)")
-
 
 def redact(s):
+    """Mask secret-shaped text. One list for the whole app: redact_patterns.SECRET_RES (names/emails stay)."""
     if not s:
         return ""
-    for rx in REDACTIONS:
-        s = rx.sub("[redacted]", s)
-    return KV_SECRET.sub(lambda m: m.group(1) + m.group(2) + "[redacted]", s)
+    return redact_patterns.mask(s, "[redacted]")
 
 
 def safe_text(s, n):
     """Redact first (on a slice a little longer than n), then clip."""
     return clip(redact((s or "")[: n + 2000]), n)
+
+
+def _error_text(where, e):
+    """Generic error text for an HTTP reply: exception type only, never the message (it can hold a path or
+    a secret). The detail goes to the local log, secrets masked."""
+    name = type(e).__name__
+    try:
+        log("%s: %s: %s" % (where, name, safe_text(str(e), 300)))
+    except Exception:  # noqa: BLE001
+        pass
+    return "%s: %s hit an error (details in the local log)." % (name, where)
 
 
 def decode_project(name):
@@ -1004,7 +1013,47 @@ class SWR:
 GEMINI_ROOT = CFG.agy_root
 CODEX_ROOT = CFG.codex_root
 CURSOR_ROOT = CFG.cursor_root
-_insights_extra_repos = []
+_insights_extra_repos = []  # folders analysed this run (Insights > Repo); newest INSIGHTS_EXTRA_REPOS_CAP kept
+INSIGHTS_EXTRA_REPOS_CAP = 20
+
+
+class _RouteGate:
+    """One in-flight run per route plus a minimum gap between run starts. Never blocks: the caller sends 429.
+
+    The gap counts only runs that actually started: leave(started=False) (a bad request, a cache hit, no CLI found)
+    does not stamp it, so a typo or a cached answer never makes the next real request wait."""
+
+    def __init__(self, label, min_interval=5.0):
+        self.label = label
+        self.min_interval = min_interval
+        self._run = threading.Lock()
+        self._meta = threading.Lock()
+        self._last = None
+        self._entered_at = None
+
+    def enter(self):
+        """Return None when the caller may run (then call leave()), else a 429 JSON body."""
+        if not self._run.acquire(blocking=False):
+            return {"error": "busy", "message": "%s is already running. Wait for it to finish." % self.label}
+        with self._meta:
+            now = time.monotonic()
+            if self._last is not None and now - self._last < self.min_interval:
+                self._run.release()
+                wait = max(1, int(round(self.min_interval - (now - self._last))))
+                return {"error": "rate_limited", "message": "%s ran a moment ago. Try again in %d s." % (self.label, wait)}
+            self._entered_at = now
+        return None
+
+    def leave(self, started=True):
+        """started: a run really began (git / an AI CLI was started). Only then the gap timestamp is set."""
+        if started:
+            with self._meta:
+                self._last = self._entered_at if self._entered_at is not None else time.monotonic()
+        self._run.release()
+
+
+# POST /api/insights/impact/ai-summary starts a local AI CLI; POST /api/insights/repo-analyze runs git / gh.
+ROUTE_GATES = {"impact_ai": _RouteGate("AI summary"), "repo_analyze": _RouteGate("Repo analysis")}
 WATCHED_REPOS_FILE = os.path.join(DATA_DIR, "watched-repos.local.json")
 _watched_lock = threading.Lock()
 _GH_WATCH_RE = re.compile(r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})(?:\.git)?/?$")
@@ -1015,7 +1064,8 @@ def _classify_watched_target(t):
     s = str(t or "").strip()
     if not s or len(s) > 400 or any(c in s for c in ("\x00", "\r", "\n")):
         return None
-    if os.path.isdir(s):
+    # UNC / device / sensitive paths are refused before isdir (no SMB lookup on Windows)
+    if pathcheck.is_safe_local_path(s) and os.path.isdir(s):
         return "local_repo" if os.path.exists(os.path.join(s, ".git")) else "folder"
     if _GH_WATCH_RE.match(s) or _GH_SLUG_WATCH_RE.match(s):
         return "git_url"
@@ -1053,22 +1103,109 @@ def _save_watched_repos(items):
     return clean
 
 
+WATCHED_IGNORED_FILE = os.path.join(DATA_DIR, "watched-ignored.local.json")
+# RLock: _mutate_ignored holds it across load + change + save, and _load/_save_ignored take it again inside.
+_ignored_lock = threading.RLock()
+IGNORED_CAP = 500
+IGNORE_BATCH_MAX = 200
+MAX_IGNORE_BODY = 65536
+_IGNORE_KEY_RE = re.compile(r"^[A-Za-z0-9._:/\-]{1,500}$")  # 500 = repo_identity.canonical_origin's limit
+
+
+def _load_ignored():
+    """[{key,label,at}] of repos hidden from watched folders; [] when the file is missing or unreadable."""
+    with _ignored_lock:
+        try:
+            with open(WATCHED_IGNORED_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:  # noqa: BLE001
+            return []
+    out = []
+    if isinstance(data, list):
+        for x in data:
+            if isinstance(x, dict) and isinstance(x.get("key"), str) and _IGNORE_KEY_RE.match(x["key"]):
+                out.append({"key": x["key"], "label": safe_text(x.get("label") or "", 80),
+                            "at": x.get("at") if isinstance(x.get("at"), (int, float)) else 0})
+    return out[:IGNORED_CAP]
+
+
+def _save_ignored(items):
+    clean, seen = [], set()
+    for x in items:
+        k = x.get("key")
+        if not isinstance(k, str) or k in seen or not _IGNORE_KEY_RE.match(k):
+            continue
+        seen.add(k)
+        clean.append({"key": k, "label": safe_text(x.get("label") or "", 80),
+                      "at": x.get("at") if isinstance(x.get("at"), (int, float)) else int(time.time())})
+        if len(clean) >= IGNORED_CAP:
+            break
+    with _ignored_lock:
+        tmp = WATCHED_IGNORED_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(clean, f, indent=2)
+        os.replace(tmp, WATCHED_IGNORED_FILE)
+    return clean
+
+
+def _mutate_ignored(fn):
+    """Atomic read-modify-write of the ignore list. fn(current_list) returns the new list, or None to leave the
+    file alone. Two requests changing different keys at the same time both survive."""
+    with _ignored_lock:
+        new = fn(_load_ignored())
+        if new is None:
+            return None
+        return _save_ignored(new)
+
+
+def _ignored_key_set():
+    return {x["key"] for x in _load_ignored()}
+
+
+def _is_ignored(key):
+    return key in _ignored_key_set()
+
+
+def _unignore_for_explicit(target):
+    """An explicitly added repo folder wins: drop its identity from the ignore list."""
+    try:
+        t = str(target or "").strip()
+        if not pathcheck.is_safe_local_path(t) and not _GH_WATCH_RE.match(t) and not _GH_SLUG_WATCH_RE.match(t):
+            return
+        if pathcheck.is_safe_local_path(t) and os.path.isdir(t) and os.path.exists(os.path.join(t, ".git")):
+            k = repo_identity.ignore_key(t)
+        else:
+            k = repo_identity.canonical_origin(t) if not os.path.isdir(t) else ""
+        if k:
+            def _drop(cur):
+                rest = [x for x in cur if x["key"] != k]
+                return rest if len(rest) != len(cur) else None
+            _mutate_ignored(_drop)
+    except Exception:  # noqa: BLE001
+        pass
+
+
 def _team_repo_paths(limit=None):
     """Expand tracked repos + watched folders into deduplicated local git repository directories (read-only)."""
     cap = int(limit or getattr(team_insights, "MAX_REPOS", 10))
     # discover widely, then keep the most recently active: stopping at the first `cap`
     # repos hid the ones actually being worked in
-    scan_cap = max(cap, 300)
+    scan_cap = max(cap, live.REPO_SCAN_CAP)
     raw_targets = list(REPOS) + _load_watched_repos() + list(_insights_extra_repos)
     skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
     found = []
     seen = set()
+    ignored = _ignored_key_set()
+    skipped = [0]
 
     def _walk(root_dir, depth=0):
         if depth > 3 or len(found) >= scan_cap:
             return
         has_git = os.path.exists(os.path.join(root_dir, ".git"))
         if has_git and depth > 0:
+            if ignored and repo_identity.ignore_key(root_dir) in ignored:
+                skipped[0] += 1  # explicit repo targets are depth 0 and never reach this check
+                return
             norm = os.path.normpath(root_dir)
             key = norm.lower()
             if key not in seen:
@@ -1076,6 +1213,7 @@ def _team_repo_paths(limit=None):
                 found.append(norm)
             return
         before = len(found)
+        skipped_before = skipped[0]
         try:
             for entry in os.scandir(root_dir):
                 if len(found) >= scan_cap:
@@ -1084,7 +1222,7 @@ def _team_repo_paths(limit=None):
                     _walk(entry.path, depth + 1)
         except OSError:
             pass
-        if not has_git and depth == 0 and len(found) == before:
+        if not has_git and depth == 0 and len(found) == before and skipped[0] == skipped_before:
             # no repo anywhere inside: the folder itself is the project (a non-git project)
             norm = os.path.normpath(root_dir)
             if norm.lower() not in seen:
@@ -1101,7 +1239,7 @@ def _team_repo_paths(limit=None):
     for t in raw_targets:
         if len(found) >= scan_cap:
             break
-        if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()):
+        if isinstance(t, str) and t.strip() and pathcheck.is_safe_local_path(t) and os.path.isdir(t.strip()):
             _walk(t.strip(), 0)
     # Identity = git origin: worktrees and second clones of one repo collapse into ONE entry (the main
     # checkout). Local-only on purpose: GitHub links in REPOS are skipped by the isdir() gate above, so a
@@ -1110,11 +1248,16 @@ def _team_repo_paths(limit=None):
     if len(groups) > cap:
         groups.sort(key=lambda g: max(team_insights._repo_recent_mtime(c) for c in g["checkouts"]), reverse=True)
     out = []
+    seen_out = set()
     for g in groups[:cap]:
         p = g["primary"]
         wt = repo_identity.worktree_info(p) if not repo_identity.is_main_checkout(p) else None
         if wt and os.path.isdir(os.path.join(wt["original"], ".git")):
             p = wt["original"]  # only worktrees are watched: the project is still the ORIGINAL repo, never a worktree row
+        rk = os.path.normcase(os.path.realpath(p))
+        if rk in seen_out:
+            continue
+        seen_out.add(rk)
         out.append(p)
     return out
 
@@ -1124,7 +1267,131 @@ def _watched_repos_public():
     for t in _load_watched_repos():
         kind = _classify_watched_target(t) or "missing"
         out.append({"target": t, "kind": kind})
-    return {"items": out}
+    ign = _load_ignored()
+    return {"items": out, "ignored": ign, "ignoredCount": len(ign)}
+
+
+_PREVIEW_CAP = 300
+_PREVIEW_BUDGET = 3.0
+_PREVIEW_SCAN_CAP = live.REPO_SCAN_CAP  # same checkout cap as the Live scan so counts agree; the 300 cap applies to repos
+
+
+_preview_lock = threading.Lock()
+_PREVIEW_GROUP_CHUNK = 25
+
+
+def _group_within_deadline(paths, deadline, state):
+    """repo_identity.group_checkouts in chunks, stopping at the deadline (sets state["truncated"]).
+    Groups split across chunks are merged and their primary re-chosen with group_checkouts' own rule."""
+    merged, order, redo = {}, [], set()
+    for i in range(0, len(paths), _PREVIEW_GROUP_CHUNK):
+        if time.monotonic() > deadline:
+            state["truncated"] = True
+            break
+        for g in repo_identity.group_checkouts(paths[i:i + _PREVIEW_GROUP_CHUNK]):
+            k = (g["kind"], g["key"])
+            if k not in merged:
+                merged[k] = dict(g, checkouts=list(g["checkouts"]))
+                order.append(k)
+            else:
+                merged[k]["checkouts"].extend(g["checkouts"])
+                redo.add(k)
+    for k in redo:
+        g = merged[k]
+        members = g["checkouts"]
+        mains = [m for m in members if repo_identity.is_main_checkout(m)]
+        pool = mains or members
+        primary = pool[0] if len(pool) == 1 else max(pool, key=lambda m: (repo_identity._mtime(m), m))
+        g["primary"], g["name"] = primary, repo_identity.project_name(primary)
+    return [merged[k] for k in order]
+
+
+def _preview_folder(folder):
+    """Read-only expansion of a folder with the live-scan rules; names and identity keys only, no git, no network."""
+    deadline = time.monotonic() + _PREVIEW_BUDGET
+    skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
+    found = []
+    state = {"truncated": False}
+    root = os.path.normpath(folder)
+    root_git = os.path.exists(os.path.join(root, ".git"))
+    # breadth-first: depth-1 repos are found before descending anywhere, and a repo is never entered
+    queue = [(root, 0)]
+    qi = 0
+    while qi < len(queue) and not state["truncated"]:
+        cur, depth = queue[qi]
+        qi += 1
+        if time.monotonic() > deadline:
+            state["truncated"] = True
+            break
+        try:
+            entries = list(os.scandir(cur))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if not entry.is_dir(follow_symlinks=False) or entry.name in skip_dirs or entry.name.startswith("."):
+                    continue
+                if time.monotonic() > deadline:
+                    state["truncated"] = True
+                    break
+                if os.path.exists(os.path.join(entry.path, ".git")):
+                    if len(found) >= _PREVIEW_SCAN_CAP:
+                        state["truncated"] = True
+                        break
+                    found.append(os.path.normpath(entry.path))
+                elif depth + 1 < 3:  # repos sit at depth 1..3, as in the live walk
+                    queue.append((entry.path, depth + 1))
+            except OSError:
+                continue
+    inside = len(found)
+    if not state["truncated"] or found:
+        if not root_git and inside == 0:
+            found.append(root)  # no repo inside: the folder itself is the project
+        elif root_git and (inside == 0 or (inside < 2 and os.path.isfile(os.path.join(root, ".git", "HEAD")))):
+            found.append(root)
+    groups = _group_within_deadline(found, deadline, state)
+    ignored = _ignored_key_set()
+    explicit = set()
+    for t in list(REPOS) + _load_watched_repos():
+        if isinstance(t, str) and t.strip() and pathcheck.is_safe_local_path(t) and os.path.isdir(t.strip()):
+            explicit.add(os.path.normcase(os.path.realpath(t.strip())))
+    now = time.time()
+    repos = []
+    for g in groups[:_PREVIEW_CAP]:
+        newest = 0.0
+        out_of_time = time.monotonic() > deadline
+        if out_of_time:
+            state["truncated"] = True
+        else:
+            cks = [g["primary"]] + [c for c in g["checkouts"] if c != g["primary"]][:3]
+            for c in cks:
+                if time.monotonic() > deadline:
+                    state["truncated"] = True
+                    break
+                try:
+                    gd, _cm = repo_identity._git_dirs(c)
+                except Exception:  # noqa: BLE001
+                    gd = ""
+                for cand in ((os.path.join(gd, "logs", "HEAD"), os.path.join(gd, "HEAD")) if gd else (c,)):
+                    try:
+                        newest = max(newest, os.stat(cand).st_mtime)
+                        break
+                    except OSError:
+                        pass
+        age = max(0, int(now - newest)) if newest else None
+        watched = any(os.path.normcase(os.path.realpath(c)) in explicit for c in g["checkouts"]) if not out_of_time else False
+        repos.append({"name": safe_text(g.get("name") or "", 80), "key": g["ikey"], "checkouts": len(g["checkouts"]),
+                      "lastActivityAge": age, "idleDays": (age // 86400) if age is not None else None,
+                      "ignored": g["ikey"] in ignored, "alreadyWatched": watched})
+    if len(groups) > _PREVIEW_CAP:
+        state["truncated"] = True
+    return {"folder": safe_text(os.path.basename(os.path.normpath(folder)) or "folder", 80),
+            "repos": repos, "truncated": state["truncated"]}
+
+
+def _bust_repo_caches():
+    live_feed._repo_cache = (0.0, live_feed._repo_cache[1])  # stale: rescans in the background, old rows shown meanwhile
+    _live_invalidate()
 # Both parsers scan the default 121-day window; only /api/usage-summary?period=month widens it to 400 days (once, shared cache).
 insights = session_insights.SessionInsights(PROJECTS_ROOT)
 agy = agy_insights.AgyInsights(GEMINI_ROOT)
@@ -1238,16 +1505,58 @@ def _live_repo_matcher(cwd, repo_name):
 
 
 def _live_kill_tripped():
-    if not TERMINALS_ENABLED:
-        return False
+    """Kill switch for browser replies. Always honoured, also when managed terminals are off: the live manager's
+    switch when it exists, plus the persisted paneboard-killswitch.json. Any error reading either = tripped."""
     with _term_lock:
         mgr = _term["mgr"]
-    if mgr is None:
-        return False
+    if mgr is not None:
+        try:
+            if mgr.kill_switch.is_tripped():
+                return True
+        except Exception:  # noqa: BLE001
+            return True
     try:
-        return bool(mgr.kill_switch.is_tripped())
+        from . import safety as _sf  # noqa: PLC0415
+        path = _sf.killswitch_path_for_audit(_sf.default_audit_path(CFG))
+        if not os.path.lexists(path):
+            return False
+        return bool(_sf.KillSwitch(persist_path=path).is_tripped())  # read-only: loads the file, writes nothing
     except Exception:  # noqa: BLE001
-        return False
+        return True
+
+
+_reply_audit = {"log": None}
+_reply_audit_lock = threading.Lock()
+
+
+def _live_reply_audit():
+    """AuditLog for browser replies: the managed-terminal log when it exists, else one on the same file (AuditLog
+    takes a file lock and reloads the chain before each row, so two instances on one path stay one chain)."""
+    with _term_lock:
+        mgr = _term["mgr"]
+    log = getattr(mgr, "audit", None) if mgr is not None else None
+    if log is not None:
+        return log
+    with _reply_audit_lock:
+        if _reply_audit["log"] is None:
+            from . import safety as _sf  # noqa: PLC0415
+            apath = _sf.default_audit_path(CFG)
+            os.makedirs(os.path.dirname(apath), exist_ok=True)
+            _reply_audit["log"] = _sf.AuditLog(apath)
+        return _reply_audit["log"]
+
+
+def _live_reply_settings():
+    sm = _term_mod()
+    return sm.TerminalSettings.from_config(CFG, raw=TERM_CFG)
+
+
+def _live_reply_roots():
+    return list(_live_reply_settings().workspace_roots)
+
+
+def _live_reply_env_extra():
+    return dict(_live_reply_settings().env_allow or {})
 
 
 def _live_invalidate():
@@ -1264,6 +1573,10 @@ live_replies = live.LiveReplyManager(
     safe_text,
     on_change=_live_invalidate,
     kill_check=_live_kill_tripped,
+    enabled=lambda: LIVE_REPLY_ENABLED,
+    audit=_live_reply_audit,
+    roots=_live_reply_roots,
+    env_extra=_live_reply_env_extra,
 )
 live_feed = live.LiveFeed(
     PROJECTS_ROOT,
@@ -1280,6 +1593,7 @@ live_feed = live.LiveFeed(
     extra_rows=lambda: extra_sess.list_rows(),
     repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
     extra_transcript_path=extra_sess.transcript_path,
+    ignored_keys=_ignored_key_set,
     repo_scan_async=True,  # git repo scan (15-20 s for ~40 repos) refreshes in the background, never blocks /api/live
 )
 live_cache = SWR(live_feed.snapshot, ttl=2)
@@ -1403,6 +1717,20 @@ TERM_CFG = CFG.terminals if isinstance(getattr(CFG, "terminals", None), dict) el
 TERMINALS_ENABLED = (str(os.environ.get("PANEBOARD_TERMINALS", "")).strip().lower() in ("1", "true", "on", "yes")
                      or TERM_CFG.get("enabled") is True)  # read once at start; changing it needs a restart
 TERM_HOW_TO = "Set PANEBOARD_TERMINALS=1 or terminals.enabled in paneboard.config.json, then restart."
+
+
+def _live_reply_flag():
+    """Live / Sessions reply box (POST /api/live/reply). ON unless turned off, so installs that reply today keep
+    replying: PANEBOARD_LIVE_REPLY=0 or "liveReply": false in paneboard.config.json. The env var wins."""
+    v = str(os.environ.get("PANEBOARD_LIVE_REPLY", "")).strip().lower()
+    if v in ("0", "false", "off", "no"):
+        return False
+    if v in ("1", "true", "on", "yes"):
+        return True
+    return getattr(CFG, "live_reply", True) is not False
+
+
+LIVE_REPLY_ENABLED = _live_reply_flag()  # read once at start; changing it needs a restart
 TERM_MAX_BODY = 16 * 1024
 TERM_MAX_TEXT = 8 * 1024
 TERM_AUDIT_MAX = 200
@@ -1421,7 +1749,7 @@ TERM_FIELDS = {
     "approve": {"action", "prompt_hash", "confirm_token"},
     "broadcast": {"sids", "text", "include_agents", "preview_only", "confirm_token"},
     "relay": {"from_sid", "to_sid", "mode", "preview_only", "text", "confirm_token"},
-    "attach": {"adapter", "label", "repo", "cols", "rows", "pid"},
+    "attach": {"adapter", "label", "repo", "cols", "rows", "pid", "command"},
     "push": {"data", "encoding"},
     "detach": {"exit_code"},
 }
@@ -1861,12 +2189,13 @@ def bridge_file_path():
 
 
 def write_bridge_file(port=None, token=None, path=None):
-    """Write <data_dir>/paneboard-bridge.json (0600 / owner-only ACL) for `paneboard wrap` discovery."""
+    """Write <data_dir>/paneboard-bridge.json (0600 / owner-only ACL) for `paneboard wrap` discovery.
+    The token in it is BRIDGE_TOKEN (bridge routes only), never the master CSRF_TOKEN."""
     target = path or bridge_file_path()
     try:
         from . import safety as _sf  # noqa: PLC0415
         payload = json.dumps(
-            {"port": int(PORT if port is None else port), "token": str(CSRF_TOKEN if token is None else token),
+            {"port": int(PORT if port is None else port), "token": str(BRIDGE_TOKEN if token is None else token),
              "pid": os.getpid()},
             sort_keys=True, ensure_ascii=True, separators=(",", ":"),
         ).encode("ascii")
@@ -2189,6 +2518,12 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403, "Forbidden host")
             return
         u = urlparse(self.path)
+        # One gate for every /api/* GET: a foreign Origin or a cross-site fetch never reads local data.
+        # (No Origin + no Sec-Fetch-Site = curl / the wrap CLI / tests: allowed, as before.)
+        if u.path.startswith("/api/") and (
+                not self._origin_ok() or self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")):
+            self._json(403, {"error": "forbidden", "message": "Cross-site request refused."})
+            return
         if u.path == "/api/items":
             q = parse_qs(u.query)
             body = json.dumps(get_items(q.get("refresh", ["0"])[0] in ("1", "true"))).encode("utf-8")
@@ -2198,13 +2533,13 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 self._json(200, live_cache.get())
             except Exception as e:  # noqa: BLE001
-                self._json(500, {"error": clip("%s: %s" % (type(e).__name__, e), 200)})
+                self._json(500, {"error": _error_text("Live view", e)})
             return
         if u.path == "/api/sessions":
             try:
                 body = json.dumps(sessions_cache.get(parse_qs(u.query).get("refresh", ["0"])[0] in ("1", "true"))).encode("utf-8")
             except Exception as e:  # noqa: BLE001
-                self._json(500, {"error": clip("%s: %s" % (type(e).__name__, e), 200)})
+                self._json(500, {"error": _error_text("Sessions", e)})
                 return
             self._raw(200, body)
             return
@@ -2360,7 +2695,7 @@ class Handler(SimpleHTTPRequestHandler):
                 else:
                     code, payload = agy_sess.detail(src, (q.get("id") or [""])[0])
             except Exception as e:  # noqa: BLE001
-                code, payload = 500, {"error": clip("%s: %s" % (type(e).__name__, e), 200)}
+                code, payload = 500, {"error": _error_text("Session detail", e)}
                 if (q.get("source") or ["claude"])[0] != "claude":
                     payload = {"error": "server"}   # agy errors may carry a path: generic message only
             self._json(code, payload)
@@ -2492,10 +2827,14 @@ class Handler(SimpleHTTPRequestHandler):
         o = self.headers.get("Origin")
         return o is None or o in ALLOWED_ORIGINS
 
-    def _csrf_ok(self):
-        """Accept either X-Paneboard-Token or legacy X-Dock-Token using constant-time comparison."""
-        tok = self.headers.get("X-Paneboard-Token") or self.headers.get("X-Dock-Token") or ""
-        return hmac.compare_digest(tok.encode("utf-8", "replace"), CSRF_TOKEN.encode("utf-8"))
+    def _csrf_ok(self, bridge=False):
+        """Accept either X-Paneboard-Token or legacy X-Dock-Token using constant-time comparison.
+        bridge=True (only the 4 `paneboard wrap` routes) also accepts BRIDGE_TOKEN."""
+        tok = (self.headers.get("X-Paneboard-Token") or self.headers.get("X-Dock-Token") or "").encode("utf-8", "replace")
+        ok = hmac.compare_digest(tok, CSRF_TOKEN.encode("utf-8"))
+        if bridge:
+            ok = hmac.compare_digest(tok, BRIDGE_TOKEN.encode("utf-8")) or ok
+        return ok
 
     MCP_DOWN = {"error": "unavailable", "message": "The MCP scanner or catalog could not be loaded. The rest of Paneboard still works."}
 
@@ -2619,7 +2958,7 @@ class Handler(SimpleHTTPRequestHandler):
                                  "screen": r.get("screen")})
                 return
             if len(parts) == 5 and parts[4] == "poll_in":
-                if not self._csrf_ok():
+                if not self._csrf_ok(bridge=True):
                     self._term_err(403, "forbidden", "Missing or stale token.")
                     return
                 sid = parts[3]
@@ -2901,6 +3240,10 @@ class Handler(SimpleHTTPRequestHandler):
                 if not isinstance(label, str) or len(label) > 60:
                     self._term_err(400, "bad_request", "label must be a short string.")
                     return
+                command = body.get("command")  # wrapped program basename; sets the classify mode (missing = strict)
+                if command is not None and (not isinstance(command, str) or len(command) > 60):
+                    self._term_err(400, "bad_request", "command must be a short string.")
+                    return
                 if (isinstance(cols, bool) or not isinstance(cols, int)
                         or isinstance(rows, bool) or not isinstance(rows, int)):
                     self._term_err(400, "bad_request", "cols and rows must be integers.")
@@ -2915,7 +3258,8 @@ class Handler(SimpleHTTPRequestHandler):
                 raw_pid = body.get("pid")
                 valid_pid = (raw_pid if isinstance(raw_pid, int) and not isinstance(raw_pid, bool)
                              and 0 < raw_pid <= 0x7FFFFFFF else None)
-                info = mgr.attach(label=label, cwd=cwd, cols=cols, rows=rows)
+                info = (mgr.attach(label=label, cwd=cwd, cols=cols, rows=rows, command=command) if command
+                        else mgr.attach(label=label, cwd=cwd, cols=cols, rows=rows))
                 if valid_pid is not None:
                     _store_wrapped_pid(mgr, info["id"], valid_pid)
                 self._json(201, {"sid": info["id"], "session": _term_view(info, _term_rmap())})
@@ -3017,6 +3361,10 @@ class Handler(SimpleHTTPRequestHandler):
             route = ("add", None)
         elif path == "/api/calendars/import" and method == "POST":
             route = ("cal_import", None)
+        elif path == "/api/watched-repos/preview" and method == "POST":
+            route = ("watched_preview", None)
+        elif path == "/api/watched-repos/ignore" and method in ("POST", "DELETE"):
+            route = ("watched_ignore" if method == "POST" else "watched_unignore", None)
         elif path == "/api/watched-repos" and method in ("POST", "DELETE"):
             route = ("watched_add" if method == "POST" else "watched_del", None)
         elif path == "/api/calendars/refresh" and method == "POST":
@@ -3028,7 +3376,7 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self.close_connection = True
         sfs_ok = self.headers.get("Sec-Fetch-Site", "same-origin") in ("same-origin", "none")
-        if not self._origin_ok() or not sfs_ok or not self._csrf_ok():
+        if not self._origin_ok() or not sfs_ok or not self._csrf_ok(bridge=_is_bridge_route(method, path)):
             # drain a small unread body so the client reads the 403 instead of a connection reset (Windows)
             self._drain(TERM_MAX_BODY if route[0] in ("term", "live_reply") else MAX_BODY)
             if not self._origin_ok() or not sfs_ok:
@@ -3042,6 +3390,7 @@ class Handler(SimpleHTTPRequestHandler):
             n = -1
         if n < 0 or n > (MAX_STATE_BODY if route[0] == "state" else MAX_CAL_BODY if route[0] == "cal_import"
                          else MAX_JIRA_BODY if route[0] == "jira_set"
+                         else MAX_IGNORE_BODY if route[0] in ("watched_ignore", "watched_unignore")
                          else TERM_MAX_BODY if route[0] in ("term", "live_reply") else MAX_BODY):
             left = n if 0 < n <= 16 * 1024 * 1024 else 0  # drain so the client gets the 413 instead of a reset
             while left > 0:
@@ -3090,31 +3439,96 @@ class Handler(SimpleHTTPRequestHandler):
                     return
                 cur = _load_watched_repos()
                 _save_watched_repos(cur + [t])
-                live_feed._repo_cache = (0.0, live_feed._repo_cache[1])  # stale: rescans in the background, old rows shown meanwhile
-                _live_invalidate()
+                _unignore_for_explicit(t)  # explicit watch wins over the ignore list
+                _bust_repo_caches()
+                self._json(200, _watched_repos_public())
+                return
+            if kind == "watched_preview":
+                t = str(body.get("path") or "").strip()
+                if _classify_watched_target(t) not in ("folder", "local_repo"):
+                    self._json(400, {"error": "bad_request", "message": "Enter an existing local folder path."})
+                    return
+                if not _preview_lock.acquire(blocking=False):  # one preview at a time: each walks a whole folder tree
+                    self._json(429, {"error": "busy", "message": "A folder preview is already running. Try again in a moment."})
+                    return
+                try:
+                    res = _preview_folder(t)
+                finally:
+                    _preview_lock.release()
+                self._json(200, res)
+                return
+            if kind == "watched_ignore":
+                items = body.get("items")
+                if not isinstance(items, list) or not items or len(items) > IGNORE_BATCH_MAX:
+                    self._json(400, {"error": "bad_request", "message": "Send 1 to %d items." % IGNORE_BATCH_MAX})
+                    return
+                add = []
+                for it in items:
+                    k = it.get("key") if isinstance(it, dict) else None
+                    if not isinstance(k, str) or not _IGNORE_KEY_RE.match(k):
+                        self._json(400, {"error": "bad_request", "message": "Each item needs a valid key."})
+                        return
+                    lab = it.get("label")
+                    add.append({"key": k, "label": safe_text(lab if isinstance(lab, str) else "", 80), "at": int(time.time())})
+                full = []
+
+                def _add(cur):
+                    have = {x["key"] for x in cur}
+                    if len(have | {x["key"] for x in add}) > IGNORED_CAP:
+                        full.append(True)
+                        return None
+                    return cur + [x for x in add if x["key"] not in have]
+                _mutate_ignored(_add)
+                if full:
+                    self._json(400, {"error": "bad_request", "message": "The ignore list is full (%d)." % IGNORED_CAP})
+                    return
+                _bust_repo_caches()
+                self._json(200, _watched_repos_public())
+                return
+            if kind == "watched_unignore":
+                keys = body.get("keys")
+                if body.get("all") is True:
+                    _save_ignored([])
+                elif isinstance(keys, list) and keys and len(keys) <= IGNORED_CAP and all(isinstance(k, str) for k in keys):
+                    drop = set(keys)
+                    _mutate_ignored(lambda cur: [x for x in cur if x["key"] not in drop])
+                else:
+                    self._json(400, {"error": "bad_request", "message": "Send keys (list) or all:true."})
+                    return
+                _bust_repo_caches()
                 self._json(200, _watched_repos_public())
                 return
             if kind == "watched_del":
                 t = str(body.get("target") or "").strip()
                 cur = [x for x in _load_watched_repos() if x.lower() != t.lower()]
                 _save_watched_repos(cur)
-                live_feed._repo_cache = (0.0, live_feed._repo_cache[1])  # stale: rescans in the background, old rows shown meanwhile
-                _live_invalidate()
+                _bust_repo_caches()
                 self._json(200, _watched_repos_public())
                 return
             if kind == "repo_analyze":
                 target = body.get("target")
                 days = body.get("days", 30)
+                gate = ROUTE_GATES["repo_analyze"]
+                refused = gate.enter()
+                if refused:
+                    self._json(429, refused)
+                    return
+                started = True
                 try:
                     res = repo_insights.analyze(target, days=days, known_repos=REPOS)
-                    if isinstance(target, str) and os.path.isdir(target.strip()):
+                    if (isinstance(target, str) and pathcheck.is_safe_local_path(target)
+                            and os.path.isdir(target.strip())):
                         tp = os.path.normpath(target.strip())
                         if tp not in REPOS and tp not in _insights_extra_repos:
                             _insights_extra_repos.append(tp)
+                            del _insights_extra_repos[:-INSIGHTS_EXTRA_REPOS_CAP]  # keep the newest 20
                             _live_invalidate()
                     self._json(200, res)
                 except repo_insights.RepoInsightsError as e:
+                    started = e.code not in ("bad_request", "not_found")  # refused while resolving the target
                     self._json(e.status, {"error": e.code, "message": e.message})
+                finally:
+                    gate.leave(started=started)
                 return
             if kind == "state":
                 try:
@@ -3174,19 +3588,32 @@ class Handler(SimpleHTTPRequestHandler):
                 provider = body.get("provider") if isinstance(body.get("provider"), str) else "auto"
                 style = body.get("style") if isinstance(body.get("style"), str) else "executive"
                 refresh = bool(body.get("refresh"))
-                res = impact.summarize_with_ai(
-                    days=days,
-                    provider=provider,
-                    style=style,
-                    refresh=refresh,
-                    claude_root=PROJECTS_ROOT,
-                    agy_root=GEMINI_ROOT,
-                    repos=_team_repo_paths(),
-                    outcomes_cfg=getattr(CFG, "outcomes", None),
-                    jira_issues=_cached_jira_issues(),
-                    token_eff=token_eff,
-                    usage_summary=usage,
-                )
+                gate = ROUTE_GATES["impact_ai"]
+                refused = gate.enter()
+                if refused:
+                    self._json(429, refused)
+                    return
+                started = True
+                try:  # AiSummaryError still reaches the handler's except below
+                    res = impact.summarize_with_ai(
+                        days=days,
+                        provider=provider,
+                        style=style,
+                        refresh=refresh,
+                        claude_root=PROJECTS_ROOT,
+                        agy_root=GEMINI_ROOT,
+                        repos=_team_repo_paths(),
+                        outcomes_cfg=getattr(CFG, "outcomes", None),
+                        jira_issues=_cached_jira_issues(),
+                        token_eff=token_eff,
+                        usage_summary=usage,
+                    )
+                    started = not (isinstance(res, dict) and res.get("cached"))  # a cache hit runs no CLI
+                except impact_summary.AiSummaryError as e:
+                    started = e.code not in ("bad_request", "unavailable")  # refused, or no CLI found
+                    raise
+                finally:
+                    gate.leave(started=started)
                 self._json(200, res)
                 return
             if kind in ("add", "cal_import"):
@@ -3353,7 +3780,7 @@ def main():
             term_manager()  # preload persisted kill-switch state on startup
         except Exception:  # noqa: BLE001
             pass
-        write_bridge_file(srv.server_address[1], CSRF_TOKEN)
+        write_bridge_file(srv.server_address[1], BRIDGE_TOKEN)
         atexit.register(remove_bridge_file)
     try:
         srv.serve_forever()

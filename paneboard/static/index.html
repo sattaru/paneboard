@@ -521,6 +521,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ss-title:hover{color:var(--accent)}
 .ss-sub{display:block;margin-top:2px;overflow-wrap:anywhere}
 .ss-live{--c:var(--mint);display:inline-flex;align-items:center;gap:5px}
+:root[data-theme="sand"] .cls.ss-live{color:color-mix(in srgb,var(--mint) 80%,var(--text))}
 .ss-live i{width:7px;height:7px;border-radius:50%;background:var(--c);box-shadow:0 0 0 0 var(--c);animation:ssp 1.8s ease-out infinite}
 @keyframes ssp{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--c) 60%,transparent)}100%{box-shadow:0 0 0 7px transparent}}
 .ss-h{overflow-wrap:anywhere;min-width:0;flex:1 1 200px}
@@ -714,6 +715,10 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .tm-prev{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--bg);color:var(--text);border:1px solid var(--line);max-height:220px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.45 var(--mono)}
 .tm-cf-gate{margin:10px 0 4px}.tm-cf-gate code{font:700 12.5px var(--mono);color:var(--text);padding:1px 5px;border-radius:6px;background:var(--glass-2);border:1px solid var(--line)}.tm-cf-gate input{font:13px var(--mono)}
 .tm-cf-allow{display:flex;gap:8px;align-items:center;margin:10px 0 4px;font-size:13px;font-weight:600;cursor:pointer}
+.tm-modal.rr-modal{width:min(680px,100%)}.rr-ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.rr-ctl label{display:flex;gap:6px;align-items:center;font-size:12.5px}.rr-ctl input[type=number]{width:70px}
+.tm-modal .rr-list{list-style:none;margin:8px 0;padding:0;max-height:min(44vh,380px);overflow:auto;display:grid;gap:6px}.rr-li{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:7px 9px;border-radius:10px;background:var(--glass);border:1px solid var(--line);font-size:12.5px}
+.rr-lb{display:flex;gap:8px;align-items:center;flex:1 1 180px;min-width:0;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.rr-cnt{font-weight:700;font-size:13px;margin:4px 0}
+.rr-ign summary{cursor:pointer;font-weight:600;margin-top:12px}.rr-ign .ra-list{margin-top:8px}
 .tm-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 10px}
 .tm-lay{display:inline-flex;gap:4px;align-items:center}
 .tm-lay button[aria-pressed="true"]{background:var(--glass-2);border-color:var(--accent);color:var(--accent)}
@@ -817,6 +822,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-scenes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 10px}
 .lv-scene{background:var(--lv-tint);border:1px solid var(--lv-line);color:var(--lv-ink);border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .lv-scene:hover{background:var(--lv-tint-h);border-color:var(--lv-accent)}
+#lvPinReset[hidden]{display:none}
 .lv-scene[aria-pressed="true"]{background:color-mix(in srgb,var(--lv-accent) 18%,var(--lv-surf));border-color:var(--lv-accent);color:var(--lv-strong)}
 .lv-bgrp{width:100%;display:grid;gap:8px;padding:10px 12px;border-radius:12px;background:var(--lv-surf);border:1px solid color-mix(in srgb,var(--bc,var(--lv-line2)) 35%,var(--lv-line))}
 .lv-bgrp-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:800;color:var(--lv-strong)}
@@ -998,6 +1004,7 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .ra-li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:7px 9px;border-radius:10px;background:var(--glass);border:1px solid var(--line);font-size:12.5px}
 .ra-li-subj{flex:1 1 220px;min-width:0;font-weight:600;overflow-wrap:anywhere}
 .ra-badge{display:inline-flex;align-items:center;font-size:11px;font-weight:800;padding:2px 7px;border-radius:99px;border:1px solid color-mix(in srgb,var(--c,var(--muted)) 45%,transparent);background:color-mix(in srgb,var(--c,var(--muted)) 14%,transparent);color:var(--c,var(--muted))}
+:root[data-theme="light"] .rr-list .ra-badge.warn{color:color-mix(in srgb,var(--amber) 85%,var(--text))}
 .ra-badge.ok{--c:var(--mint)}.ra-badge.warn{--c:var(--amber)}.ra-badge.err{--c:var(--rose)}.ra-badge.info{--c:var(--accent)}.ra-badge.violet{--c:var(--violet)}
 /* team members */
 .p-meeting{--c:var(--accent)}
@@ -1757,7 +1764,57 @@ function forecast(openCount,paceAvg,today){
 }
 /*PB-PURE-END*/
 const pbOrigin=()=>(location.origin&&location.origin!=='null'?location.origin+'/':'http://127.0.0.1:8765/');
-function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];s.projects.forEach(p=>{if(p&&typeof p==='object')p.repos=projCleanRepos(p.repos)});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
+/*XSS-PURE-START*/
+/* Core state validators. Stored ids, colours and enums reach innerHTML, attributes, CSS and selectors,
+   so normalize() allowlists them. Bad values fall back to safe defaults; nothing throws.
+   Function declarations only: load() runs before this point and relies on hoisting. */
+function pbSafeHex(v,fb){return typeof v==='string'&&/^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(v)?v:fb}
+function pbSafeId(v){if(typeof v==='number'&&Number.isFinite(v))v=String(v);return typeof v==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(v)?v:''}
+function pbPriority(v){return v==='urgent'||v==='high'||v==='normal'?v:'normal'}
+function pbPriLabel(v){const p=pbPriority(v);return p[0].toUpperCase()+p.slice(1)}
+function pbEvKind(v){return v==='meeting'||v==='focus'||v==='task'?v:'meeting'}
+function pbDur(v){const n=typeof v==='string'&&v.trim()!==''?Number(v):v;return typeof n==='number'&&Number.isFinite(n)&&n>=0?n:30}
+/* times and dates keep a valid prefix instead of being wiped: "09:30:00" -> "09:30", "2026-01-02T09:30Z" -> "09:30" / "2026-01-02" */
+function pbTime(v){const m=typeof v==='string'?/^\d{1,2}:\d{2}/.exec(v)||/^\d{4}-\d{2}-\d{2}[T ](\d{2}:\d{2})/.exec(v):null;return m?(m[1]||m[0]):'00:00'}
+function pbDay(v){if(typeof v==='number'&&Number.isFinite(v)){const d=new Date(v);return isNaN(d.getTime())?'':d.toISOString().slice(0,10)}const m=typeof v==='string'?/^\d{4}-\d{2}-\d{2}/.exec(v):null;return m?m[0]:''}
+function pbStr(v){return typeof v==='string'?v:v==null?'':String(v)}
+function pbBusyMsg(r,kind){return r&&r.status===429?(kind==='preview'?'Another preview is running, try again in a moment':'Please wait a few seconds and try again'):''}
+function pbCleanCore(s){
+  const objs=a=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object'&&!Array.isArray(x)):[];
+  const fresh=(pfx,used)=>{let k=used.size+1,id;do{id=pfx+'x'+(k++)}while(used.has(id));used.add(id);return id};
+  /* bad ids get a fresh one; references are remapped so tasks keep their project and assignee */
+  const fixIds=(arr,pfx,keepMissing)=>{const used=new Set(),map=new Map();arr.forEach(x=>{const id=pbSafeId(x.id);if(id)used.add(id)});
+    /* every bad id gets its own fresh id (two items sharing one bad id stay two items). References by the old
+       id can only name one of them: they keep pointing to the FIRST item that had that id. */
+    arr.forEach(x=>{const id=pbSafeId(x.id);if(id){x.id=id;return}if(keepMissing&&(x.id===undefined||x.id===null||x.id===''))return;const n=fresh(pfx,used);if(x.id!=null&&typeof x.id!=='object'){const k=String(x.id);if(k!==''&&!map.has(k))map.set(k,n)}x.id=n});return map};
+  /* '' never maps: an item with id '' must not capture refs that mean "none" (task.project '') */
+  const ref=(v,map)=>{const id=pbSafeId(v);if(id)return id;const k=pbStr(v);return k!==''&&map.has(k)?map.get(k):''};
+  const isRef=v=>(typeof v==='string'&&v!=='')||(typeof v==='number'&&Number.isFinite(v));
+  if(!s.user||typeof s.user!=='object'||Array.isArray(s.user))s.user={name:''};
+  s.user.name=pbStr(s.user.name);
+  s.projects=objs(s.projects);
+  const pMap=fixIds(s.projects,'p',false);
+  s.projects.forEach(p=>{p.name=pbStr(p.name);p.color=pbSafeHex(p.color,'#9aa3b8')});
+  s.team=objs(s.team);
+  const mMap=fixIds(s.team,'m',true);
+  s.team.forEach(m=>{if(m.color!==undefined&&m.color!==null&&m.color!=='')m.color=pbSafeHex(m.color,'')});
+  s.tasks=objs(s.tasks);
+  const tMap=fixIds(s.tasks,'t',false);
+  s.tasks.forEach(t=>{t.title=pbStr(t.title);t.priority=pbPriority(t.priority);
+    if(t.project!==undefined)t.project=ref(t.project,pMap);
+    if(isRef(t.assignee))t.assignee=ref(t.assignee,mMap);
+    if(t.due!=null)t.due=pbDay(t.due)});
+  s.team.forEach(m=>{if(Array.isArray(m.prevTasks))m.prevTasks=m.prevTasks.map(v=>ref(v,tMap)).filter(Boolean)});
+  if(s.ui&&typeof s.ui==='object'&&!Array.isArray(s.ui)){
+    if(isRef(s.ui.assignee))s.ui.assignee=ref(s.ui.assignee,mMap);
+    if(isRef(s.ui.project))s.ui.project=ref(s.ui.project,pMap)}
+  s.events=objs(s.events);
+  fixIds(s.events,'e',false);
+  s.events.forEach(e=>{e.title=pbStr(e.title);e.who=pbStr(e.who);e.date=pbStr(e.date);if(/^\d{4}-\d{2}-\d{2}[T ]/.test(e.date))e.date=e.date.slice(0,10);e.time=pbTime(e.time);e.kind=pbEvKind(e.kind);e.dur=pbDur(e.dur)});
+  return s;
+}
+/*XSS-PURE-END*/
+function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];pbCleanCore(s);s.projects.forEach(p=>{if(p&&typeof p==='object')p.repos=projCleanRepos(p.repos)});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const s=normalize(JSON.parse(r));if(s)return s}}catch(e){}SEEDED=true;return normalize(seed())}
 function save(){try{const j=JSON.stringify(S);if(localStorage.getItem(KEY)===j)return;localStorage.setItem(KEY,j)}catch(e){}try{syncSoon()}catch(e){}}
 function rollDay(){if(S.focus.date!==todayStr()){S.focus={date:todayStr(),minutes:0,sessions:0};save()}}
@@ -1833,12 +1890,12 @@ function ringSvg(st){
 }
 function taskRow(t,full,badge){
   const p=proj(t.project);
-  return '<li class="row'+(t.done?' done':'')+'"><input class="cb" type="checkbox" data-act="toggle" data-id="'+t.id+'" data-fk="cb'+t.id+'" aria-label="Mark '+esc(t.title)+' as done"'+(t.done?' checked':'')+'>'+(badge||'')+
+  return '<li class="row'+(t.done?' done':'')+'"><input class="cb" type="checkbox" data-act="toggle" data-id="'+esc(t.id)+'" data-fk="cb'+esc(t.id)+'" aria-label="Mark '+esc(t.title)+' as done"'+(t.done?' checked':'')+'>'+(badge||'')+
    '<div class="t"><b>'+esc(t.title)+'</b>'+(full?'':'<span>'+esc(p.name)+'</span>')+'</div>'+
-   '<div class="meta">'+(full?'<span class="ptag"><i class="dot" style="--c:'+p.color+'"></i>'+esc(p.name)+'</span>':'')+
-   asgChip(t)+'<span class="pill '+t.priority+'">'+t.priority[0].toUpperCase()+t.priority.slice(1)+'</span>'+
+   '<div class="meta">'+(full?'<span class="ptag"><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'</span>':'')+
+   asgChip(t)+'<span class="pill '+pbPriority(t.priority)+'">'+pbPriLabel(t.priority)+'</span>'+
    '<span class="due'+(isOver(t)?' over':'')+'">'+dueLabel(t)+'</span>'+
-   (full?'<span class="acts"><button data-act="edit" data-id="'+t.id+'" aria-label="Edit '+esc(t.title)+'">'+ic('edit')+'</button><button data-act="del" data-id="'+t.id+'" aria-label="Delete '+esc(t.title)+'">'+ic('trash')+'</button></span>':'')+
+   (full?'<span class="acts"><button data-act="edit" data-id="'+esc(t.id)+'" aria-label="Edit '+esc(t.title)+'">'+ic('edit')+'</button><button data-act="del" data-id="'+esc(t.id)+'" aria-label="Delete '+esc(t.title)+'">'+ic('trash')+'</button></span>':'')+
    '</div></li>';
 }
 function weekBars(){
@@ -1862,7 +1919,7 @@ function vHome(){
   if(nx){
     const mins=Math.round((nx.start-now)/6e4);
     const when=mins<=0?'In progress':mins<60?'Starts in '+mins+' min':nx.start.toLocaleDateString([],{weekday:'long'})+' at '+fmtTime(nx.time);
-    nextHtml='<div class="next-box"><b>'+esc(nx.title)+'</b><span>'+fmtTime(nx.time)+' · '+(nx.dur?nx.dur+' min · ':'')+esc(nx.who)+'<br>'+when+'</span>'+(nx.own?'<br><button class="btn primary" data-act="join" data-id="'+nx.id+'">'+ic('video')+'Join</button>':'')+'</div>'+
+    nextHtml='<div class="next-box"><b>'+esc(nx.title)+'</b><span>'+fmtTime(nx.time)+' · '+(nx.dur?esc(nx.dur)+' min · ':'')+esc(nx.who)+'<br>'+when+'</span>'+(nx.own?'<br><button class="btn primary" data-act="join" data-id="'+esc(nx.id)+'">'+ic('video')+'Join</button>':'')+'</div>'+
      '<ul class="list">'+rest.map(e=>'<li class="row"><div class="t"><b>'+esc(e.title)+'</b><span>'+(e.date===todayStr()?'Today':parse(e.date).toLocaleDateString([],{weekday:'short',day:'numeric'}))+' · '+fmtTime(e.time)+'</span></div></li>').join('')+'</ul>';
   }
   const openTasks=liveTasks().filter(t=>!t.done);
@@ -1880,12 +1937,12 @@ function vHome(){
   '<section class="card" aria-labelledby="hFocus"><h2 id="hFocus">Focus<span class="sub" id="fStats">'+S.focus.sessions+' sessions · '+S.focus.minutes+' min</span></h2>'+
    '<div class="presets" role="group" aria-label="Session length">'+[15,25,50].map(m=>'<button data-act="preset" data-len="'+m+'" aria-pressed="'+(m*60===T.len)+'">'+m+' min</button>').join('')+'</div>'+
    '<div class="timer" id="tTime" role="timer" aria-live="off">25:00</div><div class="bar" style="margin:12px 0"><i id="tBar" style="width:0"></i></div>'+
-   '<label class="field">Working on<select id="tTask"><option value="">Anything</option>'+openTasks.map(t=>'<option value="'+t.id+'"'+(T.task===t.id?' selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select></label>'+
+   '<label class="field">Working on<select id="tTask"><option value="">Anything</option>'+openTasks.map(t=>'<option value="'+esc(t.id)+'"'+(T.task===t.id?' selected':'')+'>'+esc(t.title)+'</option>').join('')+'</select></label>'+
    '<div class="frow"><button class="btn primary" id="tToggle" data-act="tToggle"></button><button class="btn" data-act="tReset">'+ic('reset')+'Reset</button></div></section>'+
   '<section class="card s6" aria-labelledby="hTasks"><h2 id="hTasks">My tasks<span class="sub"><a href="#/tasks">See all</a></span></h2><ul class="list">'+(open.slice(0,6).map(t=>taskRow(t,false)).join('')||'<li class="empty">All clear. <button type="button" class="btn sm" data-act="newTask" style="margin-left:6px">Add a task</button></li>')+'</ul></section>'+
   '<section class="card s6" aria-labelledby="hWeek"><h2 id="hWeek">This week<span class="sub">Tasks finished</span></h2>'+weekBars()+'</section>'+
   '<section class="card s6" aria-labelledby="hProj"><h2 id="hProj">Projects<span class="sub"><a href="#/projects">Open</a></span></h2>'+
-    (liveProjects().length?'':'<div class="empty">No projects yet. <a class="btn sm" href="#/projects" style="margin-left:6px">Create project</a></div>')+liveProjects().slice(0,4).map(p=>{const g=projProgress(p);return '<div class="proj"><div class="top"><i class="dot" style="--c:'+p.color+'"></i><b>'+esc(p.name)+'</b><span class="small muted">'+g.pct+'%</span></div><div class="bar" role="progressbar" aria-label="'+esc(p.name)+' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+p.color+'"></i></div></div>'}).join('')+'</section>'+
+    (liveProjects().length?'':'<div class="empty">No projects yet. <a class="btn sm" href="#/projects" style="margin-left:6px">Create project</a></div>')+liveProjects().slice(0,4).map(p=>{const g=projProgress(p);return '<div class="proj"><div class="top"><i class="dot" style="--c:'+esc(p.color)+'"></i><b>'+esc(p.name)+'</b><span class="small muted">'+g.pct+'%</span></div><div class="bar" role="progressbar" aria-label="'+esc(p.name)+' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div></div>'}).join('')+'</section>'+
   '<section class="card s6" aria-labelledby="hTeam"><h2 id="hTeam">Team right now<span class="sub"><a href="#/team">Everyone</a></span></h2><ul class="list">'+
     teamHomeHtml()+'</ul></section>'+
   mwHomeCard()+oiHomeCard()+ssHomeCard()+'</div>';
@@ -2151,7 +2208,7 @@ function vCal(){
     cells+='<button class="day'+(d.getMonth()!==calM.m?' out':'')+(s===td?' today':'')+'" data-act="selDay" data-d="'+s+'" aria-pressed="'+(s===sel)+'" aria-label="'+d.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})+(n?', '+n+' items'+(im.length?' ('+im.length+' imported)':''):'')+'">'+d.getDate()+'<span class="dots">'+dots+'</span></button>';
   }
   const rows=[];
-  S.events.filter(e=>e.date===sel).forEach(e=>rows.push({k:e.time,h:'<div class="ev '+e.kind+'"><div class="tm">'+fmtTime(e.time)+'<span>'+e.dur+' min</span></div><div><b>'+esc(e.title)+'</b><span class="m">'+esc(e.who)+'</span></div></div>'}));
+  S.events.filter(e=>e.date===sel).forEach(e=>rows.push({k:e.time,h:'<div class="ev '+esc(e.kind)+'"><div class="tm">'+fmtTime(e.time)+'<span>'+esc(e.dur)+' min</span></div><div><b>'+esc(e.title)+'</b><span class="m">'+esc(e.who)+'</span></div></div>'}));
   (ix[sel]||[]).forEach(e=>rows.push({k:e.allDay?'00:00':(isoD(e.start).toDateString()===parse(sel).toDateString()?e.start.slice(11,16):'00:01'),h:impRow(e,sel)}));
   rows.sort((a,b)=>a.k.localeCompare(b.k));
   const due=liveTasks().filter(t=>!t.done&&t.due===sel);
@@ -2183,15 +2240,15 @@ function vProjects(){
    (liveProjects().length?'':'<div class="empty">'+(archivedProjects().length?'No active projects. Use New project to add one, or restore one from Archived.':'No projects yet. Use New project to add one.')+'</div>')+
    '<div class="cards">'+liveProjects().map(p=>{const g=projProgress(p),st=p.status||'Planning',repos=projCleanRepos(p.repos);
    const del=delArm===p.id
-    ?'<span class="delc" role="group" aria-label="Confirm delete '+esc(p.name)+'">Delete?<button class="btn sm danger" data-act="delYes" data-id="'+p.id+'" data-fk="dy'+p.id+'">Yes</button><button class="btn sm" data-act="delNo" data-id="'+p.id+'" data-fk="dn'+p.id+'">Cancel</button></span>'
-    :'<button class="btn sm ib danger" data-act="delAsk" data-id="'+p.id+'" data-fk="da'+p.id+'" aria-label="Delete project '+esc(p.name)+'">'+ic('trash')+'</button>';
+    ?'<span class="delc" role="group" aria-label="Confirm delete '+esc(p.name)+'">Delete?<button class="btn sm danger" data-act="delYes" data-id="'+esc(p.id)+'" data-fk="dy'+esc(p.id)+'">Yes</button><button class="btn sm" data-act="delNo" data-id="'+esc(p.id)+'" data-fk="dn'+esc(p.id)+'">Cancel</button></span>'
+    :'<button class="btn sm ib danger" data-act="delAsk" data-id="'+esc(p.id)+'" data-fk="da'+esc(p.id)+'" aria-label="Delete project '+esc(p.name)+'">'+ic('trash')+'</button>';
    const repoHtml=pjRepoHtml(p,repos);
    return '<section class="card" aria-label="'+esc(p.name)+'"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'<span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
    '<div class="bar" role="progressbar" aria-label="'+esc(p.name)+' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div>'+
    '<p class="muted small" style="margin:10px 0 8px">'+g.pct+'% complete · '+g.done+' of '+g.total+' tasks'+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
    repoHtml+
-   '<div class="frow" style="margin:0"><button class="btn sm primary" data-act="pjOpen" data-id="'+p.id+'">Open</button><button class="btn sm" data-act="openProj" data-id="'+p.id+'">View tasks</button><button class="btn sm" data-act="pin" data-id="'+p.id+'" aria-pressed="'+!!p.pinned+'">'+ic('pin')+(p.pinned?'Pinned':'Pin')+'</button>'+
-   '<button class="btn sm ib" data-act="editProj" data-id="'+p.id+'" aria-label="Edit project '+esc(p.name)+'">'+ic('edit')+'</button><button class="btn sm ib" data-act="archive" data-id="'+p.id+'" data-fk="ar'+p.id+'" aria-label="Archive project '+esc(p.name)+'" title="Archive">'+ic('archive')+'</button>'+del+'</div></section>'}).join('')+'</div>';
+   '<div class="frow" style="margin:0"><button class="btn sm primary" data-act="pjOpen" data-id="'+esc(p.id)+'">Open</button><button class="btn sm" data-act="openProj" data-id="'+esc(p.id)+'">View tasks</button><button class="btn sm" data-act="pin" data-id="'+esc(p.id)+'" aria-pressed="'+!!p.pinned+'">'+ic('pin')+(p.pinned?'Pinned':'Pin')+'</button>'+
+   '<button class="btn sm ib" data-act="editProj" data-id="'+esc(p.id)+'" aria-label="Edit project '+esc(p.name)+'">'+ic('edit')+'</button><button class="btn sm ib" data-act="archive" data-id="'+esc(p.id)+'" data-fk="ar'+esc(p.id)+'" aria-label="Archive project '+esc(p.name)+'" title="Archive">'+ic('archive')+'</button>'+del+'</div></section>'}).join('')+'</div>';
 }
 
 function pjRepoHtml(p,repos){return '<div class="proj-repos" aria-label="Linked repositories">'+(repos.length
@@ -2238,7 +2295,7 @@ function pjOverview(p){
 function pbCard(t,p){
   const over=!t.done&&t.due&&t.due<todayStr(),st=taskStatus(t),picked=PB.pick&&PB.pick.id===t.id;
   const menu=PB.menu===t.id?'<div class="pb-menu" role="group" aria-label="Move '+esc(t.title)+' to">'+PB_STATUSES.map(s=>'<button class="btn sm" data-act="pbMove" data-id="'+esc(t.id)+'" data-to="'+s+'"'+(s===st?' aria-current="true" disabled':'')+'>'+PB_LABELS[s]+'</button>').join('')+'</div>':'';
-  return '<li class="pb-card'+(over?' over':'')+(t.done?' isdone':'')+(picked?' picked':'')+'" tabindex="0" data-pbid="'+esc(t.id)+'" data-fk="pb'+esc(t.id)+'" data-pbst="'+st+'" aria-label="'+esc(t.title)+', '+t.priority+' priority'+(t.due?', due '+esc(pbDate(t.due)):'')+(over?', overdue':'')+'. Press Enter to pick up and move.">'+
+  return '<li class="pb-card'+(over?' over':'')+(t.done?' isdone':'')+(picked?' picked':'')+'" tabindex="0" data-pbid="'+esc(t.id)+'" data-fk="pb'+esc(t.id)+'" data-pbst="'+st+'" aria-label="'+esc(t.title)+', '+esc(t.priority)+' priority'+(t.due?', due '+esc(pbDate(t.due)):'')+(over?', overdue':'')+'. Press Enter to pick up and move.">'+
    '<div class="pb-ct"><i class="pb-pr '+esc(t.priority)+'" title="'+esc(t.priority)+' priority" aria-hidden="true"></i><span class="pb-title">'+esc(t.title)+'</span>'+
    '<button class="pb-mv" data-act="pbMenu" data-id="'+esc(t.id)+'" aria-expanded="'+(PB.menu===t.id)+'" aria-label="Move '+esc(t.title)+' to another column" title="Move to">&#8942;</button></div>'+
    (t.due?'<div class="pb-due small">'+esc(pbDate(t.due))+(over?' · overdue':'')+'</div>':'')+menu+'</li>';
@@ -2293,7 +2350,7 @@ function pbDoMove(id,to,how){
   if(from===to){render(true);return}
   moveTask(t,to,todayStr());save();render(true);
   toast('Moved "'+t.title+'" to '+PB_LABELS[to]);
-  const el=document.querySelector('[data-pbid="'+id+'"]');if(el)el.focus();
+  const el=document.querySelector('[data-pbid="'+CSS.escape(id)+'"]');if(el)el.focus();
 }
 function pbMarkTarget(st){
   document.querySelectorAll('.pb-col').forEach(c=>c.classList.toggle('pb-target',c.dataset.pbcol===st));
@@ -2301,7 +2358,7 @@ function pbMarkTarget(st){
 function pbCancel(){
   if(!PB.pick)return;const id=PB.pick.id;PB.pick=null;pbMarkTarget('');
   document.querySelectorAll('.pb-card.picked').forEach(c=>c.classList.remove('picked'));
-  toast('Move cancelled');const el=document.querySelector('[data-pbid="'+id+'"]');if(el)el.focus();
+  toast('Move cancelled');const el=document.querySelector('[data-pbid="'+CSS.escape(id)+'"]');if(el)el.focus();
 }
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
@@ -2311,7 +2368,7 @@ document.addEventListener('click',e=>{
     case 'pjBack':pjOpen='';PB.menu='';PB.pick=null;render();break;
     case 'pjTab':{if(!S.ui.pjTab||typeof S.ui.pjTab!=='object')S.ui.pjTab={};S.ui.pjTab[pjOpen]=b.dataset.t;PB.menu='';PB.pick=null;save();render();break}
     case 'pbAgents':S.ui.pjAgents=!pjAgentsOn();save();render(true);break;
-    case 'pbMenu':PB.menu=PB.menu===id?'':id;render(true);{const m=document.querySelector('[data-pbid="'+id+'"] .pb-mv');if(m)m.focus()}break;
+    case 'pbMenu':PB.menu=PB.menu===id?'':id;render(true);{const m=document.querySelector('[data-pbid="'+CSS.escape(id)+'"] .pb-mv');if(m)m.focus()}break;
     case 'pbMove':pbDoMove(id,b.dataset.to,'menu');break;
     case 'pbAdd':pbQuickAdd();break;
   }
@@ -2428,11 +2485,11 @@ function vInsights(){
    pts.map((p,i)=>'<circle cx="'+p[0]+'" cy="'+p[1]+'" r="4" fill="var(--bg2)" stroke="var(--accent)" stroke-width="2"/><text x="'+p[0]+'" y="'+(H-10)+'" text-anchor="middle">'+wk(i)+'</text>').join('')+'</svg>'
    :'<div class="empty">No focus sessions logged yet. Start a focus timer on <a href="#/home">Home</a> to track weekly focus hours.</div>';
   const counts=liveProjects().map(p=>({p,n:S.tasks.filter(t=>t.project===p.id).length})).filter(x=>x.n);{const np=liveTasks().filter(t=>!S.projects.some(p=>p.id===t.project)).length;if(np)counts.push({p:proj(''),n:np})}const rawTot=counts.reduce((a,x)=>a+x.n,0),tot=rawTot||1,R=60,C=2*Math.PI*R;let off=0;
-  const donut='<svg viewBox="0 0 160 160" role="img" aria-label="Tasks by project: '+(rawTot?counts.map(x=>x.p.name+' '+x.n).join(', '):'0 tasks')+'"><circle cx="80" cy="80" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="22"/><g transform="rotate(-90 80 80)">'+(rawTot?counts.map(x=>{const len=x.n/tot*C,s='<circle cx="80" cy="80" r="'+R+'" fill="none" stroke="'+x.p.color+'" stroke-width="22" stroke-dasharray="'+Math.max(0,len-2).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>';off+=len;return s}).join(''):'')+'</g><text x="80" y="78" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">'+rawTot+'</text><text x="80" y="96" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--muted)">tasks</text></svg>';
+  const donut='<svg viewBox="0 0 160 160" role="img" aria-label="Tasks by project: '+esc(rawTot?counts.map(x=>x.p.name+' '+x.n).join(', '):'0 tasks')+'"><circle cx="80" cy="80" r="'+R+'" fill="none" stroke="var(--line)" stroke-width="22"/><g transform="rotate(-90 80 80)">'+(rawTot?counts.map(x=>{const len=x.n/tot*C,s='<circle cx="80" cy="80" r="'+R+'" fill="none" stroke="'+esc(x.p.color)+'" stroke-width="22" stroke-dasharray="'+Math.max(0,len-2).toFixed(1)+' '+C.toFixed(1)+'" stroke-dashoffset="'+(-off).toFixed(1)+'"/>';off+=len;return s}).join(''):'')+'</g><text x="80" y="78" text-anchor="middle" style="font-size:24px;font-weight:800;fill:var(--text)">'+rawTot+'</text><text x="80" y="96" text-anchor="middle" style="font-size:11px;font-weight:600;fill:var(--muted)">tasks</text></svg>';
   const done=liveTasks().filter(t=>t.done).length;
   if(INSTAB.tab!=='general')return '<h2 class="sr">Insights: Delivery</h2><div class="grid">'+insTabsHtml()+impSection()+raSection()+'</div>';
   return '<h2 class="sr">Insights: AI usage &amp; focus</h2><div class="grid">'+insTabsHtml()+allToolsInsSection()+usageSection()+budSection()+tokSection()+insSection()+agySection()+repoSection()+'<section class="card s7" aria-labelledby="hFl"><h2 id="hFl">Focus hours per week<span class="sub">Last 8 weeks</span></h2>'+line+'</section>'+
-   '<section class="card s5" aria-labelledby="hBp"><h2 id="hBp">Tasks by project</h2><div class="donutwrap">'+donut+'<ul class="list" style="flex:1;min-width:130px">'+(counts.length?counts.map(x=>'<li class="row" style="padding:4px 0"><i class="dot" style="--c:'+x.p.color+'"></i><div class="t"><b>'+esc(x.p.name)+'</b></div><span class="small muted">'+x.n+'</span></li>').join(''):'<li class="empty" style="padding:10px 4px;text-align:left">No tasks yet.<div style="margin-top:8px"><a class="btn sm" href="#/tasks">Go to Tasks</a></div></li>')+'</ul></div></section>'+
+   '<section class="card s5" aria-labelledby="hBp"><h2 id="hBp">Tasks by project</h2><div class="donutwrap">'+donut+'<ul class="list" style="flex:1;min-width:130px">'+(counts.length?counts.map(x=>'<li class="row" style="padding:4px 0"><i class="dot" style="--c:'+esc(x.p.color)+'"></i><div class="t"><b>'+esc(x.p.name)+'</b></div><span class="small muted">'+x.n+'</span></li>').join(''):'<li class="empty" style="padding:10px 4px;text-align:left">No tasks yet.<div style="margin-top:8px"><a class="btn sm" href="#/tasks">Go to Tasks</a></div></li>')+'</ul></div></section>'+
    '<div class="chips"><div class="chip" style="--c:var(--mint)"><span class="ico">'+ic('check')+'</span><div><b>'+Math.round(done/Math.max(1,liveTasks().length)*100)+'%</b><span>Completion rate</span></div></div>'+
    '<div class="chip" style="--c:var(--accent)"><span class="ico">'+ic('clock')+'</span><div><b>'+(L.reduce((a,b)=>a+b,0)/L.length).toFixed(1)+'h</b><span>Average focus per week</span></div></div>'+
    '<div class="chip" style="--c:var(--rose)"><span class="ico">'+ic('alert')+'</span><div><b>'+liveTasks().filter(isOver).length+'</b><span>Overdue now</span></div></div></div></div>';
@@ -2592,11 +2649,11 @@ function vSettings(){
 }
 
 /* ---------- Settings: Watched Git Repos & Folders (Live Heartbeat) ---------- */
-const WR={items:[],loaded:false,busy:false,err:'',val:''};
+const WR={items:[],ignored:[],ignoredCount:0,ignOpen:false,loaded:false,busy:false,err:'',val:''};
 function wrFetch(){
   if(location.protocol==='file:')return Promise.resolve();
   return fetch('/api/watched-repos',{cache:'no-store'}).then(r=>r.ok?r.json():null).then(d=>{
-    if(d&&Array.isArray(d.items)){WR.items=d.items;WR.loaded=true;WR.err='';if(route()==='settings')renderSoon()}
+    if(d&&Array.isArray(d.items)){WR.items=d.items;WR.ignored=Array.isArray(d.ignored)?d.ignored.filter(x=>x&&typeof x.key==='string'):[];WR.ignoredCount=typeof d.ignoredCount==='number'?d.ignoredCount:WR.ignored.length;WR.loaded=true;if(route()==='settings')renderSoon()}
   }).catch(()=>{});
 }
 function wrAdd(){
@@ -2604,15 +2661,23 @@ function wrAdd(){
   const t=String((inp?inp.value:WR.val)||'').trim();
   if(!t){WR.err='Enter a local folder, git repo path, or GitHub URL / owner/repo.';renderSoon();return}
   WR.busy=true;WR.err='';WR.val=t;renderSoon();
-  calWrite('POST','/api/watched-repos',{target:t},false,15000).catch(tmFail).then(r=>{
-    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;WR.val='';WR.err='';toast('Added to Live Heartbeat watch list')}
-    else{WR.err=(r.j&&r.j.message)||tmMsg(r,'adding watched repo')}
+  rrPreview(t).then(r=>{
+    if(r.status===429){WR.err=pbBusyMsg(r,'preview');return}
+    if(r.ok&&r.j&&Array.isArray(r.j.repos)&&r.j.repos.length>1){WR.busy=false;if(route()==='settings')renderSoon();rrOpen('add',t,r.j);return}
+    return wrAddNow(t).then(a=>{if(a.ok){WR.val='';rrAfter();toast('Added to Live Heartbeat watch list')}});
   }).finally(()=>{WR.busy=false;if(route()==='settings')renderSoon()});
+}
+function wrAddNow(t){
+  return calWrite('POST','/api/watched-repos',{target:t},false,15000).catch(tmFail).then(r=>{
+    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;WR.err='';WR.val='';if(Array.isArray(r.j.ignored)){WR.ignored=r.j.ignored;WR.ignoredCount=typeof r.j.ignoredCount==='number'?r.j.ignoredCount:r.j.ignored.length}}
+    else WR.err=(r.j&&r.j.message)||tmMsg(r,'adding watched repo');
+    return r;
+  });
 }
 function wrDel(target){
   WR.busy=true;WR.err='';renderSoon();
   calWrite('DELETE','/api/watched-repos',{target},false,15000).catch(tmFail).then(r=>{
-    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;toast('Removed from watch list')}
+    if(r.ok&&r.j&&Array.isArray(r.j.items)){WR.items=r.j.items;WR.loaded=true;toast('Removed from watch list');rrAfter()}
     else{WR.err=(r.j&&r.j.message)||tmMsg(r,'removing watched repo')}
   }).finally(()=>{WR.busy=false;if(route()==='settings')renderSoon()});
 }
@@ -2620,13 +2685,131 @@ function wrSection(){
   if(location.protocol==='file:')return '';
   if(!WR.loaded&&!WR.busy)setTimeout(wrFetch,0);
   const kindLbl=k=>k==='local_repo'?'Local repo':k==='folder'?'Repo folder':k==='git_url'?'GitHub URL':'Not found';
-  const rows=WR.items.length?'<ul class="ra-list" style="margin-top:10px">'+WR.items.map(it=>'<li class="ra-li"><span class="ra-badge '+(it.kind==='missing'?'warn':'ok')+'">'+esc(kindLbl(it.kind))+'</span><code class="ra-li-subj">'+esc(it.target)+'</code><button type="button" class="btn sm" data-act="wrDel" data-v="'+esc(it.target)+'"'+(WR.busy?' disabled':'')+'>Remove</button></li>').join('')+'</ul>':'<p class="muted small" style="margin-top:10px">No custom watched repos yet. Add a local git repo, a parent folder containing repos, or a GitHub URL / <code>owner/repo</code> to monitor commit heartbeats in Live View.</p>';
+  const rows=WR.items.length?'<ul class="ra-list" style="margin-top:10px">'+WR.items.map(it=>'<li class="ra-li"><span class="ra-badge '+(it.kind==='missing'?'warn':'ok')+'">'+esc(kindLbl(it.kind))+'</span><code class="ra-li-subj">'+esc(it.target)+'</code>'+(it.kind==='folder'?'<button type="button" class="btn sm" data-act="rrOpen" data-v="'+esc(it.target)+'"'+(WR.busy||RR.loading?' disabled':'')+'>'+(RR.loading===it.target?'Reading…':'Review repos')+'</button>':'')+'<button type="button" class="btn sm" data-act="wrDel" data-v="'+esc(it.target)+'"'+(WR.busy?' disabled':'')+'>Remove</button></li>').join('')+'</ul>':'<p class="muted small" style="margin-top:10px">No custom watched repos yet. Add a local git repo, a parent folder containing repos, or a GitHub URL / <code>owner/repo</code> to monitor commit heartbeats in Live View.</p>';
   return '<section class="card s12" aria-labelledby="hWr"><div class="page-h"><h2 id="hWr">Watched Git Repos &amp; Folders (Live Heartbeat)</h2><a class="btn sm" href="#/live">Open Live View</a></div>'+
     '<p class="muted small">Track commit activity like a heartbeat in Live View. Accepts a local git repo path, a parent folder of repos (auto-discovers child repos), or a GitHub URL / <code>owner/repo</code>.</p>'+
     '<div class="frow" style="margin-top:10px"><input type="text" id="wrInput" class="oi-filter" style="flex:1;min-width:220px" placeholder="e.g. C:\\Users\\you\\repo  or  https://github.com/owner/repo" value="'+esc(WR.val)+'" maxlength="400" autocomplete="off">'+
     '<button type="button" class="btn primary" data-act="wrAdd"'+(WR.busy?' disabled':'')+'>'+ic('plus')+(WR.busy?'Saving…':'Watch repo / folder')+'</button></div>'+
-    (WR.err?'<div class="state err" role="alert" style="margin-top:8px">'+esc(WR.err)+'</div>':'')+rows+'</section>';
+    (WR.err?'<div class="state err" role="alert" style="margin-top:8px">'+esc(WR.err)+'</div>':'')+rows+rrIgnoredSection()+'</section>';
 }
+
+/* ---------- Settings: review repos found inside a watched folder ---------- */
+/*RR-PURE-START*/
+const RR_CHUNK=200;
+function rrIdle(r,days){const d=r&&typeof r.idleDays==='number'?r.idleDays:null;return d!==null&&typeof days==='number'&&days>0&&d>=days}
+function rrDefaultSel(repos,days){const o={};(repos||[]).forEach(r=>{o[r.key]=!(r.ignored||rrIdle(r,days))});return o}
+function rrSetAll(repos,val){const o={};(repos||[]).forEach(r=>{o[r.key]=!!val});return o}
+function rrUntickIdle(repos,sel,days){const o=Object.assign({},sel);(repos||[]).forEach(r=>{if(rrIdle(r,days))o[r.key]=false});return o}
+function rrCount(repos,sel){let n=0;(repos||[]).forEach(r=>{if(sel[r.key])n++});return {n:n,total:(repos||[]).length}}
+function rrDiff(repos,sel){const ig=[],rs=[];(repos||[]).forEach(r=>{const want=!!sel[r.key],item={key:r.key,label:r.name};if(!want&&!r.ignored)ig.push(item);else if(want&&r.ignored)rs.push(item)});return {ignore:ig,restore:rs}}
+function rrInvert(d){return {ignore:d.restore.slice(),restore:d.ignore.slice()}}
+function rrChunk(a,n){const o=[];for(let i=0;i<a.length;i+=n)o.push(a.slice(i,i+n));return o}
+function rrIdleText(r){return typeof r.idleDays==='number'?(r.idleDays===1?'1 day idle':r.idleDays+' days idle'):'no activity info'}
+/*RR-PURE-END*/
+const RR={dlg:null,loading:'',busy:false};
+function rrReq(method,body){return calWrite(method,'/api/watched-repos/ignore',body,false,15000).catch(tmFail)}
+function rrApplyDiff(d){
+  const calls=[],applied={ignore:[],restore:[]};  /* only chunks the server accepted, so Undo never inverts what did not happen */
+  rrChunk(d.ignore,RR_CHUNK).forEach(c=>calls.push(()=>rrReq('POST',{items:c}).then(r=>{if(r.ok)applied.ignore=applied.ignore.concat(c);return r})));
+  rrChunk(d.restore,RR_CHUNK).forEach(c=>calls.push(()=>rrReq('DELETE',{keys:c.map(x=>x.key)}).then(r=>{if(r.ok)applied.restore=applied.restore.concat(c);return r})));
+  let p=Promise.resolve({ok:true});
+  calls.forEach(f=>{p=p.then(r=>r.ok?f():r)});
+  return p.then(r=>Object.assign({},r,{applied:applied}));
+}
+function rrPreview(path){return calWrite('POST','/api/watched-repos/preview',{path:path},false,15000).catch(tmFail)}
+function rrAfter(){wrFetch();if(typeof lvFetch==='function')lvFetch()}
+function rrUndoToast(msg,d){toastUndo(msg,()=>{rrApplyDiff(rrInvert(d)).then(r=>{if(!r.ok){WR.err=tmMsg(r,'undoing the change');renderSoon()}rrAfter()})},8000)}
+function rrOpenFolder(target){
+  if(RR.loading||!target)return;
+  RR.loading=target;WR.err='';renderSoon();
+  rrPreview(target).then(r=>{
+    if(r.ok&&r.j&&Array.isArray(r.j.repos))rrOpen('review',target,r.j);
+    else WR.err=pbBusyMsg(r,'preview')||(r.j&&r.j.message)||tmMsg(r,'reading the folder');
+  }).finally(()=>{RR.loading='';if(route()==='settings')renderSoon()});
+}
+function rrOpen(mode,target,pv){
+  if(RR.dlg)return;
+  const repos=(pv.repos||[]).filter(r=>r&&typeof r.key==='string'),add=mode==='add';
+  let days=90,sel=add?rrDefaultSel(repos,days):rrDefaultSel(repos,null),added=false,busy=false;
+  const prev=document.activeElement,ov=document.createElement('div');ov.className='tm-ov';
+  const box=document.createElement('div');box.className='tm-modal rr-modal';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-labelledby','rrT');box.setAttribute('aria-describedby','rrD');
+  const h=document.createElement('h2');h.id='rrT';h.textContent='Review repos in '+String(pv.folder||'this folder');
+  const d=document.createElement('p');d.id='rrD';d.className='muted small';
+  d.textContent=add?'This folder holds several repos. Untick the ones you do not want to watch. You can change this later in Settings.':'Ticked repos are watched. Unticked repos are hidden from Live and Team. Nothing is deleted.';
+  const ctl=document.createElement('div');ctl.className='rr-ctl';
+  const bAll=document.createElement('button');bAll.type='button';bAll.className='btn sm';bAll.textContent='Select all';
+  const bNone=document.createElement('button');bNone.type='button';bNone.className='btn sm';bNone.textContent='Select none';
+  const lb=document.createElement('label');lb.appendChild(document.createTextNode('Untick repos idle for '));
+  const num=document.createElement('input');num.type='number';num.min='1';num.max='3650';num.value=String(days);num.className='oi-filter';num.setAttribute('aria-label','Idle days');
+  lb.appendChild(num);lb.appendChild(document.createTextNode(' days or more'));
+  const bIdle=document.createElement('button');bIdle.type='button';bIdle.className='btn sm';bIdle.textContent='Untick';
+  ctl.append(bAll,bNone,lb,bIdle);
+  const cnt=document.createElement('div');cnt.className='rr-cnt';cnt.setAttribute('aria-live','polite');
+  const ul=document.createElement('ul');ul.className='rr-list';
+  ul.innerHTML=repos.map((r,i)=>'<li class="rr-li"><label class="rr-lb"><input type="checkbox" class="cb" data-i="'+i+'"><span>'+esc(r.name||'(unnamed)')+'</span></label>'+
+    '<span class="muted small">'+esc(rrIdleText(r))+'</span>'+(r.checkouts>1?'<span class="muted small">+'+esc(r.checkouts-1)+' worktree'+(r.checkouts-1===1?'':'s')+'</span>':'')+
+    (r.alreadyWatched?'<span class="ra-badge ok">already watched</span>':'')+(r.ignored?'<span class="ra-badge warn">ignored</span>':'')+'</li>').join('');
+  const trunc=document.createElement('p');trunc.className='muted small';trunc.hidden=!pv.truncated;trunc.textContent='Showing the first '+repos.length+' repos. Others in this folder are not listed.';
+  const err=document.createElement('div');err.className='state err';err.setAttribute('role','alert');err.hidden=true;
+  const row=document.createElement('div');row.className='frow';
+  const go=document.createElement('button');go.type='button';go.className='btn primary';go.textContent=add?'Watch folder':'Apply changes';
+  const no=document.createElement('button');no.type='button';no.className='btn';no.textContent='Cancel';
+  row.append(go,no);
+  box.append(h,d,ctl,cnt,ul,trunc,err,row);ov.appendChild(box);document.body.appendChild(ov);
+  const sync=()=>{ul.querySelectorAll('input[data-i]').forEach(c=>{c.checked=!!sel[repos[+c.dataset.i].key]});const k=rrCount(repos,sel);cnt.textContent=k.n+' of '+k.total+' selected'};
+  const showErr=m=>{err.hidden=!m;err.textContent=m||''};
+  const close=()=>{document.removeEventListener('keydown',key,true);ov.remove();RR.dlg=null;
+    const back=(prev&&document.contains(prev))?prev:document.querySelector('[data-act="'+(add?'wrAdd':'rrOpen')+'"]');if(back&&back.focus)back.focus()};
+  const key=e=>{
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)close();return}
+    if(e.key==='Tab'){const f=Array.from(box.querySelectorAll('input,button')).filter(x=>!x.disabled&&!x.hidden),i=f.indexOf(document.activeElement);
+      if(i<0){e.preventDefault();f[0].focus()}else if(e.shiftKey&&i===0){e.preventDefault();f[f.length-1].focus()}else if(!e.shiftKey&&i===f.length-1){e.preventDefault();f[0].focus()}}
+  };
+  document.addEventListener('keydown',key,true);RR.dlg=ov;
+  ul.addEventListener('change',e=>{const c=e.target;if(c&&c.dataset&&c.dataset.i!==undefined){sel[repos[+c.dataset.i].key]=c.checked;sync()}});
+  bAll.addEventListener('click',()=>{sel=rrSetAll(repos,true);sync()});
+  bNone.addEventListener('click',()=>{sel=rrSetAll(repos,false);sync()});
+  bIdle.addEventListener('click',()=>{const n=parseInt(num.value,10);if(!(n>0)){showErr('Enter a number of days, 1 or more.');num.focus();return}showErr('');days=n;sel=rrUntickIdle(repos,sel,n);sync()});
+  no.addEventListener('click',()=>{if(!busy)close()});
+  go.addEventListener('click',()=>{
+    if(busy)return;
+    const diff=rrDiff(repos,sel),setBusy=v=>{busy=v;[go,no,bAll,bNone,bIdle,num].forEach(x=>{x.disabled=v});go.textContent=v?'Saving…':(add?'Watch folder':'Apply changes')};
+    showErr('');setBusy(true);
+    const addP=(add&&!added)?wrAddNow(target).then(r=>{if(r.ok)added=true;return r}):Promise.resolve({ok:true});
+    addP.then(r=>{if(!r.ok)return r;return rrApplyDiff(diff)}).then(r=>{
+      setBusy(false);
+      if(!r.ok){showErr((r.j&&r.j.message)||tmMsg(r,added?'saving the ignore list (the folder is already watched, press the button again to retry)':'adding the folder'));go.focus();
+        const ap=r.applied;if(ap&&ap.ignore.length+ap.restore.length){rrAfter();rrUndoToast('Part of the change was saved ('+(ap.ignore.length+ap.restore.length)+')',ap)}return}
+      close();rrAfter();
+      const n=diff.ignore.length+diff.restore.length;
+      if(n)rrUndoToast((add?'Watching folder; ':'')+diff.ignore.length+' repo'+(diff.ignore.length===1?'':'s')+' ignored, '+diff.restore.length+' restored',diff);
+      else toast(add?'Added to Live Heartbeat watch list':'No changes');
+    });
+  });
+  sync();(add?go:ul.querySelector('input')||go).focus();
+}
+function rrRestore(key){
+  const it=WR.ignored.find(x=>x.key===key);if(!it||WR.busy)return;
+  const d={ignore:[],restore:[{key:it.key,label:it.label}]};
+  WR.busy=true;WR.err='';renderSoon();
+  rrApplyDiff(d).then(r=>{if(r.ok)rrUndoToast('Restored '+(it.label||'repo'),d);else WR.err=(r.j&&r.j.message)||tmMsg(r,'restoring the repo')})
+    .finally(()=>{WR.busy=false;rrAfter();if(route()==='settings')renderSoon()});
+}
+function rrRestoreAll(){
+  if(WR.busy||!WR.ignored.length)return;
+  const all=WR.ignored.map(x=>({key:x.key,label:x.label})),d={ignore:[],restore:all};
+  WR.busy=true;WR.err='';renderSoon();
+  rrReq('DELETE',{all:true}).then(r=>{if(r.ok)rrUndoToast('Restored '+all.length+' repo'+(all.length===1?'':'s'),d);else WR.err=(r.j&&r.j.message)||tmMsg(r,'restoring repos')})
+    .finally(()=>{WR.busy=false;rrAfter();if(route()==='settings')renderSoon()});
+}
+function rrIgnoredSection(){
+  const n=WR.ignoredCount||WR.ignored.length;if(!n)return '';
+  return '<details class="rr-ign" id="rrIgn"'+(WR.ignOpen?' open':'')+'><summary>Ignored repos ('+esc(n)+')</summary>'+
+    '<p class="muted small">These repos sit inside a watched folder but are hidden from Live and Team.</p>'+
+    '<ul class="ra-list">'+WR.ignored.map(it=>'<li class="ra-li"><span class="ra-badge warn">Ignored</span><span class="ra-li-subj">'+esc(it.label||'(unnamed)')+'</span><button type="button" class="btn sm" data-act="rrRestore" data-v="'+esc(it.key)+'"'+(WR.busy?' disabled':'')+'>Restore</button></li>').join('')+'</ul>'+
+    '<div class="frow" style="margin-top:8px"><button type="button" class="btn sm" data-act="rrRestoreAll"'+(WR.busy?' disabled':'')+'>Restore all</button></div></details>';
+}
+document.addEventListener('toggle',e=>{if(e.target&&e.target.id==='rrIgn')WR.ignOpen=e.target.open},true);
 
 /* ---------- open items (live sources via serve.py) ---------- */
 const OI={data:null,loading:false,error:'',tab:'obsidian',q:'',wt:'all',loaded:false,stale:false};
@@ -2696,7 +2879,7 @@ function oiObsidianBody(){
     return '<section class="oi-group" aria-label="'+esc(f)+'"><h3><span class="f">'+esc(f)+'</span><span class="n">'+by[f].length+' shown · '+(fi.open||0)+' open · '+(fi.done||0)+' done</span></h3><ul class="list">'+
      by[f].map(i=>{
        const h=i.heading&&i.heading!==last?'<span>'+esc(i.heading)+'</span>':'';last=i.heading;
-       return '<li class="oi-item"><div class="t">'+esc(i.text)+h+'<code>line '+i.line+'</code></div>'+oiAddBtn('o:'+i.file+':'+i.line)+'</li>'}).join('')+'</ul></section>';
+       return '<li class="oi-item"><div class="t">'+esc(i.text)+h+'<code>line '+esc(i.line)+'</code></div>'+oiAddBtn('o:'+i.file+':'+i.line)+'</li>'}).join('')+'</ul></section>';
   }).join('');
 }
 function oiMemoryBody(){
@@ -2803,7 +2986,7 @@ function ssParse(hash){
 }
 function ssHref(s){
   const src=ssSrc(s);
-  return src==='claude'?'#/sessions/'+encodeURIComponent(s.projectDir)+'/'+s.id:'#/sessions/'+src+'/'+encodeURIComponent(s.project||'unknown')+'/'+s.id;
+  return src==='claude'?'#/sessions/'+encodeURIComponent(s.projectDir)+'/'+encodeURIComponent(s.id):'#/sessions/'+src+'/'+encodeURIComponent(s.project||'unknown')+'/'+encodeURIComponent(s.id);
 }
 function ssFilter(items,src,proj,q){
   q=String(q||'').trim().toLowerCase();
@@ -3704,7 +3887,7 @@ function impAiSectionHtml(d,fmt,ai){
       '<span class="imp-aibar-lbl">Use your local AI</span>'+
       '<button type="button" class="btn sm primary" data-act="impCopyPrompt"'+off+'>Copy Prompt for '+esc(deskLbl)+'</button>'+
       '<button type="button" class="btn sm" data-act="impDownload"'+off+'>Download (.md)</button>'+why+
-      '<span class="imp-ai-note">'+(desk.length?'Detected desktop AI: '+esc(desk.map(p=>p.label).join(', '))+' (GUI apps do not expose headless print mode \u2014 paste the copied prompt straight into chat, or install a headless CLI like cursor-agent / claude / codex / ollama for 1-click generation).':'No local headless AI CLI detected on PATH. Copy or download the ready-to-use prompt and paste it into Grok Build, Cursor, Windsurf, ChatGPT, or Claude.')+'</span></div>';
+      '<span class="imp-ai-note">'+(desk.length?'Detected desktop AI: '+esc(desk.map(p=>p.label).join(', '))+' (GUI apps do not expose headless print mode \u2014 paste the copied prompt straight into chat, or install a headless CLI like claude / llm / ollama for 1-click generation).':'No local headless AI CLI detected on PATH. Copy or download the ready-to-use prompt and paste it into Grok Build, Cursor, Windsurf, ChatGPT, or Claude.')+'</span></div>';
   }
   const errHtml=err?'<div class="state" role="alert"><b>Local AI summary failed</b>'+esc(err)+' <button type="button" class="btn sm" data-act="impAiGen"'+off+'>Retry</button> <button type="button" class="btn sm" data-act="impCopyPrompt"'+off+'>Copy Prompt for '+esc(deskLbl)+'</button></div>':'';
   let outHtml='';
@@ -3852,7 +4035,7 @@ function impAiRun(refresh){
   })).then(r=>{
     if(seq!==IMP.aiSeq)return;
     if(!r.ok||!r.j||typeof r.j.markdown!=='string'){
-      const msg=(r.j&&r.j.message)||('HTTP '+r.status);
+      const msg=pbBusyMsg(r,'wait')||(r.j&&r.j.message)||('HTTP '+r.status);
       throw new Error(msg);
     }
     IMP.aiRes=r.j;IMP.aiErr='';
@@ -3900,7 +4083,7 @@ function raAnalyze(targetOverride){
   return calWrite('POST','/api/insights/repo-analyze',{target:t,days:RA.days},false,35000).catch(tmFail).then(r=>{
     if(seq!==RA.seq)return;
     if(r.ok&&r.j&&r.j.summary){RA.d=r.j;RA.err='';raSaveRecent(t)}
-    else{RA.err=(r.j&&r.j.message)||tmMsg(r,'analyzing repository')}
+    else{RA.err=pbBusyMsg(r,'wait')||(r.j&&r.j.message)||tmMsg(r,'analyzing repository')}
   }).finally(()=>{if(seq===RA.seq){RA.loading=false;if(route()==='insights')renderSoon()}});
 }
 function raToneCls(t){return t==='mint'?'ok':t==='rose'?'err':t==='amber'?'warn':t==='violet'?'violet':t==='accent'?'info':''}
@@ -4466,8 +4649,8 @@ function chrome(){
   tmAlertUi();
   const pinned=liveProjects().filter(p=>p.pinned);
   const pSec=$('#pinsSec');if(pSec)pSec.hidden=!pinned.length;
-  $('#pins').innerHTML=pinned.map(p=>'<li><button data-act="openProj" data-id="'+p.id+'"><i class="dot" style="--c:'+p.color+'"></i>'+esc(p.name)+'</button></li>').join('');
-  $('#userCard').innerHTML='<span class="av" aria-hidden="true">'+initials(S.user.name||'?')+'</span><div><b>'+esc(S.user.name)+'</b><span>Local workspace</span></div>';
+  $('#pins').innerHTML=pinned.map(p=>'<li><button data-act="openProj" data-id="'+esc(p.id)+'"><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'</button></li>').join('');
+  $('#userCard').innerHTML='<span class="av" aria-hidden="true">'+esc(initials(S.user.name||'?'))+'</span><div><b>'+esc(S.user.name)+'</b><span>Local workspace</span></div>';
   const h=new Date().getHours(),g=h<5?'Good evening':h<12?'Good morning':h<18?'Good afternoon':'Good evening';
   $('#greet').textContent=r==='home'?(g+', '+(S.user.name.split(' ')[0]||'there')):ROUTES[r][0];
   $('#sub').textContent=routeSub(r);
@@ -4486,7 +4669,7 @@ function render(keepFocus){
   chrome();timerSyncDefault();jwEnter();
   $('#view').innerHTML=ROUTES[route()][1]();
   timerUI();
-  if(fk){const el=$('[data-fk="'+fk+'"]');el&&el.focus()}
+  if(fk){const el=$('[data-fk="'+CSS.escape(fk)+'"]');el&&el.focus()}
   else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='hpQ'||selId==='tmiQ'||selId==='raTarget'){const el=$('#'+selId);el&&el.focus()}
 }
 window.addEventListener('hashchange',()=>{{const r=route();if((r==='calendar'&&Date.now()-CAL.at>6e4)||(r==='home'&&Date.now()-CAL.at>3e5))calLoad()}render();$('#view').focus({preventScroll:true});window.scrollTo(0,0)});
@@ -5015,7 +5198,7 @@ function tmPanesHtml(){
 function tmPatchEl(id,html){
   const el=$('#'+id);if(!el||TM.html[id]===html)return;TM.html[id]=html;
   const ae=document.activeElement,inEl=ae&&el.contains(ae);
-  const inside=inEl&&ae.dataset&&ae.dataset.tm,sel=inside?'[data-tm="'+ae.dataset.tm+'"]'+(ae.dataset.sid?'[data-sid="'+CSS.escape(ae.dataset.sid)+'"]':''):'';
+  const inside=inEl&&ae.dataset&&ae.dataset.tm,sel=inside?'[data-tm="'+CSS.escape(ae.dataset.tm)+'"]'+(ae.dataset.sid?'[data-sid="'+CSS.escape(ae.dataset.sid)+'"]':''):'';
   const inp=inEl&&(ae.tagName==='TEXTAREA'||(ae.tagName==='INPUT'&&ae.type==='text'))?{id:ae.id,psid:ae.dataset&&ae.dataset.psid,val:ae.value,ss:ae.selectionStart,se:ae.selectionEnd}:null;
   el.innerHTML=html;
   if(inp){
@@ -5932,15 +6115,15 @@ function vArchived(){
     const g=projProgress(p),st=p.status||'Planning',open=archOpen.has(p.id);
     const tasks=S.tasks.filter(t=>t.project===p.id);
     const del=delArm===p.id
-     ?'<span class="delc" role="group" aria-label="Confirm permanent delete '+esc(p.name)+'">Delete?<button class="btn sm danger" data-act="adYes" data-id="'+p.id+'" data-fk="ay'+p.id+'">Yes</button><button class="btn sm" data-act="adNo" data-id="'+p.id+'" data-fk="an'+p.id+'">Cancel</button></span>'
-     :'<button class="btn sm danger" data-act="adAsk" data-id="'+p.id+'" data-fk="aa'+p.id+'" aria-label="Delete project '+esc(p.name)+' permanently">'+ic('trash')+'Delete permanently</button>';
+     ?'<span class="delc" role="group" aria-label="Confirm permanent delete '+esc(p.name)+'">Delete?<button class="btn sm danger" data-act="adYes" data-id="'+esc(p.id)+'" data-fk="ay'+esc(p.id)+'">Yes</button><button class="btn sm" data-act="adNo" data-id="'+esc(p.id)+'" data-fk="an'+esc(p.id)+'">Cancel</button></span>'
+     :'<button class="btn sm danger" data-act="adAsk" data-id="'+esc(p.id)+'" data-fk="aa'+esc(p.id)+'" aria-label="Delete project '+esc(p.name)+' permanently">'+ic('trash')+'Delete permanently</button>';
     return '<section class="card" aria-label="'+esc(p.name)+' (archived)"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i><span style="min-width:0;overflow-wrap:anywhere">'+esc(p.name)+'</span><span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
      '<div class="bar" role="progressbar" aria-label="'+esc(p.name)+' final progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div>'+
      '<p class="muted small" style="margin:10px 0 4px">'+g.pct+'% complete · '+g.done+' of '+g.total+' tasks'+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
      '<p class="muted small" style="margin:0 0 12px">Archived on '+esc(archDate(p.archivedAt))+'</p>'+
-     '<button class="btn sm" data-act="archToggle" data-id="'+p.id+'" data-fk="at'+p.id+'" aria-expanded="'+open+'" aria-controls="al'+p.id+'">'+(open?'Hide':'Show')+' tasks ('+tasks.length+')</button>'+
-     (open?'<ul class="list" id="al'+p.id+'" aria-label="Tasks in '+esc(p.name)+', read only" style="margin-top:10px">'+(tasks.map(t=>'<li class="row'+(t.done?' done':'')+'" style="flex-wrap:wrap"><div class="t"><b style="white-space:normal;overflow-wrap:anywhere">'+esc(t.title)+'</b><span>'+(t.done?'Done':'Open')+' · '+cap(t.priority)+' · '+(t.due?esc(parse(t.due).toLocaleDateString([],{month:'short',day:'numeric'})):'No date')+'</span></div></li>').join('')||'<li class="empty">No tasks.</li>')+'</ul>':'')+
-     '<div class="frow"><button class="btn sm" data-act="restore" data-id="'+p.id+'" data-fk="rs'+p.id+'">'+ic('reset')+'Restore</button>'+del+'</div></section>'}).join('')+'</div>';
+     '<button class="btn sm" data-act="archToggle" data-id="'+esc(p.id)+'" data-fk="at'+esc(p.id)+'" aria-expanded="'+open+'" aria-controls="al'+esc(p.id)+'">'+(open?'Hide':'Show')+' tasks ('+tasks.length+')</button>'+
+     (open?'<ul class="list" id="al'+esc(p.id)+'" aria-label="Tasks in '+esc(p.name)+', read only" style="margin-top:10px">'+(tasks.map(t=>'<li class="row'+(t.done?' done':'')+'" style="flex-wrap:wrap"><div class="t"><b style="white-space:normal;overflow-wrap:anywhere">'+esc(t.title)+'</b><span>'+(t.done?'Done':'Open')+' · '+cap(t.priority)+' · '+(t.due?esc(parse(t.due).toLocaleDateString([],{month:'short',day:'numeric'})):'No date')+'</span></div></li>').join('')||'<li class="empty">No tasks.</li>')+'</ul>':'')+
+     '<div class="frow"><button class="btn sm" data-act="restore" data-id="'+esc(p.id)+'" data-fk="rs'+esc(p.id)+'">'+ic('reset')+'Restore</button>'+del+'</div></section>'}).join('')+'</div>';
 }
 function archiveProject(id){
   const p=S.projects.find(x=>x.id===id);if(!p||p.archivedAt)return;
@@ -7218,7 +7401,7 @@ document.addEventListener('click',e=>{
   switch(a){
     case 'newTask':openDlg();break;
     case 'tbTab':TB.tab=b.dataset.t;render();break;
-    case 'tbShow':TB.show[id]=true;render();{const el=$('[data-act="tbCopy"][data-id="'+id+'"]');el&&el.focus()}break;
+    case 'tbShow':TB.show[id]=true;render();{const el=$('[data-act="tbCopy"][data-id="'+CSS.escape(String(id))+'"]');el&&el.focus()}break;
     case 'tbCopy':tbCopy(id,+b.dataset.k);break;
     case 'tbSave':tbSaveToggle(id);break;
     case 'tbDismiss':tbDismiss(id);break;
@@ -7317,13 +7500,16 @@ document.addEventListener('click',e=>{
     case 'clearProj':S.ui.project='';save();render();break;
     case 'openProj':if(!liveProjects().some(x=>x.id===id))break;S.ui.project=id;S.ui.filter='all';save();location.hash.indexOf('tasks')>-1?render():location.hash='#/tasks';break;
     case 'pin':{const p=S.projects.find(x=>x.id===id);if(!p)break;p.pinned=!p.pinned;save();render();break}
-    case 'selDay':S.ui.calSel=b.dataset.d;{const d=parse(b.dataset.d);calM={y:d.getFullYear(),m:d.getMonth()}}save();render();{const el=$('[data-d="'+b.dataset.d+'"]');el&&el.focus()}break;
+    case 'selDay':S.ui.calSel=b.dataset.d;{const d=parse(b.dataset.d);calM={y:d.getFullYear(),m:d.getMonth()}}save();render();{const el=$('[data-d="'+CSS.escape(b.dataset.d||'')+'"]');el&&el.focus()}break;
     case 'calPrev':calM.m--;if(calM.m<0){calM.m=11;calM.y--}render();break;
     case 'calNext':calM.m++;if(calM.m>11){calM.m=0;calM.y++}render();break;
     case 'calToday':{const n=new Date();calM={y:n.getFullYear(),m:n.getMonth()};S.ui.calSel=todayStr();save();render();break}
     case 'calAdd':openCalDlg();break;
     case 'wrAdd':wrAdd();break;
     case 'wrDel':wrDel(b.dataset.v||'');break;
+    case 'rrOpen':rrOpenFolder(b.dataset.v||'');break;
+    case 'rrRestore':rrRestore(b.dataset.v||'');break;
+    case 'rrRestoreAll':rrRestoreAll();break;
     case 'closeCalDlg':$('#calDlg').close();break;
     case 'calTab':CAL.tab=['google','outlook','ics_file','local_desktop'].includes(b.dataset.t)?b.dataset.t:'google';calDlgTab();break;
     case 'calShow':{const i=$('#cUrl'),sh=i.type==='password';i.type=sh?'text':'password';b.textContent=sh?'Hide':'Show';b.setAttribute('aria-pressed',String(sh));break}
@@ -8126,11 +8312,135 @@ function lvScene(){const s=LV.scene;return s==='harbor'||s==='synapse'||s==='met
 function lvSceneHint(){
   const s=lvScene();
   if(s==='harbor')return 'Click a dock or ship to inspect · Scroll to zoom · Drag to pan';
-  if(s==='synapse')return 'Click a neuron to inspect · Scroll to zoom · Drag to pan';
+  if(s==='synapse')return 'Click a neuron to inspect · Drag a neuron to pin it · Scroll to zoom · Drag to pan';
   if(s==='metro')return 'Click a station to inspect · Scroll to zoom · Drag to pan';
   if(s==='radar')return 'Click a blip to inspect · Scroll to zoom · Drag to pan';
-  if(s==='hub')return 'Click a project or session to inspect · Scroll to zoom · Drag to pan';
+  if(s==='hub')return 'Click a project or session to inspect · Drag a project to pin it · Scroll to zoom · Drag to pan';
   return 'Click a planet to inspect · Scroll to zoom · Drag to pan · Double-click to focus';
+}
+/*PIN-PURE-START*/
+/* Live pins: a pinned node sits at a world-unit offset (dx,dy) from the canvas centre, so it stays put when live data re-orders the layout, and survives zoom, pan and resize. Stored as {scene:{repoName:{dx,dy}}}. */
+const LV_PIN_KEY='paneboard.lvPins.v1',LV_PIN_MAX=200,LV_PIN_LIM=4000,LV_PIN_DRAG_PX=4,LV_PIN_HOLD_MS=250,LV_PIN_SCENES=['hub','synapse'];
+function lvPinNum(v){return typeof v==='number'&&isFinite(v)?Math.max(-LV_PIN_LIM,Math.min(LV_PIN_LIM,v)):null}
+function lvPinIsObj(o){return !!o&&typeof o==='object'&&!Array.isArray(o)}
+function lvPinParse(txt){
+  const out=Object.create(null);let n=0,o;
+  try{o=JSON.parse(txt)}catch(e){return out}
+  if(!lvPinIsObj(o))return out;
+  for(const sc of Object.keys(o)){
+    if(!/^[a-z]{2,16}$/.test(sc)||!lvPinIsObj(o[sc]))continue;
+    for(const k of Object.keys(o[sc])){
+      if(n>=LV_PIN_MAX)return out;
+      const p=o[sc][k];
+      if(!k||k.length>200||!lvPinIsObj(p))continue;
+      const dx=lvPinNum(p.dx),dy=lvPinNum(p.dy);
+      if(dx==null||dy==null||(dx===0&&dy===0))continue;
+      (out[sc]||(out[sc]=Object.create(null)))[k]={dx,dy};n++;
+    }
+  }
+  return out;
+}
+function lvPinCount(map,sc){if(sc!=null)return map[sc]?Object.keys(map[sc]).length:0;return Object.keys(map).reduce((a,k)=>a+Object.keys(map[k]).length,0)}
+function lvPinSerialise(map){
+  const o={};
+  Object.keys(map).forEach(sc=>{Object.keys(map[sc]).forEach(k=>{const p=map[sc][k];(o[sc]||(o[sc]={}))[k]={dx:Math.round(p.dx*10)/10,dy:Math.round(p.dy*10)/10}})});
+  return JSON.stringify(o);
+}
+/* false when a new pin would pass the cap; a (0,0) nudge removes the pin */
+function lvPinSet(map,sc,key,dx,dy){
+  dx=lvPinNum(dx);dy=lvPinNum(dy);
+  if(!key||dx==null||dy==null)return false;
+  if(dx===0&&dy===0){if(map[sc]){delete map[sc][key];if(!Object.keys(map[sc]).length)delete map[sc]}return true}
+  const had=!!(map[sc]&&map[sc][key]);
+  if(!had&&lvPinCount(map)>=LV_PIN_MAX)return false;
+  (map[sc]||(map[sc]=Object.create(null)))[key]={dx,dy};return true;
+}
+function lvPinClearScene(map,sc){const n=lvPinCount(map,sc);delete map[sc];return n}
+/* drop pins whose repo is gone; keep = array of names */
+function lvPinPrune(map,sc,keep){
+  if(!map[sc])return 0;const ok=new Set(keep);let n=0;
+  Object.keys(map[sc]).forEach(k=>{if(!ok.has(k)){delete map[sc][k];n++}});
+  if(!Object.keys(map[sc]).length)delete map[sc];
+  return n;
+}
+/* keep centre+offset inside the canvas (pad on the sides and bottom, top clears the title bar) */
+function lvPinClamp(dx,dy,bx,by,w,h,pad,top){
+  const x=Math.max(pad,Math.min(w-pad,bx+dx)),y=Math.max(top,Math.min(h-pad,by+dy));
+  return {dx:x-bx,dy:y-by};
+}
+function lvPinIsDrag(dist,ms){return dist>LV_PIN_DRAG_PX||(dist>1.5&&ms>=LV_PIN_HOLD_MS)}
+/* screen-pixel drag distance to world units: independent of zoom */
+function lvPinWorld(sdx,sdy,Z){const z=Z>0?Z:1;return {dx:sdx/z,dy:sdy/z}}
+function lvPinShiftHubNode(nd,dx,dy){
+  nd.x+=dx;nd.y+=dy;nd.label.x+=dx;nd.label.y+=dy;
+  nd.leaves.forEach(lf=>{lf.x+=dx;lf.y+=dy;lf.anchor.x+=dx;lf.anchor.y+=dy});
+}
+/*PIN-PURE-END*/
+LV.pinsM=null;
+function lvPins(){if(!LV.pinsM){let t='';try{t=localStorage.getItem(LV_PIN_KEY)||''}catch(e){}LV.pinsM=lvPinParse(t)}return LV.pinsM}
+function lvPinsFor(sc){return lvPins()[sc]||{}}
+function lvPinOn(sc){return LV_PIN_SCENES.indexOf(sc)>=0}
+function lvPinSave(){
+  const m=lvPins();
+  /* never prune here: a repo missing from one snapshot (scan in progress, folder offline) keeps its pin; Unpin / Reset remove pins */
+  try{const t=lvPinSerialise(m);if(t==='{}')localStorage.removeItem(LV_PIN_KEY);else localStorage.setItem(LV_PIN_KEY,t)}catch(e){}
+  lvPinSyncBtn();
+}
+function lvPinSyncBtn(){
+  const b=document.getElementById('lvPinReset');if(!b)return;
+  const sc=lvScene(),want=lvPinOn(sc)&&lvPinCount(lvPins(),sc)>0;
+  if(b.hidden===want)b.hidden=!want;
+}
+function lvPinReset(){
+  const sc=lvScene(),m=lvPins(),snap=JSON.stringify(m[sc]||{});
+  if(!lvPinClearScene(m,sc))return;
+  lvPinSave();if(LV.repo)lvPatch();if(lvStill())lvDraw(performance.now());
+  toastUndo('Layout reset',()=>{const o=JSON.parse(snap),cur=lvPins();cur[sc]=Object.create(null);Object.keys(o).forEach(k=>lvPinSet(cur,sc,k,o[k].dx,o[k].dy));lvPinSave();if(LV.repo)lvPatch();if(lvStill())lvDraw(performance.now())},6000);
+}
+function lvIkey(hub){const k=hub&&((hub.git&&hub.git.ikey)||hub.ikey);return typeof k==='string'&&k?k:''}
+function lvIgnorable(hub){return !!(hub&&((hub.git&&hub.git.ignorable)||hub.ignorable))}
+/* an explicitly watched repo or GitHub link is not on the ignore list's path: remove its watch-list entry instead */
+function lvWatchTarget(name){
+  const lc=String(name||'').toLowerCase(),hub=lvAllRepos().find(r=>r.name===name),g=hub&&hub.git,rem=g&&g.remote?String(g.remote).toLowerCase():'';
+  const m=WR.items.filter(it=>{if(!it||typeof it.target!=='string'||it.kind==='folder')return false;const t=it.target.replace(/[\\/]+$/,'').replace(/\.git$/,''),base=t.split(/[\\/]/).pop().toLowerCase(),slug=t.split(/[\\/:]/).slice(-2).join('/').toLowerCase();return base===lc||slug===lc||(rem&&slug===rem)});
+  return m.length===1?m[0].target:'';
+}
+function lvRemoveWatch(name){
+  const go=()=>{
+    const target=lvWatchTarget(name);
+    if(!target){toast('Could not match this repo to one watch-list entry. Remove it in Settings.');location.hash='#/settings';return}
+    LV.stopErr=null;
+    calWrite('DELETE','/api/watched-repos',{target},false,15000).catch(tmFail).then(r=>{
+      if(!(r.ok&&r.j&&Array.isArray(r.j.items))){LV.stopErr={repo:name,msg:(r.j&&r.j.message)||tmMsg(r,'removing the repo')};lvPatch();return}
+      WR.items=r.j.items;WR.loaded=true;if(LV.repo===name)LV.repo='';
+      lvFetch();wrFetch();lvPatch();
+      toastUndo('Removed '+name+' from the watch list',()=>{wrAddNow(target).then(a=>{if(!a.ok)toast((a.j&&a.j.message)||tmMsg(a,'adding the repo back'));lvFetch();wrFetch()})},8000);
+    });
+  };
+  if(WR.loaded)go();else wrFetch().then(go);
+}
+function lvStopWatch(name){
+  const hub=lvAllRepos().find(r=>r.name===name),key=lvIkey(hub);if(!key)return;
+  LV.stopErr=null;
+  rrReq('POST',{items:[{key:key,label:name}]}).then(r=>{
+    if(!r.ok){LV.stopErr={repo:name,msg:(r.j&&r.j.message)||tmMsg(r,'ignoring the repo')};lvPatch();return}
+    if(LV.repo===name)LV.repo='';
+    lvFetch();wrFetch();lvPatch();
+    toastUndo('Stopped watching '+name,()=>{rrReq('DELETE',{keys:[key]}).then(u=>{if(!u.ok)toast((u.j&&u.j.message)||tmMsg(u,'restoring the repo'));lvFetch();wrFetch()})},8000);
+  });
+}
+function lvPinUnpin(key){
+  const sc=lvScene(),m=lvPins();
+  if(!m[sc]||!m[sc][key])return;
+  lvPinSet(m,sc,key,0,0);lvPinSave();lvPatch();if(lvStill())lvDraw(performance.now());
+}
+/* little pushpin on a pinned node */
+function lvPinGlyph(g,x,y,r,th){
+  g.save();g.strokeStyle=th.title;g.fillStyle=th.title;g.lineWidth=1.4;g.globalAlpha=.95;
+  const px=x+r*.72,py=y-r*.72;
+  g.beginPath();g.moveTo(px,py);g.lineTo(px+4,py-6);g.stroke();
+  g.beginPath();g.arc(px+4.6,py-7,2.6,0,7);g.fill();
+  g.restore();
 }
 function lvSetScene(id){
   const next=id==='harbor'||id==='synapse'||id==='metro'||id==='radar'||id==='hub'?id:'solar';
@@ -8138,13 +8448,14 @@ function lvSetScene(id){
   try{localStorage.setItem('paneboard.lvScene',next)}catch(e){}
   document.querySelectorAll('[data-lv="scene"]').forEach(btn=>btn.setAttribute('aria-pressed',btn.getAttribute('data-scene')===next?'true':'false'));
   const hint=$('#lvHint');if(hint)hint.textContent=lvSceneHint();
+  lvPinSyncBtn();
   if(lvStill())lvDraw(performance.now());
   else if(!LV.raf&&route()==='live')LV.raf=requestAnimationFrame(lvFrame);
 }
 function lvSceneBar(){
   const cur=lvScene();
   const b=(id,label)=>'<button type="button" class="lv-scene" data-lv="scene" data-scene="'+id+'" aria-pressed="'+(cur===id?'true':'false')+'">'+label+'</button>';
-  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+b('hub','Hub &amp; Spokes')+'</div>'+
+  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+b('hub','Hub &amp; Spokes')+'<button type="button" class="lv-scene" id="lvPinReset" data-lv="pinReset" title="Clear the dragged positions in this scene"'+(lvPinOn(cur)&&lvPinCount(lvPins(),cur)>0?'':' hidden')+'>Reset layout</button></div>'+
     '<div class="lv-scenes"><label class="small" style="display:inline-flex;align-items:center;gap:8px" for="lvDays">Centre shows last <b id="lvDaysV">'+LV.days+'</b> days<input type="range" id="lvDays" min="1" max="365" step="1" value="'+LV.days+'" aria-label="Days of activity kept in the centre"></label><button type="button" class="lv-scene" id="lvHideOld" data-lv="hideOld" aria-pressed="'+LV.hideOld+'">Hide projects idle &gt; <span id="lvHideOldV">'+LV.days+'</span> days</button></div>';
 }
 function lvIsRepoHidden(name){const k=String(name||'').trim().toLowerCase();return !!k&&LV.hidden.repos.some(r=>r.toLowerCase()===k)}
@@ -8207,7 +8518,7 @@ function lvAge(s){return s<60?'just now':s<3600?Math.floor(s/60)+' min ago':s<17
 function lvUp(s){return s<60?s+'s up':s<3600?Math.floor(s/60)+'m up':Math.floor(s/3600)+'h up'}
 function lvTermCol(t){const th=lvTheme();return t.status==='needs_you'?th.col.needs_you:t.status==='unfinished'?th.col.unfinished:t.status==='dormant'?th.col.dormant:t.kind==='external'?(t.procKind==='agent'?th.term:th.termShell):th.term}
 function lvTermKind(t){return t.kind==='wrapped'?'Wrapped terminal':t.kind==='managed'?'Managed terminal':t.procKind==='agent'?'External agent':'External shell'}
-function lvHref(s){return s.source==='claude'?'#/sessions/'+encodeURIComponent(s.dir)+'/'+s.id:'#/sessions/'+encodeURIComponent(s.source==='agy'?s.agySource:s.source)+'/'+encodeURIComponent(s.repo)+'/'+s.id}
+function lvHref(s){return s.source==='claude'?'#/sessions/'+encodeURIComponent(s.dir)+'/'+encodeURIComponent(s.id):'#/sessions/'+encodeURIComponent(s.source==='agy'?s.agySource:s.source)+'/'+encodeURIComponent(s.repo)+'/'+encodeURIComponent(s.id)}
 function lvCleanNote(s){
   return String(s||'').replace(/```[\s\S]*?```/g,' ').replace(/\|?[\s:-]*---[\s|:-]*\|?/g,' ').replace(/^\s*#{1,6}\s+/gm,'').replace(/^\s*>\s?/gm,'').replace(/\*\*|__|~~|`/g,'').replace(/\s*\|\s*/g,' · ').replace(/\s+/g,' ').trim();
 }
@@ -8485,6 +8796,7 @@ function lvDetail(s){
     '<button type="button" class="btn sm" data-lv="hideSess" data-id="'+esc(s.id)+'" data-title="'+esc(s.title)+'" data-repo="'+esc(s.repo)+'" title="Archive / hide this session from Live view">Archive</button></div>'+
     '<h2 class="lv-h" style="--c:'+lvCol(s.status)+'">'+esc(s.title)+'</h2>'+lvPct(s)+lvStop(s)+lvReplyBox(s,true)+lvSessionActs(s,false)+'<dl>'+
     row('Status',LV_NAME[s.status]+', '+lvAge(s.age))+'<dt>Project folder</dt><dd><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+'</dd>'+row('Branch',s.branch)+row('Source',s.source)+row('Running tool',s.status==='dormant'?'':s.tool)+
+    row('Waiting for your OK',s.waitingOn?(s.waitingOn.tool?s.waitingOn.tool+': ':'')+(s.waitingOn.summary||''):'')+row('Where to answer',s.waitingOn||(s.source==='agy'&&s.status==='needs_you')?'In the agy terminal for this folder (Paneboard cannot answer agy prompts)':'')+
     row('Last minute',s.calls+' calls, '+lvNum(s.tokens)+' tokens')+row('Subagents',s.subagents?String(s.subagents):'')+row('Asked',s.prompt)+row('Latest reply',s.note)+
     row('Recent files ('+s.files+')',(s.fileNames||[]).join(', '))+'</dl>';
 }
@@ -8502,7 +8814,7 @@ function lvItem(s,showActs){
   const showNote=cleanNote&&k!=='dormant'&&!(inlineReply&&k==='needs_you');
   const archBtn='<button type="button" class="btn sm" data-lv="hideSess" data-id="'+esc(s.id)+'" data-title="'+esc(s.title)+'" data-repo="'+esc(s.repo)+'" title="Archive / hide from Live view">Archive</button>';
   const actsHtml=showActs?(lvSessionActs(s,true)?lvSessionActs(s,true).replace('</div>',archBtn+'</div>'):'<div class="lv-acts">'+archBtn+'</div>'):'';
-  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="s" data-id="'+esc(s.id)+'" style="--c:'+lvCol(k)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(s.title)+'</b><span><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+' · '+lvAge(s.age)+(s.tool&&k!=='dormant'?' · '+esc(s.tool):'')+'</span>'+lvPct(s)+lvStop(s)+(showNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvReplyBox(s,true):'')+actsHtml+'</div>';
+  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="s" data-id="'+esc(s.id)+'" style="--c:'+lvCol(k)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(s.title)+'</b><span><i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(s.repo)+' · '+lvAge(s.age)+(s.tool&&k!=='dormant'?' · '+esc(s.tool):'')+'</span>'+lvPct(s)+lvStop(s)+(s.waitingOn&&k==='needs_you'?'<em>Waiting for your OK: '+esc((s.waitingOn.tool?s.waitingOn.tool+': ':'')+(s.waitingOn.summary||''))+' · answer in the agy terminal</em>':showNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvReplyBox(s,true):'')+actsHtml+'</div>';
 }
 function lvTermItem(t){
   const rc=lvRepoCol(t.repo||'local terminals',!t.repo||t.repo==='local terminals');
@@ -8610,11 +8922,11 @@ function lvSideDetails(){
       let gMeta='';
       if(g){
         const stBadge=g.committingNow?'<span class="cls ss-live"><i aria-hidden="true"></i>Active commits</span>':(g.active?'<span class="cls">Recent commits (24h)</span>':'<span class="muted small">Quiet</span>');
-        gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>'+(g.checkoutCount>1&&Array.isArray(g.checkouts)?'<div class="muted small" style="margin:0 0 8px">Checkouts: '+esc(g.checkouts.map(c=>c.name+' ('+[c.branch,c.working?c.working+' working':''].filter(Boolean).join(', ')+')').join(', '))+'</div>':'');
+        gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>'+(g.checkoutCount>1&&Array.isArray(g.checkouts)?'<div class="muted small" style="margin:0 0 8px">Checkouts: '+esc(g.checkouts.map(c=>{const meta=[c.branch,c.working?c.working+' working':''].filter(Boolean).join(', ');return meta?c.name+' ('+meta+')':c.name}).join(', '))+'</div>':'');
       }
       const inspect=isLocal?'':lvInspectHtml(g);
       return '<div class="lv-mhdr"><button type="button" class="btn sm" data-lv="back">Back</button>'+
-        '<button type="button" class="btn sm" data-lv="hideRepo" data-id="'+esc(LV.repo)+'" title="Mute / hide this planet from Live view">Mute planet</button></div>'+
+        (lvPinOn(lvScene())&&lvPins()[lvScene()]&&lvPins()[lvScene()][LV.repo]?'<button type="button" class="btn sm" data-lv="unpin" data-id="'+esc(LV.repo)+'" title="Put this node back where the layout places it">Unpin</button>':'')+'<button type="button" class="btn sm" data-lv="hideRepo" data-id="'+esc(LV.repo)+'" title="Mute / hide this planet from Live view">Mute planet</button>'+(lvIkey(hub)&&lvIgnorable(hub)?'<button type="button" class="btn sm" data-lv="stopWatch" data-id="'+esc(LV.repo)+'" title="Hide this repo from Live and Team. Restore it in Settings.">Stop watching this repo</button>':(hub&&hub.git?'<button type="button" class="btn sm" data-lv="removeWatch" data-id="'+esc(LV.repo)+'" title="Remove this repo from your watch list. Undo brings it back.">Remove from watch list</button>':''))+'</div>'+(LV.stopErr&&LV.stopErr.repo===LV.repo?'<div class="state err" role="alert">'+esc(LV.stopErr.msg)+'</div>':'')+
         '<h2 class="lv-h" style="--c:'+hubCol+'">'+esc(projRepoDisp(LV.repo))+'</h2>'+hubProj+hubPct+hubActs+
         gMeta+inspect+(ht?'<h3>Terminals</h3>'+ht:'')+(hs?(ht||inspect?'<h3>Sessions</h3>':''):'')+hs;
     }
@@ -8642,7 +8954,7 @@ function lvSideDetails(){
 }
 function lvRepoCardHtml(r){
   const g=r.git;
-  const gitSub=g?(g.committingNow?('Active commits'+(typeof g.lastCommitAge==='number'?' · '+lvAge(g.lastCommitAge):'')+(g.lastAuthor?' · '+g.lastAuthor:'')):(g.dirtyCount?(g.dirtyCount+' dirty · '+g.branch):(typeof g.lastCommitAge==='number'?('Last commit '+lvAge(g.lastCommitAge)+' · '+g.branch):g.branch))):'';
+  const gitSub=g?(g.committingNow?('Active commits'+(typeof g.lastCommitAge==='number'?' · '+lvAge(g.lastCommitAge):'')+(g.lastAuthor?' · '+g.lastAuthor:'')):(g.dirtyCount?(g.dirtyCount+' dirty · '+g.branch):(typeof g.lastCommitAge==='number'?((g.ageIsActivity?'Active ':'Last commit ')+lvAge(g.lastCommitAge)+(g.branch?' · '+g.branch:'')):g.branch))):'';
   const sub=r.terms.length&&r.list.length?(r.list.length+' sess · '+r.terms.length+' term'+(r.need+r.unfin?' · '+(r.need+r.unfin)+' to resume':r.working?' · '+r.working+' active':'')):
     r.terms.length?(r.terms.length+(r.terms.length===1?' terminal':' terminals')+(r.working?' · '+r.working+' active':'')):
     r.list.length?(r.need+r.unfin?((r.need+r.unfin)+' to resume · '+r.list.length+' sess'):(r.calls+'/min · '+lvNum(r.tokens)+' tok · '+r.working+' working')):
@@ -8970,6 +9282,9 @@ function lvPaintHub(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   g.textBaseline='alphabetic';
   const items=repos.map(r=>{const heat=lvHeat(r);return {name:r.name,heat,r,tier:heat!=='rest'?'active':lvRepoRecent(r)?'recent':'old',leaves:lvHubLeafItems(r,heat!=='rest')}});
   const L=lvHubLayout(items,w,h),hub=L.hub,n=L.nodes.length;
+  /* dragged nodes: nudge the node, its label, leaves and spoke as one unit (leaves are already placed around the node) */
+  {const pins=lvPinsFor('hub');
+   L.nodes.forEach(nd=>{nd.bx=nd.x;nd.by=nd.y;const p=pins[nd.name];if(p){const c=lvPinClamp(p.dx,p.dy,w/2,h/2,w,h,24,48);lvPinShiftHubNode(nd,w/2+c.dx-nd.bx,h/2+c.dy-nd.by);nd.pinned=true}})}
   /* node sizes ease toward their target (filter, heat) instead of jumping */
   {const tn=performance.now(),dt=Math.min(.1,Math.max(0,(tn-LV_HUB_ANIM.t)/1000));LV_HUB_ANIM.t=tn;
    const seen=new Set();
@@ -9037,7 +9352,8 @@ function lvPaintHub(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     if(nd.heat==='need'){g.strokeStyle=lvTopCol(th);g.lineWidth=1.5;g.globalAlpha=.9*alpha;g.beginPath();g.arc(nd.x,nd.y,nd.r+4+(lvStill()?0:Math.sin(T*3+ni)*1.6),0,7);g.stroke();g.globalAlpha=1}
     if(LV.repo===r.name){g.strokeStyle=th.title;g.lineWidth=1.8;g.beginPath();g.arc(nd.x,nd.y,nd.r+9,0,7);g.stroke()}
     const hs=toScr(nd.x,nd.y);
-    LV.hits.push({x:hs.x,y:hs.y,wx:nd.x,wy:nd.y,r:Math.max(16,nd.r+7)*Math.max(.85,Math.min(1.6,Z)),repo:r.name});
+    if(nd.pinned)lvPinGlyph(g,nd.x,nd.y,nd.r,th);
+    LV.hits.push({x:hs.x,y:hs.y,wx:nd.x,wy:nd.y,r:Math.max(16,nd.r+7)*Math.max(.85,Math.min(1.6,Z)),repo:r.name,pin:{sc:'hub',key:r.name,bx:w/2,by:h/2,w,h}});
     const ls=toScr(nd.label.x,nd.label.y);
     nlabels.push({x:ls.x,y:ls.y,text:nd.label.text,align:'center',col:th.title,alpha:dim?.55:LV.anyHot&&nd.heat==='rest'?.8:1,act:nd.tier==='active'});
     if(nd.tier==='active'){
@@ -9560,6 +9876,8 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
     nd.forEach((r,k)=>pos.set(r.name,spots.need[k]));
     wk.forEach((r,k)=>pos.set(r.name,spots.work[k]));
   }
+  {const pins=lvPinsFor('synapse');
+   if(Object.keys(pins).length){pos=new Map(pos);repos.forEach(r=>{const p=pos.get(r.name),pn=pins[r.name];if(p&&pn){const c=lvPinClamp(pn.dx,pn.dy,w/2,h/2,w,h,24,48);pos.set(r.name,{x:w/2+c.dx,y:h/2+c.dy,pinned:true})}})}}
   const byName=new Map(repos.map(r=>[r.name,r]));
   g.save();
   g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
@@ -9612,8 +9930,9 @@ function lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
       g.save();g.strokeStyle=hubCol;g.globalAlpha=.95*fade;g.lineWidth=1.8;
       g.beginPath();g.arc(p.x,p.y,rad+6,0,7);g.stroke();g.restore();
     }
+    if(p.pinned)lvPinGlyph(g,p.x,p.y,rad,th);
     const hs=toScr(p.x,p.y);
-    LV.hits.push({x:hs.x,y:hs.y,wx:p.x,wy:p.y,r:Math.max(16,rad+8)*Math.max(.85,Math.min(1.6,Z)),repo:r.name});
+    LV.hits.push({x:hs.x,y:hs.y,wx:p.x,wy:p.y,r:Math.max(16,rad+8)*Math.max(.85,Math.min(1.6,Z)),repo:r.name,pin:{sc:'synapse',key:r.name,bx:w/2,by:h/2,w,h}});
     const nameAt=toScr(p.x,p.y+rad+14);
     if(!lvHideQuietLabel(r,repos.length,Z)){const nm=String(r.name||'');labels.push({x:nameAt.x,y:nameAt.y,title:nm.length>18?nm.slice(0,17)+'\u2026':nm,col:hubCol,alpha:dim?.55:Math.max(.6,bright),pri:LV.repo===r.name?-1:lvLabelPri(r)})}
   });
@@ -9630,9 +9949,10 @@ function lvNodeAngle(j,n,i,moving,T){
 }
 function lvDraw(t){
   const cv=$('#lvCanvas');if(!cv)return;
+  lvBindTouch(cv);
   const w=cv.clientWidth,h=cv.clientHeight,dpr=window.devicePixelRatio||1;if(!w||!h)return;
   if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){cv.width=Math.round(w*dpr);cv.height=Math.round(h*dpr)}
-  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);
+  const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,w,h);lvPinSyncBtn();
   const cx=w/2,cy=h/2,now=(typeof t==='number'?t:performance.now())/1000,T=lvStill()?0:now*.4,orbitT=now*.3,Z=LV.z,detail=Z>=1.35,deep=Z>=1.85,far=Z<.8,narrow=w<500,th=lvTheme();
   const monoFont='"JetBrains Mono",ui-monospace,Consolas,monospace';
   const dot=(x,y,r,c,a)=>{g.globalAlpha=a==null?1:a;g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill();g.globalAlpha=1};
@@ -9741,7 +10061,7 @@ function lvDraw(t){
     }
     if(LV.repo===r.name)ring(x,y,23*Math.max(.82,rsc),23*Math.max(.82,rsc),hubCol,.9);
     const gInfo=r.git;
-    const gSub=gInfo?(gInfo.committingNow?('active commit'+(typeof gInfo.lastCommitAge==='number'?' · '+lvAge(gInfo.lastCommitAge):'')):(gInfo.dirtyCount?(gInfo.dirtyCount+' dirty · '+gInfo.branch):(typeof gInfo.lastCommitAge==='number'?('commit '+lvAge(gInfo.lastCommitAge)):gInfo.branch))):'';
+    const gSub=gInfo?(gInfo.committingNow?('active commit'+(typeof gInfo.lastCommitAge==='number'?' · '+lvAge(gInfo.lastCommitAge):'')):(gInfo.dirtyCount?(gInfo.dirtyCount+' dirty · '+gInfo.branch):(typeof gInfo.lastCommitAge==='number'?((gInfo.ageIsActivity?'active ':'commit ')+lvAge(gInfo.lastCommitAge)):gInfo.branch))):'';
     const sub=r.local?(r.terms.length+' detected'):r.working?(r.working+' working · '+lvNum(r.tokens)+' tok/min'):r.need+r.unfin?((r.need+r.unfin)+' to resume'):r.terms.length?(r.terms.length+' term'):(gSub||'idle');
     const gZoom=gInfo?((gInfo.folder?gInfo.folder+'/':'')+gInfo.branch+(gInfo.lastAuthor?' · '+gInfo.lastAuthor:'')+(gInfo.lastSubject?': '+gInfo.lastSubject.slice(0,36):'')):'';
     const sub2=detail&&!narrow&&!r.local?(gZoom||(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':''))):'';
@@ -9912,7 +10232,9 @@ function lvEndDrag(e){
     try{if(LV.drag.pid!=null&&cv.hasPointerCapture&&cv.hasPointerCapture(LV.drag.pid))cv.releasePointerCapture(LV.drag.pid)}catch(err){}
     cv.style.cursor='grab';
   }
+  const moved=LV.drag.pinMoved,pk=LV.drag.pin&&LV.drag.pin.key;
   LV.drag=null;
+  if(moved){lvPinSave();if(LV.repo&&LV.repo===pk)lvPatch()}
 }
 document.addEventListener('wheel',e=>{
   if(route()!=='live'||!e.target||e.target.id!=='lvCanvas')return;
@@ -9925,20 +10247,33 @@ document.addEventListener('pointerdown',e=>{
   if(e.pointerType==='mouse'&&e.button!==0)return;
   if(LV.drag)return;
   LV.drag={pid:e.pointerId,sx:e.clientX,sy:e.clientY,px:LV.px,py:LV.py};LV.dragged=false;
+  {const hp=lvHit(e);if(hp&&hp.pin&&hp.pin.sc===lvScene()){LV.drag.pin=hp.pin;LV.drag.t0=performance.now();LV.drag.p0={dx:hp.wx-hp.pin.bx,dy:hp.wy-hp.pin.by}}}
   try{e.target.setPointerCapture&&e.target.setPointerCapture(e.pointerId)}catch(err){}
 });
 document.addEventListener('pointermove',e=>{
   if(LV.drag&&LV.drag.pid===e.pointerId){
     const dx=e.clientX-LV.drag.sx,dy=e.clientY-LV.drag.sy;
+    const pd=LV.drag.pin;
+    if(pd){
+      if(!LV.dragged&&lvPinIsDrag(Math.hypot(dx,dy),performance.now()-LV.drag.t0))LV.dragged=true;
+      if(LV.dragged){
+        const wd=lvPinWorld(dx,dy,LV.z),c=lvPinClamp(LV.drag.p0.dx+wd.dx,LV.drag.p0.dy+wd.dy,pd.bx,pd.by,pd.w,pd.h,24,48);
+        lvPinSet(lvPins(),pd.sc,pd.key,c.dx,c.dy);LV.drag.pinMoved=true;
+        const cv=$('#lvCanvas');if(cv)cv.style.cursor='grabbing';lvPinSyncBtn();if(lvStill())lvDraw(performance.now());return;
+      }
+      return;
+    }
     if(Math.hypot(dx,dy)>4)LV.dragged=true;
     if(LV.dragged){LV.px=LV.drag.px+dx;LV.py=LV.drag.py+dy;const cv=$('#lvCanvas');if(cv)cv.style.cursor='grabbing';if(lvStill())lvDraw(performance.now());return}
   }
   if(e.pointerType==='mouse'&&e.target&&e.target.id==='lvCanvas'){
     const p=lvHit(e);
-    e.target.style.cursor=p?'pointer':'grab';
+    e.target.style.cursor=p&&p.pin&&p.pin.sc===lvScene()?'grab':p?'pointer':'grab';
     e.target.title=!p?'':p.projId?(p.projName+' project bucket (click to focus)'):p.repo?p.repo+' (double-click to zoom)':p.t?(p.t.label+' ('+lvTermKind(p.t)+', '+lvUp(p.t.age)+')'):p.s.title+' ('+LV_NAME[p.s.status]+(typeof p.s.progress==='number'?', '+p.s.progress+'%':'')+', '+lvAge(p.s.age)+')';
   }
 });
+/* a finger that starts on a pinnable node must drag it, not scroll the page */
+function lvBindTouch(cv){if(!cv||cv._lvTm)return;cv._lvTm=1;cv.addEventListener('touchmove',e=>{if(LV.drag&&LV.drag.pin&&e.cancelable)e.preventDefault()},{passive:false})}
 document.addEventListener('pointerup',lvEndDrag);
 document.addEventListener('pointercancel',lvEndDrag);
 document.addEventListener('lostpointercapture',lvEndDrag);
@@ -10088,7 +10423,11 @@ document.addEventListener('click',e=>{
     LV.drafts[kind+':'+id]=val;
     const inp=document.querySelector('[data-lv-in="'+CSS.escape(kind)+'"][data-id="'+CSS.escape(id)+'"]');
     if(inp){inp.value=val;inp.focus();try{inp.setSelectionRange(val.length,val.length)}catch(err){}}
-  }else if(act==='hideRepo')lvHideRepo(b.dataset.id||'');
+  }else if(act==='pinReset')lvPinReset();
+  else if(act==='unpin')lvPinUnpin(b.dataset.id||'');
+  else if(act==='stopWatch')lvStopWatch(b.dataset.id||'');
+  else if(act==='removeWatch')lvRemoveWatch(b.dataset.id||'');
+  else if(act==='hideRepo')lvHideRepo(b.dataset.id||'');
   else if(act==='unhideRepo')lvUnhideRepo(b.dataset.id||'');
   else if(act==='hideSess')lvHideSess(b.dataset.id||'',b.dataset.title||'',b.dataset.repo||'');
   else if(act==='unhideSess')lvUnhideSess(b.dataset.id||'');
