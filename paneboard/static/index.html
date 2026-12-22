@@ -4496,7 +4496,7 @@ window.addEventListener('hashchange',()=>{{const r=route();if((r==='calendar'&&D
    page.needs: offline | server | mixed (taken from the README table). key.handler: a string that must exist in the keyboard code (checked by tests/test_help_page.py). */
 const HELP_ITEMS=[
  {kind:'page',id:'home',route:'home',title:'Home',needs:'mixed',note:'Live cards and the first-run card need the server.',text:'Your day at a glance: focus timer, task list, up next, and a project and team summary.'},
- {kind:'page',id:'live',route:'live',title:'Live',needs:'server',text:'A live map of your AI sessions and terminals in five scenes: Orbital Solar System, Shipping Harbor & Docks, Neural Synapse Graph, Metro Transit Map and Mission Control Radar. Click a status tile such as Working or Needs you, and the planets that match it become large. A slider sets how many days the centre shows. The side panel has Details and Commits tabs. A session that stopped shows "Stopped: <reason>". Type a reply in the side panel: it goes to the matching managed terminal when there is one, otherwise to the session\'s own AI tool.'},
+ {kind:'page',id:'live',route:'live',title:'Live',needs:'server',text:'A live map of your AI sessions and terminals in six scenes: Orbital Solar System, Shipping Harbor & Docks, Neural Synapse Graph, Metro Transit Map, Mission Control Radar and Hub & Spokes. Click a status tile such as Working or Needs you, and the planets that match it become large. A slider sets how many days the centre shows. The side panel has Details and Commits tabs. A session that stopped shows "Stopped: <reason>". Type a reply in the side panel: it goes to the matching managed terminal when there is one, otherwise to the session\'s own AI tool.'},
  {kind:'page',id:'sessions',route:'sessions',title:'Sessions',needs:'server',text:'Read-only viewer for Claude Code and Antigravity transcripts, with an outcomes tracker (prompt, commits, dev or prod status) and Resume in Terminal. Open a session to read it as a chat and send a message to it.'},
  {kind:'page',id:'tasks',route:'tasks',title:'Tasks',needs:'mixed',note:'The Owner Review Queue needs the server; manual tasks work offline.',text:'Your manual task list, plus the Owner Review Queue that tracks Jira stories and ad-hoc AI sessions with commits and an Open, Pending or Closed owner status.'},
  {kind:'page',id:'insights',route:'insights',title:'Insights',needs:'server',text:'Two tabs. Delivery shows what shipped and the leadership update, with an on-demand repo analyzer. AI usage & focus shows tool activity, token budget and usage, sessions, per-repo Claude and agy use, focus time and tasks.'},
@@ -8121,18 +8121,19 @@ try{
   }
 }catch(e){}
 function lvSaveHidden(){try{localStorage.setItem('paneboard.lvHidden',JSON.stringify(LV.hidden))}catch(e){}}
-try{const sc=localStorage.getItem('paneboard.lvScene');if(sc==='harbor'||sc==='solar'||sc==='synapse'||sc==='metro'||sc==='radar')LV.scene=sc}catch(e){}
-function lvScene(){const s=LV.scene;return s==='harbor'||s==='synapse'||s==='metro'||s==='radar'?s:'solar'}
+try{const sc=localStorage.getItem('paneboard.lvScene');if(sc==='harbor'||sc==='solar'||sc==='synapse'||sc==='metro'||sc==='radar'||sc==='hub')LV.scene=sc}catch(e){}
+function lvScene(){const s=LV.scene;return s==='harbor'||s==='synapse'||s==='metro'||s==='radar'||s==='hub'?s:'solar'}
 function lvSceneHint(){
   const s=lvScene();
   if(s==='harbor')return 'Click a dock or ship to inspect · Scroll to zoom · Drag to pan';
   if(s==='synapse')return 'Click a neuron to inspect · Scroll to zoom · Drag to pan';
   if(s==='metro')return 'Click a station to inspect · Scroll to zoom · Drag to pan';
   if(s==='radar')return 'Click a blip to inspect · Scroll to zoom · Drag to pan';
+  if(s==='hub')return 'Click a project or session to inspect · Scroll to zoom · Drag to pan';
   return 'Click a planet to inspect · Scroll to zoom · Drag to pan · Double-click to focus';
 }
 function lvSetScene(id){
-  const next=id==='harbor'||id==='synapse'||id==='metro'||id==='radar'?id:'solar';
+  const next=id==='harbor'||id==='synapse'||id==='metro'||id==='radar'||id==='hub'?id:'solar';
   LV.scene=next;
   try{localStorage.setItem('paneboard.lvScene',next)}catch(e){}
   document.querySelectorAll('[data-lv="scene"]').forEach(btn=>btn.setAttribute('aria-pressed',btn.getAttribute('data-scene')===next?'true':'false'));
@@ -8143,7 +8144,7 @@ function lvSetScene(id){
 function lvSceneBar(){
   const cur=lvScene();
   const b=(id,label)=>'<button type="button" class="lv-scene" data-lv="scene" data-scene="'+id+'" aria-pressed="'+(cur===id?'true':'false')+'">'+label+'</button>';
-  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+'</div>'+
+  return '<div class="lv-scenes" role="group" aria-label="Live view theme">'+b('solar','Orbital Solar System')+b('harbor','Shipping Harbor &amp; Docks')+b('synapse','Neural Synapse Graph')+b('metro','Metro Transit Map')+b('radar','Mission Control Radar')+b('hub','Hub &amp; Spokes')+'</div>'+
     '<div class="lv-scenes"><label class="small" style="display:inline-flex;align-items:center;gap:8px" for="lvDays">Centre shows last <b id="lvDaysV">'+LV.days+'</b> days<input type="range" id="lvDays" min="1" max="365" step="1" value="'+LV.days+'" aria-label="Days of activity kept in the centre"></label><button type="button" class="lv-scene" id="lvHideOld" data-lv="hideOld" aria-pressed="'+LV.hideOld+'">Hide projects idle &gt; <span id="lvHideOldV">'+LV.days+'</span> days</button></div>';
 }
 function lvIsRepoHidden(name){const k=String(name||'').trim().toLowerCase();return !!k&&LV.hidden.repos.some(r=>r.toLowerCase()===k)}
@@ -8881,6 +8882,195 @@ function lvMetroGroups(repos){
   if(lines.length===1)return lvMetroSplit(lines[0]);
   return lines;
 }
+/*HUB-PURE-START*/
+/* Hub & Spokes: pure geometry. items = [{name,heat,leaves:[{label,rank,src}]}], leaves already sorted most important first. */
+const LV_HUB_NODE_MAX=18,LV_HUB_LEAF_MAX=24;
+function lvHubClip(s,max){s=String(s==null?'':s).replace(/\s+/g,' ').trim();return s.length>max?s.slice(0,Math.max(1,max-1))+'…':s}
+/* leaves kept per repo (the '+N more' leaf counts as one); fewer when the ring is crowded */
+function lvHubCap(n){return n<=10?4:n<=16?3:n<=28?2:1}
+/* node radius: needs you is big, working normal, the rest small while something is hot */
+function lvHubSize(heat,anyHot,n){const k=n>16?.7:n>10?.85:1;return 11*k*(heat==='need'?1.5:heat==='work'?1:anyHot?.62:1)}
+/* detail tiers: active repos (needs you / working / matching the tile) get the most leaves and room; recent ones a few; old ones only a node and a name */
+function lvHubTier(it){return it.tier||(it.heat!=='rest'?'active':'recent')}
+function lvHubCaps(items){
+  const n=items.length,base=lvHubCap(n),tiers=items.map(lvHubTier);
+  const focus=tiers.includes('active'),anyNew=tiers.some(t=>t!=='old');
+  return tiers.map(t=>t==='active'?(focus?(n<=10?6:n<=16?5:4):base):t==='recent'?(focus?Math.min(base,2):base):(anyNew?0:base));
+}
+/* slot per item: active repos are spread evenly around the ring so they never bunch up */
+function lvHubSlots(items){
+  const n=items.length,slot=new Array(n).fill(-1),act=[],rest=[];
+  items.forEach((it,i)=>(lvHubTier(it)==='active'?act:rest).push(i));
+  const used=new Set();
+  act.forEach((i,k)=>{let p=Math.floor((k+.5)*n/act.length);while(used.has(p))p=(p+1)%n;used.add(p);slot[i]=p});
+  let p=0;rest.forEach(i=>{while(used.has(p))p++;used.add(p);slot[i]=p});
+  return slot;
+}
+function lvHubLayout(items,w,h){
+  const cx=w/2,cy=h/2+12,n=items.length,hub={x:cx,y:cy,r:27},out={hub,nodes:[],cap:lvHubCap(n)};
+  if(!n)return out;
+  const rx=Math.max(70,Math.min(w*.27,w/2-150)),ry=Math.max(60,Math.min(h*.28,h/2-70));
+  const len0=Math.max(30,Math.min(78,Math.min(w,h)*.11))*(n>16?.75:1);
+  const anyHot=items.some(it=>it.heat!=='rest'),caps=lvHubCaps(items),slots=lvHubSlots(items);
+  const focus=items.some(it=>lvHubTier(it)==='active'),twoRing=n>10;
+  items.forEach((it,i)=>{
+    const tier=lvHubTier(it),act=tier==='active',a=-Math.PI/2+slots[i]*2*Math.PI/n;
+    const f=twoRing?(focus?(act?1:.62):(slots[i]%2?.66:1)):1;
+    const step=act?(n<=6?.62:n<=10?.5:.4):(n<=6?.55:n<=10?.42:.3);
+    const x=cx+Math.cos(a)*rx*f,y=cy+Math.sin(a)*ry*f,r=lvHubSize(it.heat,anyHot,n);
+    const all=it.leaves||[],cap=caps[i],lmax=act?30:LV_HUB_LEAF_MAX,len1=len0*(act?1.2:1);
+    let show=all,more=0;
+    if(all.length>cap){show=all.slice(0,Math.max(0,cap-1));more=all.length-show.length;if(cap===0){show=[];more=0}}
+    const m=show.length+(more?1:0),leaves=[];
+    const place=(lf,k)=>{
+      const la=a+(k-(m-1)/2)*step;
+      const len=len1*(lf.more?1.1:lf.rank<1?.8:lf.rank<2?.9:1.1);
+      const lx=x+Math.cos(la)*(r+len),ly=y+Math.sin(la)*(r+len),c=Math.cos(la);
+      const align=c>.05?'left':c<-.05?'right':'center';
+      leaves.push({x:lx,y:ly,angle:la,text:lvHubClip(lf.label,lmax),more:lf.more||0,src:lf.src||null,rank:lf.rank,anchor:{x:lx+(align==='left'?8:align==='right'?-8:0),y:ly+(align==='center'?(Math.sin(la)>0?14:-14):0),align}});
+    };
+    show.forEach((lf,k)=>place(lf,k));
+    if(more)place({label:'+'+more+' more',more,rank:9,src:null},show.length);
+    /* name sits on the hub side; quiet nodes on the inner ring put it outward so it stays off the hub */
+    const ia=a+(twoRing&&focus&&!act?0:Math.PI);
+    out.nodes.push({i,name:it.name,angle:a,x,y,r,heat:it.heat,tier,leaves,label:{x:x+Math.cos(ia)*(r+14),y:y+Math.sin(ia)*(r+14),text:lvHubClip(it.name,LV_HUB_NODE_MAX),align:'center'}});
+  });
+  return out;
+}
+/*HUB-PURE-END*/
+const LV_HUB_ANIM={t:0,r:new Map()};
+function lvHubPal(th){
+  return th.isLight?{bg:'#f7f5f0',bar:'rgba(255,255,255,.75)',spoke:'rgba(85,78,68,.38)',link:'rgba(85,78,68,.3)',leaf:th.sub,halo:'#f7f5f0'}
+    :{bg:th.coreHole,bar:th.pillBg,spoke:'rgba(190,204,240,.30)',link:'rgba(190,204,240,.22)',leaf:th.dimText,halo:th.coreHole};
+}
+function lvHubLeafItems(r,detail){
+  const rk=st=>st==='needs_you'?0:st==='working'?1:st==='unfinished'?2:3;
+  const a=(r.list||[]).map(s=>({kind:'s',v:s,st:s.status,m:lvMatchesFilter('s',s)})).concat((r.terms||[]).map(t=>({kind:'t',v:t,st:t.status||'',m:lvMatchesFilter('t',t)})));
+  a.forEach(x=>{x.rank=(x.m?0:8)+(x.kind==='t'&&x.st!=='needs_you'&&x.st!=='working'?2.5:rk(x.st))});
+  a.sort((p,q)=>p.rank-q.rank);
+  return a.map(x=>{
+    const generic=x.kind==='s'&&/^\(no prompt text\)$/i.test(String(x.v.title||'').trim());
+    return {label:x.kind==='s'?(generic?'':x.v.title+(detail&&typeof x.v.progress==='number'&&x.st!=='dormant'?' \u00b7 '+Math.round(x.v.progress)+'%':'')):x.v.label,rank:x.rank,src:x};
+  });
+}
+function lvPaintHub(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
+  const repos=lvRepos();LV.hits=[];
+  const pal=lvHubPal(th),ui='system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',narrow=w<500;
+  g.fillStyle=pal.bg;g.fillRect(0,0,w,h);
+  g.fillStyle=pal.bar;g.fillRect(0,0,w,34);
+  g.fillStyle=th.title;g.font='bold 11px '+monoFont;g.textAlign='left';g.textBaseline='middle';
+  g.fillText('HUB & SPOKES',14,17);
+  g.textBaseline='alphabetic';
+  const items=repos.map(r=>{const heat=lvHeat(r);return {name:r.name,heat,r,tier:heat!=='rest'?'active':lvRepoRecent(r)?'recent':'old',leaves:lvHubLeafItems(r,heat!=='rest')}});
+  const L=lvHubLayout(items,w,h),hub=L.hub,n=L.nodes.length;
+  /* node sizes ease toward their target (filter, heat) instead of jumping */
+  {const tn=performance.now(),dt=Math.min(.1,Math.max(0,(tn-LV_HUB_ANIM.t)/1000));LV_HUB_ANIM.t=tn;
+   const seen=new Set();
+   L.nodes.forEach(nd=>{seen.add(nd.name);const cur=LV_HUB_ANIM.r.get(nd.name);
+     const v=(lvStill()||cur==null||dt>=.1)?nd.r:cur+(nd.r-cur)*(1-Math.exp(-dt*9));
+     LV_HUB_ANIM.r.set(nd.name,v);nd.r=Math.abs(v-nd.r)<.02?nd.r:v});
+   LV_HUB_ANIM.r.forEach((_,k)=>{if(!seen.has(k))LV_HUB_ANIM.r.delete(k)})}
+  g.save();
+  g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);
+  /* faint dotted links between neighbouring categories */
+  if(n>=3&&n<=16){
+    g.save();g.strokeStyle=pal.link;g.lineWidth=1/Math.max(1,Z*.75);g.setLineDash([2,5]);
+    L.nodes.forEach((nd,i)=>{const nx=L.nodes[(i+1)%n];g.beginPath();g.moveTo(nd.x,nd.y);g.lineTo(nx.x,nx.y);g.stroke()});
+    g.setLineDash([]);g.restore();
+  }
+  /* spokes */
+  g.strokeStyle=pal.spoke;g.lineWidth=1.2/Math.max(1,Z*.75);
+  L.nodes.forEach((nd,ni)=>{const d=Math.hypot(nd.x-hub.x,nd.y-hub.y)||1,ux=(nd.x-hub.x)/d,uy=(nd.y-hub.y)/d;g.beginPath();g.moveTo(hub.x+ux*(hub.r+4),hub.y+uy*(hub.r+4));g.lineTo(nd.x-ux*nd.r,nd.y-uy*nd.r);g.stroke();
+    if(nd.heat!=='rest'&&!lvStill()){const f=(T*.35+ni*.23)%1,x0=hub.x+ux*(hub.r+4),y0=hub.y+uy*(hub.r+4),x1=nd.x-ux*nd.r,y1=nd.y-uy*nd.r;dot(x0+(x1-x0)*f,y0+(y1-y0)*f,2,nd.heat==='need'?lvTopCol(th):th.col.working,.85*Math.sin(f*Math.PI))}});
+  /* hub: warm glow, rounded square, starburst mark */
+  const pulse=lvStill()?0:Math.sin(T*2.2)*6;
+  lvGlow(g,hub.x,hub.y,120+pulse,'#e07a4f',th.isLight?.4:.34);
+  g.fillStyle='#cf7c5e';rrect(hub.x-hub.r,hub.y-hub.r,hub.r*2,hub.r*2,15);g.fill();
+  /* hub mark: four panes (a board) with a highlight that walks around them */
+  {const ps=13,gp=4,hot=lvStill()?-1:Math.floor(T*1.2)%4,fr=lvStill()?0:(T*1.2)%1;
+   [[-1,-1],[1,-1],[1,1],[-1,1]].forEach((q,k)=>{
+     const px=hub.x+q[0]*(ps/2+gp/2)-ps/2,py=hub.y+q[1]*(ps/2+gp/2)-ps/2;
+     g.globalAlpha=k===hot?1-.35*fr:(k===(hot+3)%4&&hot>=0?.65+.35*fr:.65);
+     g.fillStyle='#ffffff';rrect(px,py,ps,ps,3.5);g.fill()});
+   g.globalAlpha=1}
+  const labels=[],nlabels=[],slabels=[];
+  L.nodes.forEach((nd,ni)=>{
+    const r=items[nd.i].r,dim=lvRepoDim(r),col=r.col||lvRepoCol(r.name,r.local);
+    const alpha=dim?.35:LV.anyHot&&nd.heat==='rest'?.78:1;
+    nd.leaves.forEach((lf,k)=>{
+      const x=lf.x,y=lf.y,src=lf.src,sx=src?src.v:null;
+      const c=!src?col:src.kind==='t'?lvTermCol(sx):(th.col[sx.status]||th.col.dormant);
+      const m=src?src.m:true,a=m?1:.22;
+      const big=lvPicked()?(m?1.35:.6):1;
+      g.globalAlpha=.55*a;g.strokeStyle=c;g.lineWidth=1.1;g.beginPath();g.moveTo(nd.x,nd.y);g.lineTo(x,y);g.stroke();g.globalAlpha=1;
+      if(!src){dot(x,y,3.2,col,.8*alpha);}
+      else{
+        const st=src.st,rad=(st==='needs_you'?6.5:st==='working'?5.2:st==='unfinished'?4.2:3.4)*big;
+        if(m&&st==='needs_you')lvGlow(g,x,y,34+(lvStill()?0:Math.sin(T*3+k)*6),c,(th.isLight?.28:.4)*a);else if(m&&st==='working')lvGlow(g,x,y,22+(lvStill()?0:Math.sin(T*2.2+k*1.7)*3),c,(th.isLight?.32:.45)*a);
+        if(src.kind==='t'){g.globalAlpha=a;g.fillStyle=c;g.fillRect(x-rad,y-rad,rad*2,rad*2);g.globalAlpha=1}
+        else dot(x,y,rad,c,a);
+        if(st==='working'&&m&&!lvStill()){const f=(T*.6+k/3)%1;dot(nd.x+(x-nd.x)*f,nd.y+(y-nd.y)*f,1.8,c,.9)}
+        if((LV.sel&&sx.id===LV.sel&&src.kind==='s')||(LV.term&&sx.id===LV.term&&src.kind==='t')){g.strokeStyle=th.title;g.lineWidth=1.5;g.beginPath();g.arc(x,y,rad+5,0,7);g.stroke()}
+      }
+      const hs=toScr(x,y),hr=Math.max(12,10*Math.max(.85,Math.min(1.5,Z)));
+      if(!src)LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:hr,repo:r.name});
+      else if(src.kind==='t')LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:hr,t:sx});
+      else LV.hits.push({x:hs.x,y:hs.y,wx:x,wy:y,r:hr,s:sx});
+      if(lf.text&&m){
+        const pri=!src?3:src.st==='needs_you'?0:src.st==='working'?1:2;
+        const show=nd.tier==='active'?(n<=40||Z>=.8):nd.tier==='old'?Z>=1.6:(pri<=1||Z>=1.35);
+        const as=toScr(lf.anchor.x,lf.anchor.y);
+        if(show)labels.push({x:as.x,y:as.y,text:lf.text,align:lf.anchor.align,col:pri===0?th.nodeText:pal.leaf,alpha:dim?.55:1,pri});
+      }
+    });
+    /* the category node */
+    lvHeatGlow(g,nd.x,nd.y,nd.heat,th,dim?.4:1,nd.r/16);
+    dot(nd.x,nd.y,nd.r+7,col,(th.isLight?.16:.2)*(dim?.4:1));
+    dot(nd.x,nd.y,nd.r,col,alpha);
+    if(nd.heat==='need'){g.strokeStyle=lvTopCol(th);g.lineWidth=1.5;g.globalAlpha=.9*alpha;g.beginPath();g.arc(nd.x,nd.y,nd.r+4+(lvStill()?0:Math.sin(T*3+ni)*1.6),0,7);g.stroke();g.globalAlpha=1}
+    if(LV.repo===r.name){g.strokeStyle=th.title;g.lineWidth=1.8;g.beginPath();g.arc(nd.x,nd.y,nd.r+9,0,7);g.stroke()}
+    const hs=toScr(nd.x,nd.y);
+    LV.hits.push({x:hs.x,y:hs.y,wx:nd.x,wy:nd.y,r:Math.max(16,nd.r+7)*Math.max(.85,Math.min(1.6,Z)),repo:r.name});
+    const ls=toScr(nd.label.x,nd.label.y);
+    nlabels.push({x:ls.x,y:ls.y,text:nd.label.text,align:'center',col:th.title,alpha:dim?.55:LV.anyHot&&nd.heat==='rest'?.8:1,act:nd.tier==='active'});
+    if(nd.tier==='active'){
+      const bits=[];if(r.need)bits.push(r.need+' needs you');if(r.working)bits.push(r.working+' working');
+      const tn=(r.list||[]).length+(r.terms||[]).length;if(!bits.length&&tn)bits.push(tn+' session'+(tn===1?'':'s'));
+      if(bits.length){const ss=toScr(nd.label.x,nd.label.y+(nd.label.y<nd.y?-18:18));slabels.push({x:ss.x,y:ss.y,text:bits.join(' \u00b7 '),align:'center',col:pal.leaf,alpha:dim?.55:1})}
+    }
+  });
+  g.restore();
+  /* labels: category names always, leaf labels only where they fit (needs you, then working, then the rest) */
+  const placed=[{x:w-136,y:0,w:136,h:52},{x:0,y:0,w:w,h:34},{x:0,y:h-30,w:w,h:30}];
+  const hit=rc=>placed.some(p=>rc.x<p.x+p.w+2&&rc.x+rc.w+2>p.x&&rc.y<p.y+p.h+1&&rc.y+rc.h+1>p.y);
+  g.textBaseline='middle';
+  const put=(lb,font,hgt)=>{
+    g.font=font;g.textAlign=lb.align;
+    /* trim a label that would run off the canvas edge instead of clipping it */
+    const avail=lb.align==='left'?w-6-lb.x:lb.align==='right'?lb.x-6:2*Math.min(lb.x-6,w-6-lb.x);
+    let txt=lb.text;
+    while(txt.length>3&&g.measureText(txt).width>avail)txt=txt.replace(/\u2026$/,'').slice(0,-1)+'\u2026';
+    if(g.measureText(txt).width>avail)return;
+    lb=Object.assign({},lb,{text:txt});
+    const tw=g.measureText(lb.text).width,x0=lb.align==='left'?lb.x:lb.align==='right'?lb.x-tw:lb.x-tw/2;
+    const rc={x:x0-2,y:lb.y-hgt/2,w:tw+4,h:hgt};
+    if(hit(rc))return;
+    placed.push(rc);
+    g.globalAlpha=lb.alpha;g.lineJoin='round';g.lineWidth=4;g.strokeStyle=pal.halo;g.strokeText(lb.text,lb.x,lb.y);
+    g.fillStyle=lb.col;g.fillText(lb.text,lb.x,lb.y);g.globalAlpha=1;
+  };
+  nlabels.filter(l=>l.act).forEach(lb=>put(lb,'bold '+(narrow?13:15)+'px '+ui,18));
+  nlabels.filter(l=>!l.act).forEach(lb=>put(lb,'bold '+(narrow?12:13)+'px '+ui,16));
+  slabels.forEach(lb=>put(lb,(narrow?'10':'11')+'px '+ui,14));
+  labels.map((l,i)=>[l,i]).sort((a,b)=>a[0].pri-b[0].pri||a[1]-b[1]).forEach(([lb])=>put(lb,(narrow?'11':'12.5')+'px '+ui,15));
+  g.textAlign='left';g.textBaseline='alphabetic';
+  if(LV.d&&!n){
+    g.fillStyle=th.empty;g.font='13px '+ui;g.textAlign='center';
+    g.fillText(LV.proj?'No repos in this project bucket':'No repos on the hub yet. Start an AI session and it appears here.',cx,hub.y+hub.r+44);
+    g.textAlign='left';
+  }
+  lvEmptyFilterHint(g,w,h,th,monoFont,rrect);
+}
 function lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){
   const repos=lvRepos();LV.hits=[];
   g.fillStyle=th.coreHole;g.fillRect(0,0,w,h);
@@ -9447,6 +9637,7 @@ function lvDraw(t){
   if(lvScene()==='synapse'){lvPaintSynapse(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
   if(lvScene()==='metro'){lvPaintMetro(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
   if(lvScene()==='radar'){lvPaintRadar(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
+  if(lvScene()==='hub'){lvPaintHub(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot);return}
   for(let i=0;i<140;i++)dot(((i*7919.3+LV.px*.15)%w+w)%w,((i*3571.7+LV.py*.15)%h+h)%h,(i%9?.6:1.2),th.star,th.starA+.16*Math.sin(T+i));
   g.save();
   g.translate(cx+LV.px,cy+LV.py);g.scale(Z,Z);g.translate(-cx,-cy);

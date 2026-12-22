@@ -201,12 +201,15 @@ class LiveUiStaticTest(unittest.TestCase):
             "Neural Synapse Graph",
             "Metro Transit Map",
             "Mission Control Radar",
+            "Hub &amp; Spokes",
             'aria-label="Live view theme"',
             'data-lv="scene"',
             "paneboard.lvScene",
             "function lvSetScene(",
             "function lvPaintHarbor(",
             "function lvPaintSynapse(",
+            "function lvPaintHub(",
+            "function lvHubLayout(",
             "function lvSynapseModel(",
             "sc==='synapse'",
             "id==='synapse'",
@@ -347,7 +350,7 @@ class ProjectRepoBucketsAndPolishRegressionTests(unittest.TestCase):
             "Nothing needs you right now",
         ):
             self.assertIn(tok, self.html)
-        self.assertEqual(self.html.count("lvEmptyFilterHint(g,w,h,th,monoFont,rrect);"), 5)
+        self.assertEqual(self.html.count("lvEmptyFilterHint(g,w,h,th,monoFont,rrect);"), 6)
         self.assertEqual(self.html.count("lvDrawPills(g,labels,w,h,th,monoFont,rrect);"), 2)
         self.assertIn("'OLDER PROJECTS',(L.divX+w)/2,62)", self.html)
 
