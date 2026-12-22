@@ -6,8 +6,17 @@ only for processes of the current user, and any failure returns "" (never raises
 import os
 import subprocess
 import sys
+import threading
+import time
 
 MAX_UP = 12
+WHERE_TTL = 15.0      # seconds a terminal's folder lookup is reused (the live view polls every few seconds)
+WORKSPACE_TTL = 60.0  # seconds a "holds several repos" answer is reused
+# These shells keep their start folder in the process even after Set-Location, so it would be wrong to show.
+CWD_NOT_TRACKED = frozenset({"powershell", "pwsh"})
+_cache_lock = threading.Lock()
+_where_cache = {}
+_ws_cache = {}
 
 
 def _win_cwd(pid):
@@ -22,6 +31,7 @@ def _win_cwd(pid):
     k32.ReadProcessMemory.argtypes = (wintypes.HANDLE, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.POINTER(ctypes.c_size_t))
     k32.ReadProcessMemory.restype = wintypes.BOOL
     k32.IsWow64Process.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL))
+    nt.NtQueryInformationProcess.argtypes = (wintypes.HANDLE, wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG))
     k32.CloseHandle.argtypes = (wintypes.HANDLE,)
     h = k32.OpenProcess(0x0400 | 0x0010, False, int(pid))  # QUERY_INFORMATION | VM_READ
     if not h:
@@ -67,6 +77,8 @@ def process_cwd(pid):
             p = _win_cwd(pid)
         elif sys.platform.startswith("linux"):
             p = os.readlink("/proc/%d/cwd" % pid)
+            if p.endswith(" (deleted)"):
+                p = p[: -len(" (deleted)")]
         else:
             out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout
             p = next((ln[1:] for ln in out.splitlines() if ln.startswith("n")), "")
@@ -94,6 +106,35 @@ def repo_root(path):
 
 def holds_several_repos(root, limit=300):
     """True when `root` is a workspace folder: two or more of its sub-folders are repos themselves."""
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _ws_cache.get(root)
+        if hit and now - hit[0] < WORKSPACE_TTL:
+            return hit[1]
+    res = _count_child_repos(root, limit) >= 2
+    with _cache_lock:
+        if len(_ws_cache) > 200:
+            _ws_cache.clear()
+        _ws_cache[root] = (now, res)
+    return res
+
+
+def child_repos(root, limit=300):
+    """Names of the sub-folders of `root` that are git repos (sorted, read-only)."""
+    names = []
+    try:
+        with os.scandir(root) as it:
+            for i, e in enumerate(it):
+                if i >= limit:
+                    break
+                if e.is_dir(follow_symlinks=False) and os.path.exists(os.path.join(e.path, ".git")):
+                    names.append(e.name)
+    except OSError:
+        pass
+    return sorted(names, key=str.lower)
+
+
+def _count_child_repos(root, limit):
     n = 0
     try:
         with os.scandir(root) as it:
@@ -103,10 +144,10 @@ def holds_several_repos(root, limit=300):
                 if e.is_dir(follow_symlinks=False) and os.path.exists(os.path.join(e.path, ".git")):
                     n += 1
                     if n >= 2:
-                        return True
+                        break
     except OSError:
         pass
-    return False
+    return n
 
 
 def short_path(path):
@@ -118,16 +159,43 @@ def short_path(path):
 
 def where_path(cwd):
     """{'dir': short folder, 'repo': repo folder name} for a folder path."""
+    empty = {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": ""}
     if not cwd:
-        return {"dir": "", "repo": ""}
+        return dict(empty)
     root = repo_root(cwd)
-    # The nearest .git wins, so a terminal inside a project finds that project. Only a workspace folder
-    # that holds several repos is left over here, and it does not say which one the terminal is in.
-    if root and holds_several_repos(root):
+    space = ""
+    # A folder that holds several repos is a workspace: it names its repos but not which one the terminal is in.
+    # The terminal's own folder is checked first, then the repo it sits in (a repo with repos inside it).
+    if not os.path.exists(os.path.join(cwd, ".git")) and holds_several_repos(cwd):
+        space = cwd
         root = ""
-    return {"dir": short_path(cwd), "repo": os.path.basename(root) if root else ""}
+    elif root and holds_several_repos(root):
+        space = root
+        root = ""
+    from .external_terminals import _mask_home_paths  # noqa: PLC0415  (same masking the window titles get)
+    names = child_repos(space) if space else []
+    shown = ", ".join(names[:6]) + (", ..." if len(names) > 6 else "")
+    return {"dir": _mask_home_paths(cwd), "repo": os.path.basename(root) if root else "",
+            "workspace": os.path.basename(space) if space else "", "repos": shown, "cwd": cwd}
 
 
 def where(pid):
-    """Same as where_path for a process; empty strings when its folder cannot be read."""
-    return where_path(process_cwd(pid))
+    """Same as where_path for a process; empty strings when its folder cannot be read. Cached for WHERE_TTL."""
+    now = time.monotonic()
+    with _cache_lock:
+        hit = _where_cache.get(pid)
+        if hit and now - hit[0] < WHERE_TTL:
+            return dict(hit[1])
+    res = where_path(process_cwd(pid))
+    with _cache_lock:
+        if len(_where_cache) > 200:
+            _where_cache.clear()
+        _where_cache[pid] = (now, res)
+    return dict(res)
+
+
+def where_item(item):
+    """Folder and repo for one external terminal row; empty for shells whose process folder is not reliable."""
+    if not isinstance(item, dict) or str(item.get("name") or "").lower() in CWD_NOT_TRACKED:
+        return {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": ""}
+    return where(item.get("pid"))

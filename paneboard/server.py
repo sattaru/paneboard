@@ -1083,10 +1083,17 @@ def _team_repo_paths(limit=None):
                     _walk(entry.path, depth + 1)
         except OSError:
             pass
+        if not has_git and depth == 0 and len(found) == before:
+            # no repo anywhere inside: the folder itself is the project (a non-git project)
+            norm = os.path.normpath(root_dir)
+            if norm.lower() not in seen:
+                seen.add(norm.lower())
+                found.append(norm)
         if has_git and depth == 0 and len(found) < scan_cap:
             norm = os.path.normpath(root_dir)
             key = norm.lower()
-            if key not in seen and (len(found) == before or os.path.isfile(os.path.join(norm, ".git", "HEAD"))):
+            inside = len(found) - before  # repos found below it: 2+ means this is a workspace folder, not a project
+            if key not in seen and (inside == 0 or (inside < 2 and os.path.isfile(os.path.join(norm, ".git", "HEAD")))):
                 seen.add(key)
                 found.append(norm)
 
@@ -1169,8 +1176,8 @@ def _live_external_rows():
     from . import proc_cwd  # noqa: PLC0415
     rows = []
     for it in _ext.discover(exclude_pids=_active_terminal_pids()).get("items", []):
-        w = proc_cwd.where(it.get("pid"))
-        rows.append(dict(it, workDir=w["dir"], workRepo=w["repo"]))
+        w = proc_cwd.where_item(it)
+        rows.append(dict(it, workDir=w["dir"], workRepo=w["repo"], workSpace=w["workspace"], workRepos=w["repos"], workCwd=w["cwd"]))
     return rows
 
 

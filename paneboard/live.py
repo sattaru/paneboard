@@ -1599,6 +1599,23 @@ class LiveFeed:
             with self._repo_scan_lock:
                 self._repo_scanning = False
 
+    def _repo_from_sessions(self, cwd, sessions, max_age=1800):
+        """Best guess of the repo an agent terminal is working in: the repo of the most recently active
+        Claude Code session that runs in the same folder (its project folder name is the folder path with
+        every other character turned into '-'). Empty when no recent session matches."""
+        if not cwd:
+            return ""
+        enc = re.sub(r"[^A-Za-z0-9]", "-", cwd.rstrip("\\/"))
+        best = None
+        for s in sessions:
+            if s.get("source") != "claude" or s.get("dir") != enc:
+                continue
+            if s.get("repo") in ("", "unknown") or s.get("age", 1e9) > max_age:
+                continue
+            if best is None or s["age"] < best["age"]:
+                best = s
+        return self.safe_text(best["repo"], 80) if best else ""
+
     def _collect_repo_activity(self, now):
         """One uncached repo scan. None means the target list could not be read (keep the previous result)."""
         try:
@@ -1627,8 +1644,11 @@ class LiveFeed:
                         _walk_repos(entry.path, depth + 1)
             except OSError:
                 pass
+            if not has_git and depth == 0 and len(local_paths) == before:
+                local_paths.append(root_dir)  # no repo inside: the folder itself is the project (a non-git project)
             if has_git and depth == 0 and len(local_paths) < 40:
-                if len(local_paths) == before or os.path.isfile(os.path.join(root_dir, ".git", "HEAD")):
+                inside = len(local_paths) - before  # repos found below it: 2+ means a workspace folder, not a project
+                if inside == 0 or (inside < 2 and os.path.isfile(os.path.join(root_dir, ".git", "HEAD"))):
                     local_paths.append(root_dir)
 
         for t in raw_targets:
@@ -1655,6 +1675,18 @@ class LiveFeed:
         def _inspect(norm):
             name = os.path.basename(norm) or norm
             parent_folder = os.path.basename(os.path.dirname(norm)) or ""
+            if not os.path.exists(os.path.join(norm, ".git")):
+                # a folder with no git repo: still a project, just without commits (a non-git project)
+                try:
+                    age = max(0, int(now - os.stat(norm).st_mtime))
+                except OSError:
+                    age = None
+                return {
+                    "name": self.safe_text(name, 60), "folder": self.safe_text(parent_folder, 60), "branch": "",
+                    "dirtyCount": 0, "active": bool(age is not None and age <= WINDOW_SECS), "committingNow": False,
+                    "lastCommitAge": None, "lastAuthor": "", "lastSubject": "", "commits": [], "contributors": [],
+                    "nonGit": True, "_path": norm,
+                }
             branch = self._git_ro(norm, ["rev-parse", "--abbrev-ref", "HEAD"]).strip()
             if not branch:
                 return None
@@ -2008,6 +2040,10 @@ class LiveFeed:
                     if not (isinstance(pid, int) and not isinstance(pid, bool) and pid > 0):
                         continue
                     age_s = e.get("ageSecs")
+                    work_repo = self.safe_text(str(e.get("workRepo") or ""), 80)
+                    guess = ""
+                    if not work_repo and str(e.get("kind") or "") == "agent":
+                        guess = self._repo_from_sessions(str(e.get("workCwd") or ""), sessions)
                     terminals.append({
                         "id": "ext-%d" % pid,
                         "kind": "external",
@@ -2022,7 +2058,10 @@ class LiveFeed:
                         "pid": pid,
                         "exitCode": None,
                         "workDir": self.safe_text(str(e.get("workDir") or ""), 200),
-                        "workRepo": self.safe_text(str(e.get("workRepo") or ""), 80),
+                        "workRepo": work_repo,
+                        "workSpace": self.safe_text(str(e.get("workSpace") or ""), 80),
+                        "workRepos": self.safe_text(str(e.get("workRepos") or ""), 200),
+                        "workGuess": guess,
                     })
             self._cache = {p: c for p, c in self._cache.items() if p in live_paths or "subagents" in p}
             replies = {}

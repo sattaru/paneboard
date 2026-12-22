@@ -4523,7 +4523,7 @@ const HELP_ITEMS=[
  {kind:'key',id:'k-live-mouse',keys:'Click, scroll, drag',title:'Live view',text:'Click a planet or similar item to inspect it, scroll to zoom, drag to pan.',handler:"Scroll to zoom · Drag to pan"},
  {kind:'safe',id:'s-net',title:'Local only',text:'The server listens on 127.0.0.1 only and refuses any other Host header. Writes need a random token created at each start.'},
  {kind:'safe',id:'s-tel',title:'No telemetry',text:'No accounts, analytics, crash reports or update checks. The page loads its font from Google Fonts unless you block it. Other outside requests happen only when you set them up: calendar feeds, Jira, and GitHub stats or avatar.'},
- {kind:'safe',id:'s-read',title:'Reads, never writes',text:'Session transcripts, Obsidian notes, Claude memory, MCP config files and git repos are only read. Git runs read-only (--no-optional-locks) and Paneboard never fetches or pushes.'},
+ {kind:'safe',id:'s-read',title:'Reads, never writes',text:'Session transcripts, Obsidian notes, Claude memory, MCP config files and git repos are only read. Git runs read-only (--no-optional-locks) and Paneboard never fetches or pushes. For the Live view it also reads the current folder of your own terminal processes (on Windows through read-only process-memory access).'},
  {kind:'safe',id:'s-write',title:'Writes only its own files',text:'Your tasks and settings, calendar and Jira settings, the Toolbox cache, its log and, for terminals, the audit log and kill switch file. Calendar links and the Jira token are the only secrets it stores.'},
  {kind:'safe',id:'s-keys',title:'Keystrokes only to managed terminals',text:'Paneboard types only into terminals it started or that you wrapped with paneboard wrap, and risky input needs your confirmation first. External terminals it detects are view-only; it never types into them.'},
  {kind:'safe',id:'s-docs',title:'Read more',text:'Files in the repository: README.md, docs/security.md, docs/faq.md, docs/terminals.md, docs/config.md.'}
@@ -8491,7 +8491,7 @@ function lvDetail(s){
 function lvTermDetail(t){
   const row=(k,v)=>v?'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>':'';
   return '<button type="button" class="btn sm" data-lv="back">Back</button><h2 class="lv-h" style="--c:'+lvTermCol(t)+'">'+esc(t.label)+'</h2>'+lvTermReplyBox(t)+'<div class="lv-acts"><a class="btn sm primary" href="#/terminals">Open Terminals</a></div><dl>'+
-    row('Type',lvTermKind(t))+row('Status',t.rawStatus||t.status)+row('Adapter',t.adapter)+row('Working in repo',t.workRepo||(t.workDir?'No single repo (not in a project folder)':''))+row('Folder',t.workDir)+row('Project folder',t.repo==='local terminals'?'':t.repo)+
+    row('Type',lvTermKind(t))+row('Status',t.rawStatus||t.status)+row('Adapter',t.adapter)+row('Working in repo',t.workRepo||(t.workGuess?'Likely '+t.workGuess+' (from its latest session in this folder)':(t.workDir?'No single repo (not in a project folder)':'')))+row('Workspace',t.workSpace)+row('Repos in workspace',t.workRepos)+row('Folder',t.workDir)+row('Project folder',t.repo==='local terminals'?'':t.repo)+
     row('PID',t.pid?String(t.pid):'')+row('Uptime',lvUp(t.age))+row(t.kind==='external'?'Window title':'Waiting prompt',t.note)+
     row('Exit code',t.exitCode==null?'':String(t.exitCode))+'</dl>';
 }
@@ -8508,7 +8508,14 @@ function lvTermItem(t){
   const rc=lvRepoCol(t.repo||'local terminals',!t.repo||t.repo==='local terminals');
   const inlineReply=t.kind!=='external'&&(t.status==='needs_you'||LV.filter==='needs_you')&&lvTermOn();
   const cleanNote=t.note?lvCleanNote(t.note):'';
-  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="t" data-id="'+esc(t.id)+'" style="--c:'+lvTermCol(t)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(t.label)+'</b><span>'+esc(lvTermKind(t))+(t.repo&&t.repo!=='local terminals'?' · <i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(t.repo):'')+(t.pid?' · PID '+t.pid:'')+' · '+lvUp(t.age)+'</span>'+(cleanNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvTermReplyBox(t):'')+'</div>';
+  return '<div class="lv-entry"><button type="button" class="lv-item" data-lv="t" data-id="'+esc(t.id)+'" style="--c:'+lvTermCol(t)+'"><b><i class="lv-sdot" aria-hidden="true"></i>'+esc(t.label)+'</b><span>'+esc(lvTermKind(t))+(t.repo&&t.repo!=='local terminals'?' · <i class="lv-rdot" style="--rc:'+rc+'"></i>'+esc(t.repo):'')+(t.pid?' · PID '+t.pid:'')+' · '+lvUp(t.age)+'</span>'+lvTermWhere(t)+(cleanNote?'<em>'+esc(cleanNote)+'</em>':'')+'</button>'+(inlineReply?lvTermReplyBox(t):'')+'</div>';
+}
+function lvTermWhere(t){
+  /* which repo, workspace or folder an external terminal is in (read from the process; empty when unknown) */
+  const d=t.workDir==='~'?'your home folder':t.workDir;
+  let w=t.workRepo?'In repo '+t.workRepo+(d?' · '+d:''):t.workSpace?'In workspace '+t.workSpace+(t.workRepos?' ('+t.workRepos+')':''):(d?'In '+(t.workDir==='~'?'':'folder ')+d+' (no single repo)':'');
+  if(w&&!t.workRepo&&t.workGuess)w+=' · likely repo '+t.workGuess+' (from its latest session)';
+  return w?'<span class="lv-where">'+esc(w)+'</span>':'';
 }
 function lvMutedSide(){
   const repos=LV.hidden.repos||[],sess=LV.hidden.sessions||[];
@@ -8950,7 +8957,7 @@ function lvHubLeafItems(r,detail){
   a.sort((p,q)=>p.rank-q.rank);
   return a.map(x=>{
     const generic=x.kind==='s'&&/^\(no prompt text\)$/i.test(String(x.v.title||'').trim());
-    return {label:x.kind==='s'?(generic?'':x.v.title+(detail&&typeof x.v.progress==='number'&&x.st!=='dormant'?' \u00b7 '+Math.round(x.v.progress)+'%':'')):x.v.label,rank:x.rank,src:x};
+    return {label:x.kind==='s'?(generic?'':String(x.v.title||'')+(detail&&typeof x.v.progress==='number'&&x.st!=='dormant'?' \u00b7 '+Math.round(x.v.progress)+'%':'')):x.v.label,rank:x.rank,src:x};
   });
 }
 function lvPaintHub(g,w,h,cx,cy,T,Z,th,monoFont,toScr,rrect,dot){

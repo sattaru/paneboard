@@ -52,7 +52,7 @@ See [config.md](config.md) for the data folder order. Files: your local Paneboar
 
 ## Reading your local data
 
-Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), agy data (`~/.gemini`), your Obsidian vault checkboxes, Claude memory notes, git worktree status, MCP config files, and folder names for the Toolbox. Insights holds only counts, sizes, timestamps, tool and model names in memory. SQLite files under `~/.gemini` are never opened. The Sessions page shows transcript text, with common secret shapes (`sk-`, `ghp_`, `AKIA`, JWTs, private keys, `password=` values) replaced by `[redacted]`. This is pattern matching, not a guarantee, so do not expose the page.
+Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), agy data (`~/.gemini`), your Obsidian vault checkboxes, Claude memory notes, git worktree status, MCP config files, and folder names for the Toolbox. For the Live view it also reads the current folder of your own terminal processes, to show which repo each one is in (on Windows this is a read-only look at the process's memory, never another user's process; PowerShell shells are skipped because their folder is not tracked in the process). Insights holds only counts, sizes, timestamps, tool and model names in memory. SQLite files under `~/.gemini` are never opened. The Sessions page shows transcript text, with common secret shapes (`sk-`, `ghp_`, `AKIA`, JWTs, private keys, `password=` values) replaced by `[redacted]`. This is pattern matching, not a guarantee, so do not expose the page.
 
 ## Terminals
 
