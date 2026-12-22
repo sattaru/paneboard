@@ -13,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+from . import repo_identity
 from . import safety
 from .stop_reason import classify as classify_stop, looks_like_error_reply
 
@@ -716,7 +717,32 @@ def progress_of(status, outcome=None, commits=0):
     return None, ""
 
 
+_orig_cache = {}
+
+
+def _original_repo_name(cwd):
+    """Name of the ORIGINAL repo when `cwd` is inside a linked worktree, else '' (cached 30 s, read-only)."""
+    key = str(cwd or "")
+    if not key or not os.path.isabs(key):
+        return ""
+    now = time.monotonic()
+    hit = _orig_cache.get(key)
+    if hit and now - hit[0] < 30.0:
+        return hit[1]
+    try:
+        name = repo_identity.original_name(key)
+    except Exception:  # noqa: BLE001
+        name = ""
+    if len(_orig_cache) > 300:
+        _orig_cache.clear()
+    _orig_cache[key] = (now, name)
+    return name
+
+
 def _repo_name(cwd, fallback="unknown", pdir=""):
+    orig = _original_repo_name(cwd)
+    if orig:
+        return orig
     raw = str(cwd or "").rstrip("\\/")
     if raw:
         part = re.split(r"[\\/]", raw)[-1]
@@ -841,6 +867,76 @@ def path_label(path):
     return parts[-2] + "/" + parts[-1]
 
 
+MAX_INSPECT_CHECKOUTS = 4  # git is run in at most this many checkouts of one repo (the rest are only counted)
+
+
+def _pick_inspect(group, busy_cwds):
+    """Which checkouts of one project to inspect: the primary, any with a busy session, then the newest."""
+    cks = list(group["checkouts"])
+    if len(cks) <= MAX_INSPECT_CHECKOUTS:
+        return cks
+    chosen = [group["primary"]]
+    busy = []
+    for cwd in busy_cwds or ():
+        cn = norm_repo_path(cwd)
+        for c in cks:
+            cp = norm_repo_path(c)
+            if c not in chosen and c not in busy and cn and cp and (cn == cp or path_within(cn, cp)):
+                busy.append(c)
+    chosen += busy[:MAX_INSPECT_CHECKOUTS - len(chosen)]
+    rest = sorted((c for c in cks if c not in chosen), key=repo_identity._mtime, reverse=True)
+    chosen += rest[:MAX_INSPECT_CHECKOUTS - len(chosen)]
+    return chosen
+
+
+def _merge_checkouts(group, by_path, safe_text):
+    """One record per repo identity. Several checkouts (main + worktrees/clones) merge into the primary's record."""
+    primary = group["primary"]
+    order = group.get("_inspect") or group["checkouts"]
+    pairs = [(c, by_path.get(c)) for c in order if by_path.get(c)]
+    if not pairs:
+        return None
+    base = next((r for c, r in pairs if c == primary), None) or pairs[0][1]
+    rec = dict(base)
+    rec["origin"] = group["key"] if group["kind"] == "origin" else ""
+    rec["checkoutCount"] = len(group["checkouts"])
+    if group.get("name"):
+        rec["name"] = safe_text(group["name"], 60)  # always the ORIGINAL repo's name, never a worktree folder
+    listed = [(c, r) for c, r in pairs] + [(c, None) for c in group["checkouts"] if c not in {p for p, _ in pairs}]
+    shown = listed[:6]  # inspected ones first; the rest are counted (checkoutCount) but carry no branch
+    rec["checkouts"] = [{"name": safe_text(os.path.basename(os.path.normpath(c)) or c, 40), "branch": (r or {}).get("branch") or "",
+                         "dirty": int((r or {}).get("dirtyCount") or 0), "working": 0} for c, r in shown]
+    rec["_checkout_paths"] = [c for c, _r in shown]
+    if len(pairs) < 2:
+        return rec
+    rec["dirtyCount"] = sum(int(r.get("dirtyCount") or 0) for _c, r in pairs)
+    rec["active"] = any(r.get("active") for _c, r in pairs)
+    rec["committingNow"] = any(r.get("committingNow") for _c, r in pairs)
+    seen, merged = set(), []
+    for _c, r in pairs:
+        for cm in r.get("commits") or []:
+            h = str(cm.get("sha") or "")[:7]
+            if h and h in seen:
+                continue
+            seen.add(h)
+            merged.append(cm)
+    merged.sort(key=lambda cm: (cm.get("age") is None, cm.get("age") if cm.get("age") is not None else 0))
+    rec["commits"] = merged[:INSPECT_COMMITS]
+    counts = {}
+    for _c, r in pairs:
+        for row in r.get("contributors") or []:
+            n = row.get("name")
+            counts[n] = max(counts.get(n, 0), int(row.get("commits") or 0))  # shared history is not double counted
+    rows = [{"name": n, "commits": k} for n, k in counts.items()]
+    rows.sort(key=lambda row: (-row["commits"], str(row["name"]).lower()))
+    rec["contributors"] = rows[:12]
+    last = rec["commits"][0] if rec["commits"] else None
+    rec["lastCommitAge"] = last.get("age") if last else None
+    rec["lastAuthor"] = last.get("author", "") if last else ""
+    rec["lastSubject"] = last.get("subject", "") if last else ""
+    return rec
+
+
 def _disambiguate_repo_names(repos, safe_text):
     """Ensure every discovered repo has a unique display name when two checkouts share a folder basename."""
     counts = {}
@@ -901,7 +997,7 @@ def _disambiguate_repo_names(repos, safe_text):
             n += 1
 
 
-def match_agent_to_repo(cwd, project_dir, repo_paths):
+def match_agent_to_repo(cwd, project_dir, repo_paths, owners=None):
     """Return (index, reason) or None.
 
     Matches only when the session has a real cwd or a Cursor-style project folder.
@@ -926,6 +1022,8 @@ def match_agent_to_repo(cwd, project_dir, repo_paths):
             specific.sort(key=lambda h: (-h[0], h[1]))
             return specific[0][1], specific[0][2]
         parents = [h for h in hits if h[2] == parent_reason]
+        if owners:  # several checkouts of one repo inside a workspace are still ONE repo
+            parents = list({owners[h[1]]: h for h in reversed(parents)}.values())
         if len(parents) == 1:
             return parents[0][1], parents[0][2]
         if len(parents) > 1:
@@ -1456,23 +1554,38 @@ class LiveFeed:
         del now  # commit timestamps are already absolute
         fresh = []
         paths = []
+        owners = []  # index into `fresh` for every entry of `paths` (a repo can own several checkout paths)
+        slots = []   # index into rec["checkouts"] for every entry of `paths` (None for a plain repo)
         for repo in repos or []:
             if not isinstance(repo, dict):
                 continue
             rec = dict(repo)
             rec["commits"] = [dict(c) for c in (repo.get("commits") or [])[:INSPECT_COMMITS]]
             rec["contributors"] = list(repo.get("contributors") or [])
-            paths.append(rec.get("_path") or "")
+            if isinstance(repo.get("checkouts"), list):
+                rec["checkouts"] = [dict(c) if isinstance(c, dict) else c for c in repo["checkouts"]]
+            cps = [c for c in (rec.get("_checkout_paths") or []) if c]
+            if len(cps) < 2:
+                cps = [rec.get("_path") or ""]
+            for j, cp in enumerate(cps):
+                paths.append(cp)
+                owners.append(len(fresh))
+                slots.append(j if len(cps) > 1 else None)
             fresh.append(rec)
         grouped = [[] for _ in fresh]
         for agent in agents or []:
             if not isinstance(agent, dict):
                 continue
-            hit = match_agent_to_repo(agent.get("cwd") or "", agent.get("projectDir") or "", paths)
+            hit = match_agent_to_repo(agent.get("cwd") or "", agent.get("projectDir") or "", paths, owners)
             if not hit:
                 continue
             idx, reason = hit
-            grouped[idx].append(self._public_agent(agent, reason, paths[idx]))
+            pub = self._public_agent(agent, reason, paths[idx])
+            grouped[owners[idx]].append(pub)
+            slot = slots[idx]
+            cks = fresh[owners[idx]].get("checkouts")
+            if slot is not None and pub.get("status") == "working" and isinstance(cks, list) and slot < len(cks):
+                cks[slot]["working"] = cks[slot].get("working", 0) + 1
         order = {"working": 0, "recent": 1, "idle": 2}
         for rec, group in zip(fresh, grouped):
             group.sort(key=lambda item: (order.get(item.get("status"), 9), item.get("providerName") or ""))
@@ -1481,6 +1594,7 @@ class LiveFeed:
             rec["agents"] = [{k: v for k, v in item.items() if not str(k).startswith("_")} for item in group]
             rec["usage"] = usage_rollup(group)
             rec.pop("_path", None)
+            rec.pop("_checkout_paths", None)
         return fresh
 
     def _gh_commits(self, slug, now):
@@ -1671,6 +1785,12 @@ class LiveFeed:
                 continue
             seen.add(norm.lower())
             norms.append(norm)
+        # identity = git origin: worktrees / second clones of one repo become ONE record
+        groups = repo_identity.group_checkouts(norms)
+        busy = list(getattr(self, "_busy_cwds", ()) or ())
+        for g in groups:
+            g["_inspect"] = _pick_inspect(g, busy)
+        flat = [c for g in groups for c in g["_inspect"]]
 
         def _inspect(norm):
             name = os.path.basename(norm) or norm
@@ -1718,13 +1838,25 @@ class LiveFeed:
             }
 
         # At most REPO_SCAN_WORKERS git processes at once; map() keeps the original repo order.
-        if len(norms) > 1:
+        if len(flat) > 1:
             with ThreadPoolExecutor(max_workers=REPO_SCAN_WORKERS, thread_name_prefix="live-git") as pool:
-                recs = list(pool.map(_inspect, norms))
+                recs = list(pool.map(_inspect, flat))
         else:
-            recs = [_inspect(n) for n in norms]
-        out = [r for r in recs if r]
+            recs = [_inspect(n) for n in flat]
+        by_path = dict(zip(flat, recs))
+        out = []
+        origin_rec = {}
+        for g in groups:
+            rec = _merge_checkouts(g, by_path, self.safe_text)
+            if rec:
+                out.append(rec)
+                if g["kind"] == "origin":
+                    origin_rec[g["key"]] = rec
         for slug in gh_slugs[:10]:
+            key = repo_identity.canonical_origin(slug)
+            if key and key in origin_rec:
+                origin_rec[key]["remote"] = self.safe_text(slug, 60)  # the local clone wins; no second record
+                continue
             rec = self._gh_commits(slug, now)
             if rec:
                 out.append(rec)
@@ -2062,6 +2194,7 @@ class LiveFeed:
                         "workSpace": self.safe_text(str(e.get("workSpace") or ""), 80),
                         "workRepos": self.safe_text(str(e.get("workRepos") or ""), 200),
                         "workGuess": guess,
+                        "workTree": self.safe_text(str(e.get("workTree") or ""), 60),
                     })
             self._cache = {p: c for p, c in self._cache.items() if p in live_paths or "subagents" in p}
             replies = {}
@@ -2078,6 +2211,7 @@ class LiveFeed:
                     reply_sources, errors = [], errors + 1
             else:
                 reply_sources = ["claude"] if can_reply else []
+            self._busy_cwds = [a["cwd"] for a in inspect_agents if a.get("cwd") and a.get("age", 1e9) <= 600]
             repo_rows = self._repo_activity_nowait(now) if self.repo_scan_async else self._scan_repo_activity(now)
             repos_act = self._decorate_repos(repo_rows, inspect_agents, now)
             return {"sessions": sessions, "terminals": terminals, "repos": repos_act, "callsPerMin": calls, "tokensPerMin": tokens,

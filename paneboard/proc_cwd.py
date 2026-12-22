@@ -9,6 +9,8 @@ import sys
 import threading
 import time
 
+from .repo_identity import worktree_info
+
 MAX_UP = 12
 WHERE_TTL = 15.0      # seconds a terminal's folder lookup is reused (the live view polls every few seconds)
 WORKSPACE_TTL = 60.0  # seconds a "holds several repos" answer is reused
@@ -159,7 +161,7 @@ def short_path(path):
 
 def where_path(cwd):
     """{'dir': short folder, 'repo': repo folder name} for a folder path."""
-    empty = {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": ""}
+    empty = {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": "", "worktree": ""}
     if not cwd:
         return dict(empty)
     root = repo_root(cwd)
@@ -175,8 +177,12 @@ def where_path(cwd):
     from .external_terminals import _mask_home_paths  # noqa: PLC0415  (same masking the window titles get)
     names = child_repos(space) if space else []
     shown = ", ".join(names[:6]) + (", ..." if len(names) > 6 else "")
-    return {"dir": _mask_home_paths(cwd), "repo": os.path.basename(root) if root else "",
-            "workspace": os.path.basename(space) if space else "", "repos": shown, "cwd": cwd}
+    repo, tree = (os.path.basename(root) if root else ""), ""
+    wt = worktree_info(root) if root else None
+    if wt:  # a linked worktree belongs to its ORIGINAL repo: name that, and say which worktree it is
+        repo, tree = os.path.basename(wt["original"]) or repo, wt["worktree"]
+    return {"dir": _mask_home_paths(cwd), "repo": repo,
+            "workspace": os.path.basename(space) if space else "", "repos": shown, "cwd": cwd, "worktree": tree}
 
 
 def where(pid):
@@ -197,5 +203,5 @@ def where(pid):
 def where_item(item):
     """Folder and repo for one external terminal row; empty for shells whose process folder is not reliable."""
     if not isinstance(item, dict) or str(item.get("name") or "").lower() in CWD_NOT_TRACKED:
-        return {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": ""}
+        return {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": "", "worktree": ""}
     return where(item.get("pid"))

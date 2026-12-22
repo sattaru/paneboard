@@ -8513,7 +8513,7 @@ function lvTermItem(t){
 function lvTermWhere(t){
   /* which repo, workspace or folder an external terminal is in (read from the process; empty when unknown) */
   const d=t.workDir==='~'?'your home folder':t.workDir;
-  let w=t.workRepo?'In repo '+t.workRepo+(d?' · '+d:''):t.workSpace?'In workspace '+t.workSpace+(t.workRepos?' ('+t.workRepos+')':''):(d?'In '+(t.workDir==='~'?'':'folder ')+d+' (no single repo)':'');
+  let w=t.workRepo?'In repo '+t.workRepo+(t.workTree?' (worktree '+t.workTree+')':'')+(d?' · '+d:''):t.workSpace?'In workspace '+t.workSpace+(t.workRepos?' ('+t.workRepos+')':''):(d?'In '+(t.workDir==='~'?'':'folder ')+d+' (no single repo)':'');
   if(w&&!t.workRepo&&t.workGuess)w+=' · likely repo '+t.workGuess+' (from its latest session)';
   return w?'<span class="lv-where">'+esc(w)+'</span>':'';
 }
@@ -8610,7 +8610,7 @@ function lvSideDetails(){
       let gMeta='';
       if(g){
         const stBadge=g.committingNow?'<span class="cls ss-live"><i aria-hidden="true"></i>Active commits</span>':(g.active?'<span class="cls">Recent commits (24h)</span>':'<span class="muted small">Quiet</span>');
-        gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>';
+        gMeta='<div class="muted small" style="margin:6px 0 8px">Branch: <code>'+esc(g.branch)+'</code>'+(g.dirtyCount?' · <b>'+esc(g.dirtyCount)+' uncommitted</b>':'')+' · '+stBadge+'</div>'+(g.checkoutCount>1&&Array.isArray(g.checkouts)?'<div class="muted small" style="margin:0 0 8px">Checkouts: '+esc(g.checkouts.map(c=>c.name+' ('+[c.branch,c.working?c.working+' working':''].filter(Boolean).join(', ')+')').join(', '))+'</div>':'');
       }
       const inspect=isLocal?'':lvInspectHtml(g);
       return '<div class="lv-mhdr"><button type="button" class="btn sm" data-lv="back">Back</button>'+

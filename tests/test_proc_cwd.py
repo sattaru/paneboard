@@ -39,7 +39,7 @@ class ProcCwdTests(unittest.TestCase):
     def test_unreadable_pids_give_empty_text(self):
         for bad in (0, -1, 99999999, True, "12", None, 1.5):
             self.assertEqual(proc_cwd.process_cwd(bad), "")
-        self.assertEqual(proc_cwd.where(99999999), {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": ""})
+        self.assertEqual(proc_cwd.where(99999999), {"dir": "", "repo": "", "workspace": "", "repos": "", "cwd": "", "worktree": ""})
 
     def test_home_is_shortened(self):
         home = os.path.expanduser("~")
@@ -153,3 +153,22 @@ class WorkspaceAndGuessTests(unittest.TestCase):
             self.assertEqual(feed._repo_from_sessions("", sess), "")
             d = feed.snapshot(time.time())
         self.assertNotIn("workCwd", d["terminals"][0])  # the unmasked path is never published
+
+
+class WorktreeWhereTests(unittest.TestCase):
+    def test_terminal_in_worktree_reports_the_original_repo(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = os.path.realpath(d)
+            main = os.path.join(d, "app")
+            gd = os.path.join(main, ".git", "worktrees", "app-feat1")
+            os.makedirs(gd)
+            with open(os.path.join(gd, "commondir"), "w", encoding="utf-8") as fh:
+                fh.write("../..\n")
+            wt = os.path.join(d, "app-feat1")
+            os.makedirs(os.path.join(wt, "src"))
+            with open(os.path.join(wt, ".git"), "w", encoding="utf-8") as fh:
+                fh.write("gitdir: " + gd + "\n")
+            got = proc_cwd.where_path(os.path.join(wt, "src"))
+            self.assertEqual((got["repo"], got["worktree"]), ("app", "feat1"))
+            plain = proc_cwd.where_path(main)
+            self.assertEqual((plain["repo"], plain["worktree"]), ("app", ""))

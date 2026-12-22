@@ -33,6 +33,7 @@ from . import impact_summary
 from . import jira_feed
 from . import live
 from . import redact_patterns
+from . import repo_identity
 from . import repo_insights
 from . import session_insights
 from . import session_outcomes
@@ -1102,9 +1103,20 @@ def _team_repo_paths(limit=None):
             break
         if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()):
             _walk(t.strip(), 0)
-    if len(found) > cap:
-        found.sort(key=team_insights._repo_recent_mtime, reverse=True)
-    return found[:cap]
+    # Identity = git origin: worktrees and second clones of one repo collapse into ONE entry (the main
+    # checkout). Local-only on purpose: GitHub links in REPOS are skipped by the isdir() gate above, so a
+    # link never adds a second Team entry for a repo that is already cloned.
+    groups = repo_identity.group_checkouts(found)
+    if len(groups) > cap:
+        groups.sort(key=lambda g: max(team_insights._repo_recent_mtime(c) for c in g["checkouts"]), reverse=True)
+    out = []
+    for g in groups[:cap]:
+        p = g["primary"]
+        wt = repo_identity.worktree_info(p) if not repo_identity.is_main_checkout(p) else None
+        if wt and os.path.isdir(os.path.join(wt["original"], ".git")):
+            p = wt["original"]  # only worktrees are watched: the project is still the ORIGINAL repo, never a worktree row
+        out.append(p)
+    return out
 
 
 def _watched_repos_public():
@@ -1177,7 +1189,7 @@ def _live_external_rows():
     rows = []
     for it in _ext.discover(exclude_pids=_active_terminal_pids()).get("items", []):
         w = proc_cwd.where_item(it)
-        rows.append(dict(it, workDir=w["dir"], workRepo=w["repo"], workSpace=w["workspace"], workRepos=w["repos"], workCwd=w["cwd"]))
+        rows.append(dict(it, workDir=w["dir"], workRepo=w["repo"], workSpace=w["workspace"], workRepos=w["repos"], workCwd=w["cwd"], workTree=w.get("worktree", "")))
     return rows
 
 
