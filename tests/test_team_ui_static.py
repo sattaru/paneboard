@@ -118,6 +118,7 @@ class TeamManagerUiStatic(unittest.TestCase):
             "window.Paneboard=window.Dock=",
             "Shipping Harbor &amp; Docks",
             "Click a dock or ship to inspect",
+            "Shipping Harbor & Docks, Neural Synapse Graph",  # Help page text naming the Live scene
         )
         for m in re.finditer(r"dock", script, re.I):
             line_start = script.rfind("\n", 0, m.start()) + 1

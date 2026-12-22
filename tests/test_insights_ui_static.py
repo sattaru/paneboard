@@ -324,7 +324,7 @@ class GroupedSidebarAndPolishUiStatic(unittest.TestCase):
         tools = re.findall(r"'([^']+)'", m_tools.group(1))
         foot = re.findall(r"'([^']+)'", m_foot.group(1))
         self.assertEqual(core, ["home", "live", "terminals", "sessions", "tasks", "insights"])
-        self.assertEqual(foot, ["settings"])
+        self.assertEqual(foot, ["settings", "help"])
         self.assertEqual(set(core) | set(tools) | set(foot), keys)
         self.assertIn('<details class="nav-grp" data-nav="tools"', HTML)
         self.assertIn("Workspace &amp; Tools", HTML)

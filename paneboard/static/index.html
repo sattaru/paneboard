@@ -804,6 +804,16 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-bucket[aria-pressed="true"] em{color:var(--lv-strong)}
 .lv-bucket-link{margin-left:auto;font-size:12px;font-weight:700;color:var(--lv-accent);padding:4px 8px;border-radius:8px}
 .lv-bucket-link:hover{background:var(--lv-tint-h)}
+.hp{display:grid;gap:22px}.hp-q{max-width:460px}
+.hp-sec h2{margin:0 0 12px;font-size:15px;font-weight:700;letter-spacing:-.01em}
+.hp-grid,.hp-keys{list-style:none;margin:0;padding:0}
+.hp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.hp-grid .card{grid-column:auto;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.hp-card h3{margin:0;font-size:15px;font-weight:700;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hp-card p{margin:0;font-size:13.5px;line-height:1.5}.hp-card .btn{margin-top:auto}
+.hp-keys{display:grid;gap:8px}.hp-key{display:flex;gap:14px;align-items:baseline;padding:8px 2px;border-bottom:1px solid var(--line);font-size:13.5px}
+.hp-key kbd{flex:none;min-width:150px;font:600 12px var(--mono);color:var(--muted);border:1px solid var(--line);background:var(--bg2);padding:2px 8px;border-radius:6px}
+@media(max-width:600px){.hp-key{flex-direction:column;gap:4px}.hp-key kbd{min-width:0}}
 .lv-scenes{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:0 0 10px}
 .lv-scene{background:var(--lv-tint);border:1px solid var(--lv-line);color:var(--lv-ink);border-radius:99px;padding:5px 12px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
 .lv-scene:hover{background:var(--lv-tint-h);border-color:var(--lv-accent)}
@@ -1420,6 +1430,7 @@ const ICON={
  brief:'<rect x="3" y="7" width="18" height="13" rx="2.5"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/>',
  inbox:'<path d="M4 14l2.5-8h11L20 14v5H4zM4 14h4.5l1 2h5l1-2H20"/>',
  list:'<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+ help:'<circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.7M12 16.6h.01"/>',
  plus:'<path d="M12 5v14M5 12h14"/>',prev:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>'
 };
 const ic=n=>'<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+ICON[n]+'</svg>';
@@ -4362,7 +4373,7 @@ ROUTES.sessions=['Sessions',vSessions,'chat'];
 ROUTES.toolbox=['Toolbox',vToolbox,'tool'];
 const NAV_CORE=['home','live','terminals','sessions','tasks','insights'];
 const NAV_TOOLS=['mywork','open-items','favorites','mcp','projects','calendar','toolbox','team'];
-const NAV_FOOT=['settings'];
+const NAV_FOOT=['settings','help'];
 let navToolsOpen=true;
 try{const v=localStorage.getItem('paneboard.navToolsOpen');if(v==='0')navToolsOpen=false;else if(v==='1')navToolsOpen=true}catch(e){}
 function route(){const r=(location.hash.replace(/^#\/?/,'').split(/[?/]/)[0])||'home';return ROUTES[r]?r:'home'}
@@ -4426,6 +4437,7 @@ function routeSub(r){
   if(r==='tasks'){const oc=openCount(),ov=liveTasks().filter(isOver).length;return oc+' open task'+(oc===1?'':'s')+(ov?' · '+ov+' overdue':'')}
   if(r==='insights')return 'Leadership wins, token budgets, usage, and focus trends';
   if(r==='projects'){const lp=liveProjects(),linked=lp.reduce((a,p)=>a+projCleanRepos(p.repos).length,0);return lp.length+' active project'+(lp.length===1?'':'s')+(linked?' · '+linked+' linked repo'+(linked===1?'':'s'):'')}
+  if(r==='help')return 'What each page does, shortcuts, and what Paneboard can touch';
   if(r==='settings')return 'Themes, focus defaults, knowledge vault, and integrations';
   if(r==='mywork')return mwCount()+' open item'+(mwCount()===1?'':'s')+' across Jira and local tasks';
   if(r==='open-items'){const t=oiTotals();return t?(t.total+' open items across notes, memory, and worktrees'):'Obsidian notes, Claude memory, and git worktrees'}
@@ -4449,7 +4461,7 @@ function chrome(){
   const toolsOpen=navToolsOpen||toolsList.includes(r);
   $('#nav').innerHTML='<div class="nav-sec" role="group" aria-label="Core">'+coreHtml+'</div>'+
     '<details class="nav-grp" data-nav="tools"'+(toolsOpen?' open':'')+'><summary>Workspace &amp; Tools</summary><div class="nav-sec">'+toolsHtml+'</div></details>'+
-    '<div class="nav-foot" role="group" aria-label="Settings">'+footHtml+'</div>';
+    '<div class="nav-foot" role="group" aria-label="Settings and help">'+footHtml+'</div>';
   if(!(TM.st&&TM.st.enabled)){const a=$('#nav a[href="#/terminals"]');a&&a.remove()}
   tmAlertUi();
   const pinned=liveProjects().filter(p=>p.pinned);
@@ -4475,10 +4487,78 @@ function render(keepFocus){
   $('#view').innerHTML=ROUTES[route()][1]();
   timerUI();
   if(fk){const el=$('[data-fk="'+fk+'"]');el&&el.focus()}
-  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='tmiQ'||selId==='raTarget'){const el=$('#'+selId);el&&el.focus()}
+  else if(selId==='tTask'||selId==='sName'||selId==='oiQ'||selId==='ssQ'||selId==='ssP'||selId==='ocQ'||selId==='orqQ'||selId==='mwQ'||selId==='tbQ'||selId==='fvQ'||selId==='hpQ'||selId==='tmiQ'||selId==='raTarget'){const el=$('#'+selId);el&&el.focus()}
 }
 window.addEventListener('hashchange',()=>{{const r=route();if((r==='calendar'&&Date.now()-CAL.at>6e4)||(r==='home'&&Date.now()-CAL.at>3e5))calLoad()}render();$('#view').focus({preventScroll:true});window.scrollTo(0,0)});
 
+/* ---------- Help & features ---------- */
+/* One list drives the whole page. kind: page (one per route), key (a shortcut or mouse action), safe (what Paneboard can and cannot touch).
+   page.needs: offline | server | mixed (taken from the README table). key.handler: a string that must exist in the keyboard code (checked by tests/test_help_page.py). */
+const HELP_ITEMS=[
+ {kind:'page',id:'home',route:'home',title:'Home',needs:'mixed',note:'Live cards and the first-run card need the server.',text:'Your day at a glance: focus timer, task list, up next, and a project and team summary.'},
+ {kind:'page',id:'live',route:'live',title:'Live',needs:'server',text:'A live map of your AI sessions and terminals in five scenes: Orbital Solar System, Shipping Harbor & Docks, Neural Synapse Graph, Metro Transit Map and Mission Control Radar. Click a status tile such as Working or Needs you, and the planets that match it become large. A slider sets how many days the centre shows. The side panel has Details and Commits tabs. A session that stopped shows "Stopped: <reason>". Type a reply in the side panel: it goes to the matching managed terminal when there is one, otherwise to the session\'s own AI tool.'},
+ {kind:'page',id:'sessions',route:'sessions',title:'Sessions',needs:'server',text:'Read-only viewer for Claude Code and Antigravity transcripts, with an outcomes tracker (prompt, commits, dev or prod status) and Resume in Terminal. Open a session to read it as a chat and send a message to it.'},
+ {kind:'page',id:'tasks',route:'tasks',title:'Tasks',needs:'mixed',note:'The Owner Review Queue needs the server; manual tasks work offline.',text:'Your manual task list, plus the Owner Review Queue that tracks Jira stories and ad-hoc AI sessions with commits and an Open, Pending or Closed owner status.'},
+ {kind:'page',id:'insights',route:'insights',title:'Insights',needs:'server',text:'Two tabs. Delivery shows what shipped and the leadership update, with an on-demand repo analyzer. AI usage & focus shows tool activity, token budget and usage, sessions, per-repo Claude and agy use, focus time and tasks.'},
+ {kind:'page',id:'team',route:'team',title:'Team',needs:'mixed',note:'Live Team & TPM Insights need the server; manual team and tasks work offline.',text:'Team members, their assigned tasks, linked Jira issues and commit-based delivery stages (Shipped to prod, In dev, Pending).'},
+ {kind:'page',id:'projects',route:'projects',title:'Projects',needs:'offline',text:'Projects with progress, weekly pace and a finish forecast. Open a project for three tabs: Overview, Board (a five-column task board; drag a card, or use the keyboard) and Activity (read-only agent session cards).'},
+ {kind:'page',id:'calendar',route:'calendar',title:'Calendar',needs:'mixed',note:'Your own events work offline; imported feeds need the server.',text:'Month grid and day agenda. You can add read-only Google or Outlook feeds with a secret iCal link.'},
+ {kind:'page',id:'mywork',route:'mywork',title:'My work',needs:'server',text:'Jira issues assigned to you, read-only.'},
+ {kind:'page',id:'open-items',route:'open-items',title:'Open items',needs:'server',text:'Unchecked boxes in your Obsidian vault, Claude memory notes, and git worktrees with unsaved or unpushed changes.'},
+ {kind:'page',id:'terminals',route:'terminals',title:'Terminals',needs:'server',note:'Experimental. Off by default; it needs the terminals setting turned on and a restart.',text:'Start, watch and steer local CLI sessions in split panes (1, 2 or 4), approve or deny waiting prompts, and broadcast one message to several terminals.'},
+ {kind:'page',id:'favorites',route:'favorites',title:'Favourites',needs:'mixed',note:'Launches and GitHub refresh need the server.',text:'Your GitHub profile, favourite repos and tools, launch groups and pinned commands.'},
+ {kind:'page',id:'mcp',route:'mcp',title:'MCP',needs:'server',text:'Read-only list of the MCP servers your AI tools are set up with. Secret values are never shown, only their key names.'},
+ {kind:'page',id:'toolbox',route:'toolbox',title:'Toolbox',needs:'server',text:'Suggested Claude, Gemini and agy add-ons as links and commands to copy. Paneboard never installs them for you.'},
+ {kind:'page',id:'settings',route:'settings',title:'Settings',needs:'mixed',note:'Integrations and the safety panel need the server.',text:'Your name, the six themes, focus length, calendar and Jira setup, the Safety & Audit panel and reset.'},
+ {kind:'page',id:'help',route:'help',title:'Help & features',needs:'offline',text:'This page.'},
+ {kind:'key',id:'k-search',keys:'Ctrl+K (Cmd+K on Mac)',title:'Search',text:'Move to the search box in the top bar. It searches your tasks.',handler:"e.key.toLowerCase()==='k'"},
+ {kind:'key',id:'k-esc',keys:'Esc',title:'Close notifications',text:'Close the notifications menu.',handler:"else if(e.key==='Escape')closeNotif()"},
+ {kind:'key',id:'k-board-pick',keys:'Enter or Space',title:'Board: pick up a card',text:'On a focused Projects board card, pick it up.',handler:"if(e.key==='Enter'||e.key===' ')"},
+ {kind:'key',id:'k-board-move',keys:'Left and Right arrows',title:'Board: choose a column',text:'While a card is picked up, move the target column.',handler:"e.key==='ArrowRight'||e.key==='ArrowLeft'"},
+ {kind:'key',id:'k-board-drop',keys:'Enter or Space, then Esc',title:'Board: drop or cancel',text:'Enter or Space drops the card in the chosen column. Esc cancels the move.',handler:"else if(e.key==='Escape'){e.preventDefault();pbCancel()}"},
+ {kind:'key',id:'k-board-add',keys:'Enter',title:'Board: add a task',text:'In the "Add a task" box of the To do column, add the task.',handler:"qa&&e.key==='Enter'"},
+ {kind:'key',id:'k-board-drag',keys:'Mouse drag',title:'Board: drag a card',text:'Drag a card onto another column to move it.',handler:"document.addEventListener('pointerdown'"},
+ {kind:'key',id:'k-bc',keys:'Ctrl+B (Cmd+B on Mac)',title:'Terminals: Broadcast',text:'On the Terminals page, open or close the Broadcast panel. Esc closes it.',handler:"e.key.toLowerCase()==='b'"},
+ {kind:'key',id:'k-send',keys:'Enter, Shift+Enter',title:'Send a message',text:'In the terminal box, the Sessions chat and the Live reply boxes, Enter sends and Shift+Enter adds a new line.',handler:"e.target.id==='tmIn'&&e.key==='Enter'&&!e.shiftKey"},
+ {kind:'key',id:'k-live-mouse',keys:'Click, scroll, drag',title:'Live view',text:'Click a planet or similar item to inspect it, scroll to zoom, drag to pan.',handler:"Scroll to zoom · Drag to pan"},
+ {kind:'safe',id:'s-net',title:'Local only',text:'The server listens on 127.0.0.1 only and refuses any other Host header. Writes need a random token created at each start.'},
+ {kind:'safe',id:'s-tel',title:'No telemetry',text:'No accounts, analytics, crash reports or update checks. The page loads its font from Google Fonts unless you block it. Other outside requests happen only when you set them up: calendar feeds, Jira, and GitHub stats or avatar.'},
+ {kind:'safe',id:'s-read',title:'Reads, never writes',text:'Session transcripts, Obsidian notes, Claude memory, MCP config files and git repos are only read. Git runs read-only (--no-optional-locks) and Paneboard never fetches or pushes.'},
+ {kind:'safe',id:'s-write',title:'Writes only its own files',text:'Your tasks and settings, calendar and Jira settings, the Toolbox cache, its log and, for terminals, the audit log and kill switch file. Calendar links and the Jira token are the only secrets it stores.'},
+ {kind:'safe',id:'s-keys',title:'Keystrokes only to managed terminals',text:'Paneboard types only into terminals it started or that you wrapped with paneboard wrap, and risky input needs your confirmation first. External terminals it detects are view-only; it never types into them.'},
+ {kind:'safe',id:'s-docs',title:'Read more',text:'Files in the repository: README.md, docs/security.md, docs/faq.md, docs/terminals.md, docs/config.md.'}
+];
+const HELP_NEEDS={offline:'Works offline',server:'Needs the server',mixed:'Partly needs the server'};
+const HELP={q:''};
+function helpMatch(it,q){
+  if(!q)return true;
+  const hay=[it.title,it.text,it.keys||'',it.note||'',HELP_NEEDS[it.needs]||''].join(' ').toLowerCase();
+  return q.toLowerCase().split(/\s+/).filter(Boolean).every(w=>hay.indexOf(w)>=0);
+}
+function helpCard(it){
+  if(it.kind==='page'){
+    const here=it.route===route();
+    return '<li class="card hp-card"><h3>'+esc(it.title)+' <span class="pill" style="--c:'+(it.needs==='offline'?'var(--mint)':it.needs==='server'?'var(--amber)':'var(--muted)')+'">'+esc(HELP_NEEDS[it.needs])+'</span></h3>'+
+      '<p>'+esc(it.text)+'</p>'+(it.note?'<p class="muted small">'+esc(it.note)+'</p>':'')+
+      '<a class="btn sm" href="#/'+esc(it.route)+'"'+(here?' aria-current="page"':'')+' aria-label="Open '+esc(it.title)+'">Open</a></li>';
+  }
+  if(it.kind==='key')return '<li class="hp-key"><kbd>'+esc(it.keys)+'</kbd><span><b>'+esc(it.title)+'</b> '+esc(it.text)+'</span></li>';
+  return '<li class="card hp-card"><h3>'+esc(it.title)+'</h3><p>'+esc(it.text)+'</p></li>';
+}
+function helpBody(){
+  const q=HELP.q.trim(),sec=(kind,id,title,cls,open)=>{
+    const rows=HELP_ITEMS.filter(it=>it.kind===kind&&helpMatch(it,q));
+    return rows.length?'<section class="hp-sec" aria-labelledby="'+id+'"><h2 id="'+id+'">'+esc(title)+'</h2><ul class="'+cls+'">'+rows.map(helpCard).join('')+'</ul></section>':'';
+  };
+  const html=sec('page','hpPages','Pages','hp-grid')+sec('key','hpKeys','Keyboard & mouse','hp-keys')+sec('safe','hpSafe','What Paneboard can and cannot touch','hp-grid');
+  return html||'<p class="muted" role="status">Nothing matches "'+esc(q)+'". Try a page name such as Live or Board.</p>';
+}
+function vHelp(){
+  return '<h2 class="sr">Help & features</h2><div class="hp"><div class="field hp-q"><label for="hpQ">Search help</label><input type="search" id="hpQ" maxlength="80" value="'+esc(HELP.q)+'" autocomplete="off" placeholder="For example: board, reply, telemetry"></div>'+
+    '<div id="hpBody">'+helpBody()+'</div></div>';
+}
+document.addEventListener('input',e=>{if(e.target.id==='hpQ'){HELP.q=e.target.value;const bd=$('#hpBody');if(bd)bd.innerHTML=helpBody()}});
+ROUTES.help=['Help & features',vHelp,'help'];
 /* ---------- Terminals: drive local CLI sessions through serve.py. Shown only when /api/terminals/status says enabled. Server text is never trusted: esc() or textContent only. ---------- */
 ICON.term='<path d="M4 5h16v14H4zM7.5 9.5l3 2.5-3 2.5M13 15h4"/>';
 const TM={launching:false,st:null,err:'',loading:false,asked:false,sessions:[],sel:'',buf:{},draft:{},adapter:'',repo:'',audit:null,auditOpen:false,auditErr:'',alert:'',live:'',stick:true,pt:0,back:700,netErr:'',lastList:0,ks:null,killArm:'',cf:null,html:{},al:{n:0,prev:{},init:false,desk:false},bg:0,layout:1,panes:[],closedPanes:{},paneView:{},paneStick:{},approving:{},bc:{open:false,sel:{},includeAgents:false,text:'',preview:null,res:null,busy:false,err:''},rl:{open:false,from:'',to:'',mode:'commit',draft:'',hasDraft:false,toStatus:'',targetIdle:false,busy:false,err:'',info:''},ext:{items:[],loaded:false,loading:false,unsupported:false,at:0,err:'',platform:'',os:'',hookHint:null,hookOpen:false}};
@@ -5670,7 +5750,6 @@ function favImport(file){
   };
   rd.readAsText(file);
 }
-ROUTES.favorites=['Favourites',vFavorites,'star'];
 document.addEventListener('error',e=>{const t=e.target;if(t&&t.tagName==='IMG'&&t.classList.contains('fv-av')){const s=document.createElement('span');s.className='fv-av';s.setAttribute('aria-hidden','true');s.textContent=t.dataset.i||'?';t.replaceWith(s)}},true);
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-fav]');if(!b)return;const a=b.dataset.fav,id=b.dataset.id;
@@ -5697,6 +5776,7 @@ document.addEventListener('submit',e=>{
 document.addEventListener('change',e=>{if(e.target.id==='fvFile'){favImport(e.target.files&&e.target.files[0]);e.target.value=''}});
 document.addEventListener('input',e=>{if(e.target.id==='fvQ'){FV.q=e.target.value;const bd=$('#fvBody');if(bd)bd.innerHTML=favBody()}});
 
+ROUTES.favorites=['Favourites',vFavorites,'star'];
 /* ---------- dialog ---------- */
 let editId=null;
 function openDlg(id,preAsg){
