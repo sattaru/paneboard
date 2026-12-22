@@ -8490,7 +8490,7 @@ function lvDetail(s){
 function lvTermDetail(t){
   const row=(k,v)=>v?'<dt>'+k+'</dt><dd>'+esc(v)+'</dd>':'';
   return '<button type="button" class="btn sm" data-lv="back">Back</button><h2 class="lv-h" style="--c:'+lvTermCol(t)+'">'+esc(t.label)+'</h2>'+lvTermReplyBox(t)+'<div class="lv-acts"><a class="btn sm primary" href="#/terminals">Open Terminals</a></div><dl>'+
-    row('Type',lvTermKind(t))+row('Status',t.rawStatus||t.status)+row('Adapter',t.adapter)+row('Project folder',t.repo==='local terminals'?'':t.repo)+
+    row('Type',lvTermKind(t))+row('Status',t.rawStatus||t.status)+row('Adapter',t.adapter)+row('Working in repo',t.workRepo||(t.workDir?'No single repo (not in a project folder)':''))+row('Folder',t.workDir)+row('Project folder',t.repo==='local terminals'?'':t.repo)+
     row('PID',t.pid?String(t.pid):'')+row('Uptime',lvUp(t.age))+row(t.kind==='external'?'Window title':'Waiting prompt',t.note)+
     row('Exit code',t.exitCode==null?'':String(t.exitCode))+'</dl>';
 }

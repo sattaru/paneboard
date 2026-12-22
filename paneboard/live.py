@@ -2021,6 +2021,8 @@ class LiveFeed:
                         "note": self.safe_text(re.sub(r"\s+", " ", str(e.get("title") or "")), 200),
                         "pid": pid,
                         "exitCode": None,
+                        "workDir": self.safe_text(str(e.get("workDir") or ""), 200),
+                        "workRepo": self.safe_text(str(e.get("workRepo") or ""), 80),
                     })
             self._cache = {p: c for p, c in self._cache.items() if p in live_paths or "subagents" in p}
             replies = {}

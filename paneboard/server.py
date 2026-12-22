@@ -1166,7 +1166,12 @@ def _live_terminal_rows():
 def _live_external_rows():
     """Return read-only external terminal items for /api/live (cached 5s, never reads CLI args)."""
     from . import external_terminals as _ext  # noqa: PLC0415
-    return _ext.discover(exclude_pids=_active_terminal_pids()).get("items", [])
+    from . import proc_cwd  # noqa: PLC0415
+    rows = []
+    for it in _ext.discover(exclude_pids=_active_terminal_pids()).get("items", []):
+        w = proc_cwd.where(it.get("pid"))
+        rows.append(dict(it, workDir=w["dir"], workRepo=w["repo"]))
+    return rows
 
 
 def _live_outcome_map():
