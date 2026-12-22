@@ -915,6 +915,48 @@ table.tbl{width:100%;border-collapse:collapse;font-size:13px}
 .lv-contrib li{display:flex;justify-content:space-between;gap:8px;padding:4px 2px;border-bottom:1px solid var(--lv-line)}
 .lv-contrib span{color:var(--lv-muted);font-family:var(--mono);font-variant-numeric:tabular-nums}
 @media (max-width:900px){.lv-main{grid-template-columns:1fr}.lv-side{min-height:0}}
+.pb-ov>.card{grid-column:auto}
+.pb-ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px;align-items:start}
+.pb-sum .chart{max-width:360px;max-height:150px}
+.pb-seg{display:flex;height:12px;border-radius:9px;overflow:hidden;background:var(--line);gap:2px}
+.pb-seg i{display:block;height:100%}
+.pb-leg{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px}
+.pb-leg li{display:flex;align-items:center;gap:6px}.pb-leg b{margin-left:2px}
+.pb-over{color:var(--rose);font-weight:700}
+.pb-h3{margin:16px 0 4px;font-size:13px;color:var(--muted);font-weight:700}
+.pb-tools{margin:0 0 12px;align-items:center}
+.pb-board{display:grid;grid-template-columns:repeat(5,minmax(190px,1fr));gap:12px;overflow-x:auto;padding-bottom:8px;align-items:start}
+.pb-col{padding:12px;border-radius:16px;background:var(--glass);border:1px solid var(--line);min-width:0;display:flex;flex-direction:column;gap:8px;transition:border-color .15s,background .15s}
+.pb-col h3{margin:0;font-size:13px;display:flex;align-items:center;gap:7px}
+.pb-n{margin-left:auto;font-size:12px;color:var(--muted);font-weight:600}
+.pb-col.pb-target{border-color:var(--accent);background:var(--glass-2)}
+.pb-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pb-card{display:block;padding:10px 11px;border-radius:12px;background:var(--bg2);border:1px solid var(--line);cursor:grab;touch-action:pan-y;color:inherit;text-decoration:none;user-select:none;position:relative}
+.pb-card:hover{border-color:var(--line-2)}
+.pb-card:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pb-card.picked{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.pb-card.over{background:color-mix(in srgb,var(--rose) 10%,var(--bg2));border-color:color-mix(in srgb,var(--rose) 45%,var(--line))}
+.pb-card.isdone .pb-title{text-decoration:line-through;color:var(--muted)}
+.pb-card.dragging{z-index:50;opacity:.9;box-shadow:0 10px 28px rgba(0,0,0,.35);cursor:grabbing}
+.pb-dragging{cursor:grabbing;user-select:none}
+.pb-ct{display:flex;gap:8px;align-items:flex-start}
+.pb-title{flex:1;min-width:0;font-weight:600;font-size:13px;overflow-wrap:anywhere}
+.pb-pr{flex:none;width:9px;height:9px;border-radius:50%;margin-top:4px;background:var(--muted)}
+.pb-pr.urgent{background:var(--rose)}.pb-pr.high{background:var(--amber)}.pb-pr.low{background:var(--line-2)}
+.pb-mv{background:transparent;border:0;cursor:pointer;flex:none;width:24px;height:24px;border-radius:8px;color:var(--muted);line-height:1;font-size:16px}
+.pb-mv:hover{background:var(--glass-2);color:var(--text)}
+.pb-due{margin-top:4px;color:var(--muted)}.pb-card.over .pb-due{color:var(--rose)}
+.pb-menu{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.pb-quick{display:flex;gap:6px}.pb-quick input{flex:1;min-width:0}
+.pb-empty{margin:2px 0 0;text-align:center}
+.pb-agent{cursor:pointer;border-style:dashed;border-color:var(--violet);background:transparent}
+.pb-agent:hover{border-color:var(--violet);background:var(--glass)}
+.pb-badge{flex:none;font-size:10px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:99px;color:var(--violet);border:1px solid var(--violet)}
+.pb-act{list-style:none;margin:0;padding:0;display:grid;gap:8px;font-size:13px}
+.pb-act li{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.pb-ad{color:var(--muted);min-width:56px}
+.pb-ak{font-weight:700;font-size:12px}.pb-ak.completed{color:var(--mint)}.pb-ak.created{color:var(--accent)}
+@media (max-width:760px){.pb-ov{grid-template-columns:1fr}.pb-board{grid-template-columns:repeat(5,230px)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}.spin{border-style:dashed}}
 .fv-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
 .fv-av{width:48px;height:48px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--glass-2);border:1px solid var(--line);font-weight:800;color:var(--accent);object-fit:cover}
@@ -1655,6 +1697,54 @@ function lvOuterLayout(buckets,w,h,cx,cy){
   });
 }
 /*PR-PURE-END*/
+/*PB-PURE-START*/
+const PB_STATUSES=['backlog','todo','doing','review','done'];
+const PB_LABELS={backlog:'Backlog',todo:'To do',doing:'Doing',review:'Review',done:'Done'};
+function taskStatus(t){
+  if(!t)return 'todo';
+  if(t.done)return 'done';
+  const s=t.status;
+  return PB_STATUSES.indexOf(s)>-1&&s!=='done'?s:'todo';
+}
+function moveTask(t,status,today){
+  if(!t||PB_STATUSES.indexOf(status)<0)return t;
+  t.status=status;
+  if(status==='done'){t.done=true;t.doneAt=today}
+  else{t.done=false;t.doneAt=null}
+  return t;
+}
+function pbMs(s){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||''));return m?Date.UTC(+m[1],+m[2]-1,+m[3]):NaN}
+function pbIso(ms){return new Date(ms).toISOString().slice(0,10)}
+function projBreakdown(tasks,projId,today){
+  const counts={backlog:0,todo:0,doing:0,review:0,done:0};
+  let overdue=0,total=0;
+  (tasks||[]).forEach(t=>{
+    if(!t||t.project!==projId)return;
+    const s=taskStatus(t);counts[s]++;total++;
+    if(s!=='done'&&t.due&&t.due<today)overdue++;
+  });
+  return {counts,total,overdue,open:total-counts.done,pct:total?Math.round(counts.done/total*100):0};
+}
+function weeklyPace(tasks,projId,today){
+  const end=pbMs(today),out=[0,0,0,0];
+  if(isNaN(end))return out;
+  (tasks||[]).forEach(t=>{
+    if(!t||t.project!==projId||!t.done||!t.doneAt)return;
+    const d=pbMs(t.doneAt);if(isNaN(d))return;
+    const ago=Math.floor((end-d)/864e5);
+    if(ago<0||ago>27)return;
+    out[3-Math.floor(ago/7)]++;
+  });
+  return out;
+}
+function forecast(openCount,paceAvg,today){
+  const end=pbMs(today);
+  if(isNaN(end)||!(openCount>=0))return null;
+  if(openCount===0)return pbIso(end);
+  if(!(paceAvg>0))return null;
+  return pbIso(end+Math.ceil(openCount/paceAvg*7)*864e5);
+}
+/*PB-PURE-END*/
 const pbOrigin=()=>(location.origin&&location.origin!=='null'?location.origin+'/':'http://127.0.0.1:8765/');
 function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];s.projects.forEach(p=>{if(p&&typeof p==='object')p.repos=projCleanRepos(p.repos)});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const s=normalize(JSON.parse(r));if(s)return s}}catch(e){}SEEDED=true;return normalize(seed())}
@@ -2076,6 +2166,7 @@ function impRow(e,sel){
 
 function vProjects(){
   if(projTab==='archived')return vArchived();
+  if(pjOpen){const pp=liveProjects().find(x=>x.id===pjOpen);if(pp)return pjDetail(pp);pjOpen=''}
   if(typeof LV!=='undefined'&&!LV.d&&!LV.busy&&location.protocol!=='file:'&&typeof lvFetch==='function')setTimeout(()=>lvFetch(),0);
   return '<h2 class="sr">Projects</h2><div class="page-h"><h2 id="hPj" aria-hidden="true">Projects</h2>'+projTabs()+'<button class="btn primary" style="margin-left:auto" data-act="newProj">'+ic('plus')+'New project</button></div>'+
    (liveProjects().length?'':'<div class="empty">'+(archivedProjects().length?'No active projects. Use New project to add one, or restore one from Archived.':'No projects yet. Use New project to add one.')+'</div>')+
@@ -2083,17 +2174,189 @@ function vProjects(){
    const del=delArm===p.id
     ?'<span class="delc" role="group" aria-label="Confirm delete '+esc(p.name)+'">Delete?<button class="btn sm danger" data-act="delYes" data-id="'+p.id+'" data-fk="dy'+p.id+'">Yes</button><button class="btn sm" data-act="delNo" data-id="'+p.id+'" data-fk="dn'+p.id+'">Cancel</button></span>'
     :'<button class="btn sm ib danger" data-act="delAsk" data-id="'+p.id+'" data-fk="da'+p.id+'" aria-label="Delete project '+esc(p.name)+'">'+ic('trash')+'</button>';
-   const repoHtml='<div class="proj-repos" aria-label="Linked repositories">'+(repos.length
-     ?repos.map(r=>{const disp=projRepoDisp(r);return '<span class="proj-repo-chip"><span class="'+rpToneClass(r)+' rp-sm" title="'+esc(disp)+'">'+esc(disp)+'</span><button type="button" class="proj-repo-x" data-act="projRmRepo" data-id="'+esc(p.id)+'" data-repo="'+esc(r)+'" aria-label="Remove repo '+esc(disp)+' from '+esc(p.name)+'" title="Remove '+esc(disp)+'">&times;</button></span>'}).join('')+'<button type="button" class="btn sm" data-act="editProjRepos" data-id="'+esc(p.id)+'">+ Add repo</button>'
-     :'<span class="muted small">No repos linked</span><button type="button" class="btn sm" data-act="editProjRepos" data-id="'+esc(p.id)+'">+ Link repos</button>')+'</div>';
+   const repoHtml=pjRepoHtml(p,repos);
    return '<section class="card" aria-label="'+esc(p.name)+'"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'<span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
    '<div class="bar" role="progressbar" aria-label="'+esc(p.name)+' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div>'+
    '<p class="muted small" style="margin:10px 0 8px">'+g.pct+'% complete · '+g.done+' of '+g.total+' tasks'+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
    repoHtml+
-   '<div class="frow" style="margin:0"><button class="btn sm" data-act="openProj" data-id="'+p.id+'">View tasks</button><button class="btn sm" data-act="pin" data-id="'+p.id+'" aria-pressed="'+!!p.pinned+'">'+ic('pin')+(p.pinned?'Pinned':'Pin')+'</button>'+
+   '<div class="frow" style="margin:0"><button class="btn sm primary" data-act="pjOpen" data-id="'+p.id+'">Open</button><button class="btn sm" data-act="openProj" data-id="'+p.id+'">View tasks</button><button class="btn sm" data-act="pin" data-id="'+p.id+'" aria-pressed="'+!!p.pinned+'">'+ic('pin')+(p.pinned?'Pinned':'Pin')+'</button>'+
    '<button class="btn sm ib" data-act="editProj" data-id="'+p.id+'" aria-label="Edit project '+esc(p.name)+'">'+ic('edit')+'</button><button class="btn sm ib" data-act="archive" data-id="'+p.id+'" data-fk="ar'+p.id+'" aria-label="Archive project '+esc(p.name)+'" title="Archive">'+ic('archive')+'</button>'+del+'</div></section>'}).join('')+'</div>';
 }
 
+function pjRepoHtml(p,repos){return '<div class="proj-repos" aria-label="Linked repositories">'+(repos.length
+     ?repos.map(r=>{const disp=projRepoDisp(r);return '<span class="proj-repo-chip"><span class="'+rpToneClass(r)+' rp-sm" title="'+esc(disp)+'">'+esc(disp)+'</span><button type="button" class="proj-repo-x" data-act="projRmRepo" data-id="'+esc(p.id)+'" data-repo="'+esc(r)+'" aria-label="Remove repo '+esc(disp)+' from '+esc(p.name)+'" title="Remove '+esc(disp)+'">&times;</button></span>'}).join('')+'<button type="button" class="btn sm" data-act="editProjRepos" data-id="'+esc(p.id)+'">+ Add repo</button>'
+     :'<span class="muted small">No repos linked</span><button type="button" class="btn sm" data-act="editProjRepos" data-id="'+esc(p.id)+'">+ Link repos</button>')+'</div>';
+}
+/* Projects: Overview / Board / Activity. Agent cards are read-only. */
+let pjOpen='';
+const PB={pick:null,menu:'',drag:null,poll:0,sig:''};
+const PB_COL={backlog:'var(--muted)',todo:'var(--accent)',doing:'var(--violet)',review:'var(--amber)',done:'var(--mint)'};
+function pjTabOf(id){const m=S.ui.pjTab||{};return m[id]==='board'||m[id]==='activity'?m[id]:'overview'}
+function pjAgentsOn(){return S.ui.pjAgents!==false}
+function pbSessions(p){
+  if(typeof LV==='undefined'||!LV.d)return [];
+  return lvVisSessions().filter(s=>(s.status==='working'||s.status==='needs_you')&&lvRepoMatchesProj(s.repo,p.id));
+}
+function pbDate(s){return s?parse(s).toLocaleDateString([],{month:'short',day:'numeric'}):''}
+function pjSummary(p){
+  const td=todayStr(),b=projBreakdown(S.tasks,p.id,td),pace=weeklyPace(S.tasks,p.id,td),tot=pace.reduce((a,x)=>a+x,0),avg=tot/4,fc=forecast(b.open,avg,td);
+  const seg=b.total?PB_STATUSES.map(s=>b.counts[s]?'<i style="width:'+(b.counts[s]/b.total*100)+'%;background:'+PB_COL[s]+'"></i>':'').join(''):'';
+  const legend=PB_STATUSES.map(s=>'<li><i class="dot" style="--c:'+PB_COL[s]+'"></i>'+PB_LABELS[s]+'<b>'+b.counts[s]+'</b></li>').join('');
+  const mx=Math.max(3,...pace),w=320,h=140,bw=52,gap=(w-bw*4)/5,lbl=['21-27 d ago','14-20 d ago','7-13 d ago','Last 7 d'];
+  const chart='<svg class="chart" viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Tasks finished per week: '+pace.map((v,i)=>lbl[i]+' '+v).join(', ')+'">'+
+    pace.map((v,i)=>{const bh=v/mx*80,x=gap+i*(bw+gap),y=100-bh;
+      return '<rect x="'+x+'" y="'+(v?y:98)+'" width="'+bw+'" height="'+(v?bh:2)+'" rx="8" fill="'+(i===3?'var(--accent)':'var(--line-2)')+'"/>'+
+       '<text class="val" x="'+(x+bw/2)+'" y="'+(y-6)+'" text-anchor="middle">'+(v||'')+'</text><text x="'+(x+bw/2)+'" y="122" text-anchor="middle">'+['3 wk','2 wk','1 wk','Now'][i]+'</text>'}).join('')+'</svg>';
+  let fl;
+  if(!b.total)fl='No tasks yet.';
+  else if(!b.open)fl='Every task is done.';
+  else if(!fc)fl='Not enough data yet. Finish a few tasks and a date appears here.';
+  else{fl='At this pace the open tasks finish around <b>'+esc(pbDate(fc))+'</b>.';if(p.due&&fc>p.due)fl+=' That is after the due date ('+esc(pbDate(p.due))+').'}
+  return '<section class="card pb-sum" aria-label="Project summary"><h2>Summary<span class="sub">'+b.pct+'% done</span></h2>'+
+   '<div class="pb-seg" role="img" aria-label="'+PB_STATUSES.map(s=>PB_LABELS[s]+' '+b.counts[s]).join(', ')+'">'+seg+'</div>'+
+   '<ul class="pb-leg">'+legend+'</ul>'+
+   '<p class="small'+(b.overdue?' pb-over':' muted')+'" style="margin:10px 0 0">'+(b.overdue?b.overdue+' overdue task'+(b.overdue===1?'':'s'):'Nothing overdue')+'</p>'+
+   '<h3 class="pb-h3">Finished per week</h3>'+chart+'<p class="small muted" style="margin:6px 0 0">'+fl+'</p></section>';
+}
+function pjOverview(p){
+  const repos=projCleanRepos(p.repos),st=p.status||'Planning';
+  return '<div class="pb-ov"><section class="card" aria-label="Project details"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'<span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
+   '<p class="muted small" style="margin:4px 0 10px">'+(p.due?'Due '+esc(pbDate(p.due)):'No due date')+'</p>'+pjRepoHtml(p,repos)+
+   '<div class="frow" style="margin:12px 0 0"><button class="btn sm" data-act="openProj" data-id="'+esc(p.id)+'">View tasks</button><button class="btn sm" data-act="editProj" data-id="'+esc(p.id)+'">'+ic('edit')+'Edit project</button></div></section>'+pjSummary(p)+'</div>';
+}
+function pbCard(t,p){
+  const over=!t.done&&t.due&&t.due<todayStr(),st=taskStatus(t),picked=PB.pick&&PB.pick.id===t.id;
+  const menu=PB.menu===t.id?'<div class="pb-menu" role="group" aria-label="Move '+esc(t.title)+' to">'+PB_STATUSES.map(s=>'<button class="btn sm" data-act="pbMove" data-id="'+esc(t.id)+'" data-to="'+s+'"'+(s===st?' aria-current="true" disabled':'')+'>'+PB_LABELS[s]+'</button>').join('')+'</div>':'';
+  return '<li class="pb-card'+(over?' over':'')+(t.done?' isdone':'')+(picked?' picked':'')+'" tabindex="0" data-pbid="'+esc(t.id)+'" data-fk="pb'+esc(t.id)+'" data-pbst="'+st+'" aria-label="'+esc(t.title)+', '+t.priority+' priority'+(t.due?', due '+esc(pbDate(t.due)):'')+(over?', overdue':'')+'. Press Enter to pick up and move.">'+
+   '<div class="pb-ct"><i class="pb-pr '+esc(t.priority)+'" title="'+esc(t.priority)+' priority" aria-hidden="true"></i><span class="pb-title">'+esc(t.title)+'</span>'+
+   '<button class="pb-mv" data-act="pbMenu" data-id="'+esc(t.id)+'" aria-expanded="'+(PB.menu===t.id)+'" aria-label="Move '+esc(t.title)+' to another column" title="Move to">&#8942;</button></div>'+
+   (t.due?'<div class="pb-due small">'+esc(pbDate(t.due))+(over?' · overdue':'')+'</div>':'')+menu+'</li>';
+}
+function pbAgentCard(s){
+  return '<li class="pb-agentw"><a class="pb-card pb-agent" href="'+esc(lvHref(s))+'" aria-label="Agent session: '+esc(s.title)+', '+(s.status==='needs_you'?'needs you':'working')+'. Opens session details."><div class="pb-ct"><span class="pb-badge">Agent</span><span class="pb-title">'+esc(s.title||'(untitled)')+'</span></div><div class="pb-due small">'+esc(s.repo||'')+' · '+(s.status==='needs_you'?'needs you':'working')+'</div></a></li>';
+}
+function pjBoard(p){
+  const tasks=S.tasks.filter(t=>t.project===p.id),agents=pjAgentsOn()?pbSessions(p):[];
+  const cols=PB_STATUSES.map(s=>{
+    const ts=tasks.filter(t=>taskStatus(t)===s),ag=s==='doing'?agents.filter(a=>a.status==='working'):s==='review'?agents.filter(a=>a.status==='needs_you'):[];
+    const quick=s==='todo'?'<div class="pb-quick"><label class="sr" for="pbQa">Add a task to '+esc(p.name)+'</label><input id="pbQa" data-fk="pbQa" type="text" maxlength="120" placeholder="Add a task" autocomplete="off"><button class="btn sm" data-act="pbAdd">Add</button></div>':'';
+    return '<section class="pb-col'+(PB.pick&&PB.pick.to===s?' pb-target':'')+'" data-pbcol="'+s+'" aria-label="'+PB_LABELS[s]+', '+ts.length+' task'+(ts.length===1?'':'s')+'"><h3><i class="dot" style="--c:'+PB_COL[s]+'"></i>'+PB_LABELS[s]+'<span class="pb-n">'+ts.length+(ag.length?' +'+ag.length+' agent'+(ag.length===1?'':'s'):'')+'</span></h3>'+quick+
+     '<ul class="pb-list">'+ts.map(t=>pbCard(t,p)).join('')+ag.map(pbAgentCard).join('')+'</ul>'+(ts.length||ag.length?'':'<p class="pb-empty small muted">'+(s==='done'?'Finished tasks land here.':'Nothing here.')+'</p>')+'</section>'}).join('');
+  return '<div class="frow pb-tools"><button class="btn sm" data-act="pbAgents" aria-pressed="'+pjAgentsOn()+'">Show agent sessions</button><span class="small muted">Agent cards are read-only. Drag a task, or press Enter on one, then use the arrow keys.</span></div><div class="pb-board">'+cols+'</div>';
+}
+function pjActivity(p){
+  const ev=[];
+  S.tasks.filter(t=>t.project===p.id).forEach(t=>{
+    const m=/^t(\d{12,})/.exec(String(t.id));
+    if(m)ev.push({d:ymd(new Date(+m[1])),k:'Created',t:t.title,o:0});
+    if(t.done&&t.doneAt)ev.push({d:t.doneAt,k:'Completed',t:t.title,o:1});
+  });
+  ev.sort((a,b)=>b.d.localeCompare(a.d)||b.o-a.o);
+  if(!ev.length)return '<div class="empty">No activity yet. Created and completed tasks show up here.</div>';
+  return '<section class="card"><ol class="pb-act">'+ev.slice(0,60).map(e=>'<li><span class="pb-ad">'+esc(pbDate(e.d))+'</span><span class="pb-ak '+e.k.toLowerCase()+'">'+e.k+'</span><span>'+esc(e.t)+'</span></li>').join('')+'</ol></section>';
+}
+function pjDetail(p){
+  if(typeof LV!=='undefined'&&!LV.d&&!LV.busy&&location.protocol!=='file:'&&typeof lvFetch==='function')setTimeout(()=>lvFetch(),0);
+  pbStartPoll();
+  const tab=pjTabOf(p.id),T=[['overview','Overview'],['board','Board'],['activity','Activity']];
+  return '<h2 class="sr">'+esc(p.name)+'</h2><div class="page-h"><button class="btn sm" data-act="pjBack">'+ic('prev')+'All projects</button><h2 id="hPj" aria-hidden="true"><i class="dot" style="--c:'+esc(p.color)+';margin-right:8px"></i>'+esc(p.name)+'</h2>'+
+   '<div class="tabs" role="group" aria-label="Project sections">'+T.map(x=>'<button data-act="pjTab" data-t="'+x[0]+'" aria-pressed="'+(tab===x[0])+'">'+x[1]+'</button>').join('')+'</div></div>'+
+   (tab==='board'?pjBoard(p):tab==='activity'?pjActivity(p):pjOverview(p));
+}
+function pbStartPoll(){
+  if(PB.poll||location.protocol==='file:')return;
+  PB.poll=setInterval(()=>{
+    if(route()!=='projects'||!pjOpen){clearInterval(PB.poll);PB.poll=0;return}
+    if(document.hidden||PB.pick||PB.drag||pjTabOf(pjOpen)==='activity'||typeof lvFetch!=='function')return;
+    lvFetch();
+    setTimeout(()=>{
+      const p=liveProjects().find(x=>x.id===pjOpen);if(!p||PB.pick||PB.drag||route()!=='projects')return;
+      const sig=pbSessions(p).map(s=>s.id+s.status).join('|')+(LV.d?'1':'0');
+      if(sig!==PB.sig){PB.sig=sig;if(pjTabOf(pjOpen)==='board'&&!(document.activeElement&&document.activeElement.id==='pbQa'&&document.activeElement.value))render(true)}
+    },1500);
+  },8000);
+}
+function pbDoMove(id,to,how){
+  const t=S.tasks.find(x=>x.id===id);if(!t||PB_STATUSES.indexOf(to)<0)return;
+  const from=taskStatus(t);PB.pick=null;PB.menu='';
+  if(from===to){render(true);return}
+  moveTask(t,to,todayStr());save();render(true);
+  toast('Moved "'+t.title+'" to '+PB_LABELS[to]);
+  const el=document.querySelector('[data-pbid="'+id+'"]');if(el)el.focus();
+}
+function pbMarkTarget(st){
+  document.querySelectorAll('.pb-col').forEach(c=>c.classList.toggle('pb-target',c.dataset.pbcol===st));
+}
+function pbCancel(){
+  if(!PB.pick)return;const id=PB.pick.id;PB.pick=null;pbMarkTarget('');
+  document.querySelectorAll('.pb-card.picked').forEach(c=>c.classList.remove('picked'));
+  toast('Move cancelled');const el=document.querySelector('[data-pbid="'+id+'"]');if(el)el.focus();
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const a=b.dataset.act,id=b.dataset.id;
+  switch(a){
+    case 'pjOpen':pjOpen=id;PB.menu='';PB.pick=null;render();break;
+    case 'pjBack':pjOpen='';PB.menu='';PB.pick=null;render();break;
+    case 'pjTab':{if(!S.ui.pjTab||typeof S.ui.pjTab!=='object')S.ui.pjTab={};S.ui.pjTab[pjOpen]=b.dataset.t;PB.menu='';PB.pick=null;save();render();break}
+    case 'pbAgents':S.ui.pjAgents=!pjAgentsOn();save();render(true);break;
+    case 'pbMenu':PB.menu=PB.menu===id?'':id;render(true);{const m=document.querySelector('[data-pbid="'+id+'"] .pb-mv');if(m)m.focus()}break;
+    case 'pbMove':pbDoMove(id,b.dataset.to,'menu');break;
+    case 'pbAdd':pbQuickAdd();break;
+  }
+});
+function pbQuickAdd(){
+  const i=document.getElementById('pbQa'),v=i?i.value.trim():'';if(!v||!pjOpen)return;
+  S.tasks.unshift({id:'t'+Date.now(),title:v,project:pjOpen,priority:'normal',due:'',done:false,doneAt:null,status:'todo'});
+  save();render(true);toast('Task added to To do');const n=document.getElementById('pbQa');if(n)n.focus();
+}
+document.addEventListener('keydown',e=>{
+  const qa=e.target.id==='pbQa';
+  if(qa&&e.key==='Enter'){e.preventDefault();pbQuickAdd();return}
+  const card=e.target.closest&&e.target.closest('.pb-card[data-pbid]');
+  if(PB.menu&&e.key==='Escape'){PB.menu='';render(true);return}
+  if(!card||e.target!==card)return;
+  const id=card.dataset.pbid;
+  if(!PB.pick){
+    if(e.key==='Enter'||e.key===' '){
+      e.preventDefault();PB.pick={id,to:card.dataset.pbst};card.classList.add('picked');pbMarkTarget(PB.pick.to);
+      toast('Picked up "'+card.querySelector('.pb-title').textContent+'". Left and right arrows choose a column, Enter drops, Escape cancels.',5000);
+    }
+    return;
+  }
+  if(PB.pick.id!==id)return;
+  const i=PB_STATUSES.indexOf(PB.pick.to);
+  if(e.key==='ArrowRight'||e.key==='ArrowLeft'){
+    e.preventDefault();const n=Math.max(0,Math.min(PB_STATUSES.length-1,i+(e.key==='ArrowRight'?1:-1)));
+    PB.pick.to=PB_STATUSES[n];pbMarkTarget(PB.pick.to);toast('Column: '+PB_LABELS[PB.pick.to],1800);
+  }else if(e.key==='Enter'||e.key===' '){e.preventDefault();pbDoMove(id,PB.pick.to,'key')}
+  else if(e.key==='Escape'){e.preventDefault();pbCancel()}
+});
+document.addEventListener('focusout',e=>{
+  if(PB.pick&&e.target.classList&&e.target.classList.contains('pb-card')&&e.relatedTarget&&e.relatedTarget!==e.target)pbCancel();
+});
+document.addEventListener('pointerdown',e=>{
+  if(e.button!==0||e.pointerType==='touch')return;
+  const card=e.target.closest('.pb-card[data-pbid]');if(!card||e.target.closest('button'))return;
+  PB.drag={id:card.dataset.pbid,x:e.clientX,y:e.clientY,on:false,card,to:''};
+});
+document.addEventListener('pointermove',e=>{
+  const d=PB.drag;if(!d)return;
+  if(!d.on){if(Math.abs(e.clientX-d.x)+Math.abs(e.clientY-d.y)<8)return;d.on=true;d.card.classList.add('dragging');document.body.classList.add('pb-dragging')}
+  d.card.style.transform='translate('+(e.clientX-d.x)+'px,'+(e.clientY-d.y)+'px)';
+  d.card.style.pointerEvents='none';
+  const el=document.elementFromPoint(e.clientX,e.clientY),col=el&&el.closest('.pb-col');
+  d.to=col?col.dataset.pbcol:'';pbMarkTarget(d.to);
+});
+function pbDragEnd(drop){
+  const d=PB.drag;PB.drag=null;if(!d)return;
+  document.body.classList.remove('pb-dragging');
+  if(!d.on)return;
+  d.card.classList.remove('dragging');d.card.style.transform='';d.card.style.pointerEvents='';pbMarkTarget('');
+  if(drop&&d.to)pbDoMove(d.id,d.to,'drag');
+}
+document.addEventListener('pointerup',()=>pbDragEnd(true));
+document.addEventListener('pointercancel',()=>pbDragEnd(false));
 function allToolsInsSection(){
   if(!SS.list&&!SS.loading&&!SS.error&&location.protocol!=='file:')setTimeout(()=>{if(route()==='insights'&&!SS.list&&!SS.loading)ssFetch(false)},0);
   const d=SS.list;
@@ -7087,7 +7350,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('change',e=>{
   const t=e.target;
   if(t.dataset.act==='toggle'){
-    const k=S.tasks.find(x=>x.id===t.dataset.id);k.done=t.checked;k.doneAt=t.checked?todayStr():null;save();render();
+    const k=S.tasks.find(x=>x.id===t.dataset.id);moveTask(k,t.checked?'done':'todo',todayStr());save();render();
   }else if(t.dataset.act==='ocTag'){
     if(ocSetTag(S,t.dataset.id||'',t.value)){save();toast(t.value?'Status override saved':'Status set to Auto (git)');if(route()==='sessions'&&SS.tab==='outcomes')render()}
   }else if(t.dataset.act==='orqStatusSel'){
