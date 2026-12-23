@@ -34,7 +34,7 @@ jobs:
           - { os: macos-latest, python: '3.13' }
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -65,7 +65,7 @@ jobs:
           - { os: ubuntu-24.04, python: '3.9' }
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -125,7 +125,7 @@ jobs:
     continue-on-error: true
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -148,7 +148,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Fail on secret-looking strings outside allowlisted files
@@ -168,7 +168,7 @@ jobs:
     timeout-minutes: 5
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       # The patterns live in the PERSONAL_STRINGS repository secret (one regex per line), not in this public
