@@ -33,7 +33,7 @@ All optional. `~` is expanded. Wrong types are ignored.
 | `budgets` | Optional local token budgets (`dailyTokens`, `weeklyTokens`, `pauseOnCap`). | not configured |
 | `outcomes` | Optional Session Outcomes Tracker branch mapping (below). | default dev/prod lists |
 | `terminals` | Managed terminals settings (below). | off |
-| `liveReply` | `true` turns on the reply box on the Live and Sessions pages (`POST /api/live/reply`, which resumes a Claude Code, Codex or Grok Build session with your text). Off by default (opt-in); independent of `terminals.enabled`. Restart needed. | `false` |
+| `liveReply` | `true` turns on the reply box on the Live and Sessions pages (`POST /api/live/reply`, which resumes a Claude Code, Codex or Grok Build session with your text). Off by default (opt-in); independent of `terminals.enabled`. Restart needed. | `false`  If `claude` or `codex` is not on the server's PATH (a server started from a menu or a service has a shorter PATH than your terminal), Paneboard also looks in the usual install folders: `%APPDATA%\npm` and the `NVM_SYMLINK` folder on Windows, `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin` and the Homebrew and nvm folders elsewhere.|
 
 A source marked "not configured" returns `{"configured": false, "status": "not_configured", ...}` from `GET /api/items`, and its tab says so. A missing sessions or agy folder gives empty lists, not an error.
 

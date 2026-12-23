@@ -2339,7 +2339,7 @@ class LiveFeed:
                     replies = self.reply_states() or {}
                 except Exception:  # noqa: BLE001
                     errors += 1
-            can_reply = bool(self.can_reply()) if callable(self.can_reply) else bool(shutil.which("claude"))
+            can_reply = bool(self.can_reply()) if callable(self.can_reply) else bool(find_cli("claude"))
             if callable(self.reply_sources):
                 try:
                     reply_sources = [str(s) for s in (self.reply_sources() or [])]
@@ -2499,6 +2499,52 @@ def _default_grok_reply_runner(exe, sid, text, cwd, timeout=45, env=None):
                        env if env is not None else _reply_env("grok-build"))
 
 
+def _cli_fallback_dirs(home, env, is_windows):
+    """Folders where npm / the vendor installer put command-line tools, for a server whose PATH misses them."""
+    dirs = []
+    if is_windows:
+        for var, sub in (("APPDATA", "npm"), ("LOCALAPPDATA", os.path.join("Programs", "claude"))):
+            if env.get(var):
+                dirs.append(os.path.join(env[var], sub))
+        if env.get("NVM_SYMLINK"):  # nvm-windows keeps the active node (and its global tools) here
+            dirs.append(env["NVM_SYMLINK"])
+    else:
+        dirs += ["/usr/local/bin", "/opt/homebrew/bin"]
+        nvm = os.path.join(home, ".nvm", "versions", "node")
+        try:
+            dirs += [os.path.join(nvm, v, "bin") for v in sorted(os.listdir(nvm), reverse=True)[:5]]
+        except OSError:
+            pass
+    dirs += [os.path.join(home, ".claude", "local"), os.path.join(home, ".local", "bin"),
+             os.path.join(home, ".npm-global", "bin")]
+    return dirs
+
+
+def find_cli(name, which=None, home=None, env=None, is_windows=None):
+    """Path of a CLI: PATH first, then the usual install folders (a server started from a menu, a service or a
+    task has a shorter PATH than your terminal). Only a plain file with the exact tool name is returned, and never
+    one in a folder other users can write to."""
+    exe = (which or shutil.which)(name)
+    if exe:
+        return exe
+    home = home or os.path.expanduser("~")
+    env = os.environ if env is None else env
+    win = (os.name == "nt") if is_windows is None else is_windows
+    names = [name + ext for ext in (".cmd", ".exe", ".bat")] if win else [name]
+    for d in _cli_fallback_dirs(home, env, win):
+        for fn in names:
+            cand = os.path.join(d, fn)
+            try:
+                if not os.path.isfile(cand):
+                    continue
+                if not win and (os.stat(d).st_mode & 0o002 or not os.access(cand, os.X_OK)):
+                    continue
+            except OSError:
+                continue
+            return cand
+    return None
+
+
 def _default_codex_reply_runner(exe, sid, text, cwd, timeout=REPLY_TIMEOUT, env=None):
     """Resume a Codex session non-interactively and pass the reply on stdin."""
     return _hidden_run([exe, "exec", "resume", sid], text, timeout, cwd if cwd and os.path.isdir(cwd) else None,
@@ -2548,7 +2594,7 @@ class LiveReplyManager:
             exe, sid, text, cwd, timeout, env=self._child_env("grok-build")))
         self._codex_runner = codex_runner or (lambda exe, sid, text, cwd, timeout: _default_codex_reply_runner(
             exe, sid, text, cwd, timeout, env=self._child_env("codex")))
-        self._which = which or shutil.which
+        self._which = which or find_cli
         self._kill_check = kill_check
         self._enabled = enabled
         self._audit_get = audit
