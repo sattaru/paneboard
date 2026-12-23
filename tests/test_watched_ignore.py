@@ -251,6 +251,20 @@ class RouteTests(_Http):
         _, d = self.j("POST", "/api/watched-repos/preview", {"path": self.root})
         self.assertEqual(d["repos"][0]["idleDays"], 40)
 
+    def test_preview_reads_age_even_when_the_budget_is_spent(self):
+        _repo(self.root, "old", "acme/old", age=40 * 86400 + 100)
+        real_group, real_mono, skew = server._group_within_deadline, time.monotonic, [0.0]
+
+        def group_then_expire(*a, **k):
+            out = real_group(*a, **k)
+            skew[0] = 1e6  # the budget is gone by the time ages are read
+            return out
+
+        with mock.patch.object(server, "_group_within_deadline", group_then_expire), \
+                mock.patch.object(server.time, "monotonic", lambda: real_mono() + skew[0]):
+            _, d = self.j("POST", "/api/watched-repos/preview", {"path": self.root})
+        self.assertEqual(d["repos"][0]["idleDays"], 40)  # still known, not "no activity info"
+
     def test_preview_flags_ignored_and_watched(self):
         a = _repo(self.root, "alpha", "acme/alpha")
         _repo(self.root, "beta", "acme/beta")

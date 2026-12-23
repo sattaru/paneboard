@@ -2775,7 +2775,9 @@ function rrOpen(mode,target,pv){
   const sync=()=>{ul.querySelectorAll('input[data-i]').forEach(c=>{c.checked=!!sel[repos[+c.dataset.i].key]});const k=rrCount(repos,sel);cnt.textContent=k.n+' of '+k.total+' selected'};
   const showErr=m=>{err.hidden=!m;err.textContent=m||''};
   const close=()=>{document.removeEventListener('keydown',key,true);ov.remove();RR.dlg=null;
-    const back=(prev&&document.contains(prev))?prev:document.querySelector('[data-act="'+(add?'wrAdd':'rrOpen')+'"]');if(back&&back.focus)back.focus()};
+    const refocus=()=>{const a=document.activeElement;if(a&&a!==document.body&&document.contains(a))return;
+      const back=(prev&&prev!==document.body&&document.contains(prev))?prev:document.querySelector('[data-act="'+(add?'wrAdd':'rrOpen')+'"]');if(back&&back.focus)back.focus()};
+    refocus();requestAnimationFrame(()=>requestAnimationFrame(refocus))};  // a page re-render right after close can drop focus to <body>
   const key=e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();if(!busy)close();return}
     if(e.key==='Tab'){const f=Array.from(box.querySelectorAll('input,button')).filter(x=>!x.disabled&&!x.hidden),i=f.indexOf(document.activeElement);

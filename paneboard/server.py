@@ -1422,23 +1422,22 @@ def _preview_folder(folder):
         newest = 0.0
         out_of_time = time.monotonic() > deadline
         if out_of_time:
-            state["truncated"] = True
-        else:
-            cks = [g["primary"]] + [c for c in g["checkouts"] if c != g["primary"]][:3]
-            for c in cks:
-                if time.monotonic() > deadline:
-                    state["truncated"] = True
-                    break
+            state["truncated"] = True  # extra worktrees are skipped, but the main checkout's age is still read
+        cks = [g["primary"]] + [c for c in g["checkouts"] if c != g["primary"]][:3]
+        for c in cks:
+            if time.monotonic() > deadline and c is not g["primary"]:
+                state["truncated"] = True
+                break
+            try:
+                gd, _cm = repo_identity._git_dirs(c)
+            except Exception:  # noqa: BLE001
+                gd = ""
+            for cand in ((os.path.join(gd, "logs", "HEAD"), os.path.join(gd, "HEAD")) if gd else (c,)):
                 try:
-                    gd, _cm = repo_identity._git_dirs(c)
-                except Exception:  # noqa: BLE001
-                    gd = ""
-                for cand in ((os.path.join(gd, "logs", "HEAD"), os.path.join(gd, "HEAD")) if gd else (c,)):
-                    try:
-                        newest = max(newest, os.stat(cand).st_mtime)
-                        break
-                    except OSError:
-                        pass
+                    newest = max(newest, os.stat(cand).st_mtime)
+                    break
+                except OSError:
+                    pass
         age = max(0, int(now - newest)) if newest else None
         watched = any(os.path.normcase(os.path.realpath(c)) in explicit for c in g["checkouts"]) if not out_of_time else False
         repos.append({"name": safe_text(g.get("name") or "", 80), "key": g["ikey"], "checkouts": len(g["checkouts"]),
