@@ -1,12 +1,17 @@
 """Live view feed: status rules and per-minute counts. Stdlib only."""
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
 from datetime import datetime, timezone
 
-from paneboard import live
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import live  # noqa: E402
 
 SID = "11111111-2222-3333-4444-555555555555"
 

@@ -16,11 +16,6 @@ on:
   push:
     tags: ['v*']
   workflow_dispatch:
-    inputs:
-      tag:
-        description: 'Release tag for the draft, for example v0.1.0 (the tag is created only when you publish the draft)'
-        required: true
-        type: string
 
 # Read-only by default; only the release job below gets contents: write.
 permissions:
@@ -43,6 +38,7 @@ jobs:
       REF_NAME: ${{ github.ref_name }}
       EVENT_NAME: ${{ github.event_name }}
     steps:
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -71,7 +67,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      # Actions are pinned to major tags; pin to SHA before release.
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -104,7 +100,7 @@ jobs:
           # Intel runner at the time of writing; check it still exists before tagging (macos-13 was retired).
           - { os: macos-15-intel, label: macos-x86_64 }
     steps:
-      # pin to SHA before release
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -113,10 +109,13 @@ jobs:
           python-version: '3.12'
       - name: Build the one-folder bundle
         shell: bash
-        run: python scripts/build_exe.py --out dist --work "$RUNNER_TEMP/pbwork"
+        run: |
+          set -euo pipefail
+          python scripts/build_exe.py --out dist --work "$RUNNER_TEMP/pbwork"
       - name: Smoke test the extracted bundle (--version, doctor, start, GET, stop)
         shell: bash
         run: |
+          set -euo pipefail
           mkdir "$RUNNER_TEMP/unzipped"
           if command -v unzip >/dev/null 2>&1; then unzip -q dist/paneboard-*.zip -d "$RUNNER_TEMP/unzipped"; else python -m zipfile -e dist/paneboard-*.zip "$RUNNER_TEMP/unzipped"; fi
           if [ -f "$RUNNER_TEMP/unzipped/paneboard/paneboard.exe" ]; then BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard.exe"; else BIN="$RUNNER_TEMP/unzipped/paneboard/paneboard"; fi
@@ -140,20 +139,21 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Event fields reach the shell only through env vars, never by pasting ${{ }} into the script text.
-      INPUT_TAG: ${{ inputs.tag }}
       REF_TYPE: ${{ github.ref_type }}
       REF_NAME: ${{ github.ref_name }}
       TARGET_SHA: ${{ github.sha }}
     steps:
-      # pin to SHA before release
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/download-artifact@v4
         with:
           pattern: dist-*
           merge-multiple: true
           path: release-files
       - name: Checksums
+        shell: bash
         working-directory: release-files
         run: |
+          set -euo pipefail
           ls -l
           sha256sum -- * > SHA256SUMS
           cat SHA256SUMS
@@ -161,7 +161,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$REF_TYPE" = "tag" ]; then TAG="$REF_NAME"; else TAG="$INPUT_TAG"; fi
+          TAG="$REF_NAME"
           if ! printf '%s' "$TAG" | grep -Eq '^v[0-9][A-Za-z0-9._-]{0,60}$'; then
             echo "::error::tag must look like v0.1.0"; exit 1
           fi

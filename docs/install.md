@@ -64,8 +64,7 @@ after the first blocked launch. Files fetched with `curl` carry no quarantine fl
 **Linux.** No signing step. You need a normal desktop glibc distribution; the bundle is built on the current
 Ubuntu runner, so very old distributions can fail with a "GLIBC_x.y not found" error. Use the zipapp or `pipx` there.
 
-Options (all forms): `--port N`, `--host 127.0.0.1|localhost`, `--config PATH`, `--data-dir PATH`,
-`--version`, and the `doctor` command.
+Options and commands (all forms): `--port N`, `--host 127.0.0.1|localhost`, `--config PATH`, `--data-dir PATH`, `--version`, and subcommands `serve` (default), `doctor` (environment report), `wrap` (`paneboard wrap [--label NAME] [--no-bridge] [--] <cmd> [args...]`, mirror a native CLI session live into Paneboard), and `shell-hook` (`paneboard shell-hook [--shell pwsh|powershell|zsh|bash]`, print read-only shell profile snippets). See [terminals.md](terminals.md) for `wrap` and `shell-hook` details.
 
 ## 2. The single file `paneboard.pyz`
 

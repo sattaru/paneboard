@@ -1,8 +1,10 @@
 """Ignore list for repos found inside a watched folder, plus the folder preview. Temp files only."""
+import atexit
 import http.client
 import json
 import os
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -10,7 +12,13 @@ import unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+_TMP_DATA = tempfile.mkdtemp(prefix="paneboard-test-data-")
+atexit.register(shutil.rmtree, _TMP_DATA, True)
+os.environ.setdefault("PANEBOARD_DATA_DIR", _TMP_DATA)
 from paneboard import live, repo_identity  # noqa: E402
 from paneboard import server  # noqa: E402
 

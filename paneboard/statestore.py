@@ -5,12 +5,13 @@ Plain JSON on disk (NOT encrypted); kept out of Git via .gitignore. State conten
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
 import threading
 import time
 from datetime import datetime, timezone
+
+from . import io_util
 
 MAX_STATE_BYTES = 2 * 1024 * 1024
 BACKUP_INTERVAL = 300  # seconds: rotate at most once per 5 minutes so backups differ
@@ -41,15 +42,30 @@ class StateStore:
         self._ign = (0.0, False)
 
     # -- reading
-    def _read(self):
-        """Return (rev, updatedAt, state) or (0, '', None) when there is no usable file."""
+    def _read_one(self, path):
+        """Return (rev, updatedAt, state) or None when `path` is missing or invalid."""
         try:
-            with open(self.path, "rb") as fh:
+            with open(path, "rb") as fh:
                 d = json.loads(fh.read().decode("utf-8"))
-            if isinstance(d, dict) and isinstance(d.get("rev"), int) and valid_state(d.get("state")):
-                return d["rev"], str(d.get("updatedAt") or ""), d["state"]
+            rev = d.get("rev") if isinstance(d, dict) else None
+            if isinstance(rev, int) and not isinstance(rev, bool) and valid_state(d.get("state")):
+                return rev, str(d.get("updatedAt") or ""), d["state"]
         except (OSError, ValueError, UnicodeDecodeError):
             pass
+        return None
+
+    def _read(self):
+        """Return (rev, updatedAt, state), falling back to .bak1..3 if the primary file is corrupted."""
+        primary = self._read_one(self.path)
+        if primary is not None:
+            return primary
+        if os.path.exists(self.path):
+            # Primary exists on disk but is corrupt/truncated: recover from the newest valid backup
+            # rather than resetting to rev=0 and overwriting healthy backups on the next save.
+            for i in range(1, BACKUPS + 1):
+                bak = self._read_one("%s.bak%d" % (self.path, i))
+                if bak is not None:
+                    return bak
         return 0, "", None
 
     def get(self):
@@ -81,17 +97,13 @@ class StateStore:
             return rev + 1, now
 
     def _atomic_write(self, data):
-        tmp = self.path + ".tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, self.path)
+        io_util.atomic_write_bytes(self.path, data, mode=0o600, fsync=True)
 
     def _rotate(self):
         if not os.path.exists(self.path):
+            return
+        # Never rotate a corrupt primary file over healthy backups.
+        if self._read_one(self.path) is None:
             return
         b1 = self.path + ".bak1"
         try:
@@ -101,16 +113,22 @@ class StateStore:
                 src = "%s.bak%d" % (self.path, i - 1)
                 if os.path.exists(src):
                     os.replace(src, "%s.bak%d" % (self.path, i))
-            shutil.copyfile(self.path, b1)
+            with open(self.path, "rb") as fh:
+                raw = fh.read(MAX_STATE_BYTES + 1)
+            io_util.atomic_write_bytes(b1, raw, mode=0o600, fsync=False)
         except OSError:
             pass  # a failed backup must not block saving
 
     # -- info
     def storage(self):
         t = time.time()
-        if t - self._ign[0] > 30:
-            self._ign = (t, self._git_ignored())
-        return {"file": os.path.basename(self.path), "gitignored": self._ign[1], "encrypted": False}
+        with self.lock:
+            ign_ts, ign_val = self._ign
+        if t - ign_ts > 30:
+            ign_val = self._git_ignored()
+            with self.lock:
+                self._ign = (t, ign_val)
+        return {"file": os.path.basename(self.path), "gitignored": ign_val, "encrypted": False}
 
     def _git_ignored(self):
         try:

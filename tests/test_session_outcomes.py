@@ -3,6 +3,7 @@
 Run: python -m unittest tests.test_session_outcomes -v
 Stdlib only. Uses real temporary git repositories and synthetic transcripts; never touches user data.
 """
+import atexit
 import builtins
 from datetime import datetime, timedelta, timezone
 import http.client
@@ -21,6 +22,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 _TEST_TMP = tempfile.mkdtemp(prefix="pb-outcomes-env-")
+atexit.register(shutil.rmtree, _TEST_TMP, True)
 os.environ.setdefault("PANEBOARD_DATA_DIR", _TEST_TMP)
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_TEST_TMP, "dock-data.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_TEST_TMP, "calendars.local.json"))

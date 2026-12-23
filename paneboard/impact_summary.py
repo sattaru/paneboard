@@ -26,7 +26,9 @@ import tempfile
 import threading
 import time
 
+from . import cache
 from . import config
+from . import git_util
 from . import redact_patterns
 from . import session_outcomes
 
@@ -50,18 +52,18 @@ COST_PER_M_CACHE_READ = 0.30
 COST_PER_M_CACHE_WRITE = 3.75
 COST_BASIS_NOTE = "Approx. API-equivalent AI build cost (~$3/1M in, $15/1M out, $0.30/1M cache read, $3.75/1M cache write)."
 
-_TRIVIAL_IMPACT_RE = re.compile(
+TRIVIAL_IMPACT_RE = re.compile(
     r"^(?:merge\b|wip\b|tmp\b|lint\b|fmt\b|format\b|typo\b|bump\b|chore\b|cleanup\b|save\b|nit\b)",
     re.I,
 )
-_CAT_IMPACT_WEIGHT = {
+CAT_IMPACT_WEIGHT = {
     "features": 12,
     "marketing_seo": 10,
     "performance": 10,
     "security_quality": 8,
     "cicd": 6,
 }
-_STAGE_IMPACT_WEIGHT = {
+STAGE_IMPACT_WEIGHT = {
     "in_prod": 40,
     "in_dev": 25,
     "unmerged": 15,
@@ -69,6 +71,9 @@ _STAGE_IMPACT_WEIGHT = {
     "no_commits": 4,
     "unknown": 2,
 }
+_TRIVIAL_IMPACT_RE = TRIVIAL_IMPACT_RE
+_CAT_IMPACT_WEIGHT = CAT_IMPACT_WEIGHT
+_STAGE_IMPACT_WEIGHT = STAGE_IMPACT_WEIGHT
 
 AI_PROVIDERS = (
     ("claude", "Claude Code"),
@@ -556,18 +561,7 @@ def _extract_token_metrics(token_eff=None, usage_summary=None, days=DEFAULT_DAYS
     return int(total_tokens), cache_hit_pct, approx_cost_usd
 
 
-def _repo_recent_mtime(repo_path):
-    """Fast stat-only recency score for prioritizing active repos without running git."""
-    best = 0.0
-    for rel in (".git/logs/HEAD", ".git/HEAD", ".git", ""):
-        cand = os.path.join(repo_path, rel) if rel else repo_path
-        try:
-            mt = os.stat(cand).st_mtime
-            if mt > best:
-                best = mt
-        except OSError:
-            continue
-    return best
+_repo_recent_mtime = git_util.repo_recent_mtime
 
 
 def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
@@ -627,23 +621,12 @@ def build_top_impacts(categories_out, limit=TOP_IMPACTS_LIMIT):
 def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_index, safe_fn=None, shared_inspectors=None):
     """Scan read-only git logs of active repos (capped to MAX_DIRECT_COMMIT_REPOS) for direct commits."""
     direct_items = []
-    seen_repo_ids = set()
-    valid_repos = []
-    for raw_path in repos or ():
-        if not isinstance(raw_path, str) or not raw_path.strip():
-            continue
-        rid = session_outcomes.repo_id_for(raw_path)
-        if not rid or rid in seen_repo_ids:
-            continue
-        seen_repo_ids.add(rid)
-        repo_name = session_outcomes.path_basename(raw_path)
-        if not repo_name or not os.path.isdir(raw_path):
-            continue
-        valid_repos.append((rid, raw_path, repo_name))
-
-    if len(valid_repos) > MAX_DIRECT_COMMIT_REPOS:
-        valid_repos.sort(key=lambda tup: _repo_recent_mtime(tup[1]), reverse=True)
-        valid_repos = valid_repos[:MAX_DIRECT_COMMIT_REPOS]
+    valid_repos = git_util.select_active_repos(
+        repos,
+        session_outcomes.repo_id_for,
+        session_outcomes.path_basename,
+        cap=MAX_DIRECT_COMMIT_REPOS,
+    )
 
     reusable = shared_inspectors if isinstance(shared_inspectors, dict) else {}
     initial_seen = frozenset(seen_full_shas)
@@ -652,22 +635,21 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
         rid, raw_path, repo_name = job
         insp = reusable.get(rid)
         if insp is None:
-            insp = session_outcomes._RepoGitInspector(
+            insp = session_outcomes.RepoGitInspector(
                 raw_path, repo_name, outcomes_cfg, safe_fn=safe_fn, scan_cutoff=cutoff_ts
             )
         if not insp.is_git_repo():
             return []
 
-        insp._ensure_refs()
-        log_refs = ["HEAD"] + [r for r in (insp.prod_refs + insp.dev_refs) if r]
-        rc, out = session_outcomes._run_git(
+        log_refs = insp.log_refs()
+        rc, out = git_util.run_git(
             raw_path,
             [
                 "log",
                 "--branches",
                 *log_refs,
                 "--no-merges",
-                "--after=" + session_outcomes._git_iso(cutoff_ts),
+                "--after=" + session_outcomes.format_git_iso(cutoff_ts),
                 "-n",
                 str(MAX_DIRECT_COMMITS_PER_REPO),
                 "--format=%H%x1f%ct%x1f%D%x1f%an%x1f%s",
@@ -700,10 +682,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
             raw_subj = parts[4] if len(parts) >= 5 else (parts[3] if len(parts) >= 4 else (parts[2] if len(parts) == 3 else ""))
             author_name = _clean_text(raw_author, 48, safe_fn=safe_fn) if raw_author else ""
             subj = _clean_text(raw_subj, session_outcomes.SUBJECT_CLIP, safe_fn=safe_fn)
-            insp._commit_ts[full_sha] = commit_ts
-            decs = insp._parse_decorations(raw_dec)
-            if decs:
-                insp._commit_decorations[full_sha] = decs
+            insp.record_commit_metadata(full_sha, commit_ts=commit_ts, raw_decorations=raw_dec)
             cres, cbranches, _ = insp.resolve_commit(full_sha, skip_branch_lookup=True)
             jira_keys = session_outcomes.extract_jira_keys(subj, *cbranches)
             jira_obj, jira_cat = session_outcomes.link_jira_issue(jira_keys, jira_index, safe_fn=safe_fn)
@@ -736,7 +715,7 @@ def _scan_direct_commits(repos, cutoff_ts, seen_full_shas, outcomes_cfg, jira_in
                 "resolution": cres,
                 "ownerStatus": owner_status,
                 "stageLabel": STAGE_LABELS.get(cres, "In progress"),
-                "updatedAt": session_outcomes._iso(commit_ts),
+                "updatedAt": session_outcomes.format_iso(commit_ts),
             }))
         return rows
 
@@ -1218,7 +1197,7 @@ def _pick_ollama_model(exe, env=None, cwd=None):
         kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         r = subprocess.run([exe, "list"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                           text=True, timeout=5, env=env, cwd=cwd, **kw)
+                           text=True, encoding="utf-8", errors="replace", timeout=5, env=env, cwd=cwd, **kw)
         if r.returncode == 0:
             for ln in (r.stdout or "").splitlines()[1:]:
                 tok = ln.strip().split()
@@ -1408,8 +1387,9 @@ class ImpactSummary:
         self.usage_summary = usage_summary
         self.safe_text = safe_text
         self.ttl = ttl
-        self._lock = threading.Lock()
-        self._resp_cache = {}
+        self._ttl_cache = cache.TTLCache(ttl=ttl, max_entries=16)
+        self._lock = self._ttl_cache.lock
+        self._resp_cache = self._ttl_cache.entries
         self._ai_cache = {}
 
     def build(
@@ -1431,7 +1411,7 @@ class ImpactSummary:
         ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
         now_ts = time.time() if now is None else float(now)
         cutoff = now_ts - days * 86400
-        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_list = session_outcomes.normalize_jira_issues(jira_issues)
         jira_index = {it["key"].strip().upper(): it for it in jira_list}
 
         if now is not None:
@@ -1518,7 +1498,9 @@ class ImpactSummary:
             })
 
         # Add manual / direct commits from configured repos that weren't attached to any session
-        get_shared = getattr(self.outcomes, "_get_cached_inspectors", None)
+        get_shared = getattr(self.outcomes, "get_cached_inspectors", None) or getattr(
+            self.outcomes, "_get_cached_inspectors", None
+        )
         shared_insp = get_shared(cutoff, ocfg) if callable(get_shared) else None
         direct = _scan_direct_commits(
             repo_list,
@@ -1640,7 +1622,7 @@ class ImpactSummary:
         days = max(1, min(MAX_DAYS, int(days)))
         repo_list = self.repos if repos is None else list(repos)
         ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
-        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_list = session_outcomes.normalize_jira_issues(jira_issues)
         jira_fp = tuple(
             (it["key"], it.get("status") or "", it.get("statusCategory") or "", it.get("summary") or "")
             for it in jira_list
@@ -1648,11 +1630,9 @@ class ImpactSummary:
         cfg_key = json.dumps(ocfg, sort_keys=True)
         key = (days, claude_root, agy_root, tuple(repo_list), cfg_key, jira_fp)
 
-        with self._lock:
-            hit = self._resp_cache.get(key)
-            if not refresh and hit and (time.time() - hit[0]) < self.ttl:
-                return hit[1]
-            data = self.build(
+        return self._ttl_cache.get_or_compute(
+            key,
+            lambda: self.build(
                 days=days,
                 refresh=refresh,
                 claude_root=claude_root,
@@ -1662,11 +1642,10 @@ class ImpactSummary:
                 jira_issues=jira_list,
                 token_eff=token_eff,
                 usage_summary=usage_summary,
-            )
-            if len(self._resp_cache) > 16:
-                self._resp_cache.clear()
-            self._resp_cache[key] = (time.time(), data)
-            return data
+            ),
+            refresh=refresh,
+            ttl=self.ttl,
+        )
 
     def summarize_with_ai(
         self,

@@ -621,7 +621,8 @@ class RealPipeTests(Base):
             self.assertEqual(m.info(sid)["exit_code"], 0)
         finally:
             os.environ.pop("PANEBOARD_TEST_SECRET", None)
-        raw = open(self.audit_path, encoding="utf-8").read()
+        with open(self.audit_path, encoding="utf-8") as fh:
+            raw = fh.read()
         self.assertNotIn("pipe-secret-456", raw)
 
     def test_kill_cleans_process_and_threads(self):

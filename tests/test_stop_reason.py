@@ -1,6 +1,12 @@
+import os
+import sys
 import unittest
 
-from paneboard.stop_reason import classify
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard.stop_reason import classify  # noqa: E402
 
 
 class StopReasonTest(unittest.TestCase):

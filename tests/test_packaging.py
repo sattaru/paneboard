@@ -1,6 +1,7 @@
 """Package layout tests: CLI entry points, doctor output, data-folder resolution, package data from a zip.
 Run: python -I -m unittest discover -s tests. Stdlib only. Child processes get a temporary HOME, data folder and a
 missing config path, so they never read or write the real user data."""
+import atexit
 import http.client
 import os
 import shutil
@@ -181,7 +182,10 @@ class PackageData(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(os.path.join(PKG_DIR, "static"))), ["index.html"])
 
     def test_static_allowlist_unchanged(self):
-        os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))
+        if "PANEBOARD_DATA_DIR" not in os.environ:
+            d = tempfile.mkdtemp(prefix="paneboard-test-data-")
+            atexit.register(shutil.rmtree, d, True)
+            os.environ["PANEBOARD_DATA_DIR"] = d
         from paneboard import server  # noqa: PLC0415
         self.assertEqual(server.STATIC_ALLOW, {"/": "/index.html", "/index.html": "/index.html"})
         self.assertEqual(server.STATIC_DIR, os.path.join(PKG_DIR, "static"))

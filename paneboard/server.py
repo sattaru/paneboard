@@ -30,6 +30,7 @@ from . import calfeeds
 from . import config
 from . import ics
 from . import impact_summary
+from . import io_util
 from . import jira_feed
 from . import live
 from . import pathcheck
@@ -445,7 +446,7 @@ def list_worktrees(repo):
 def inspect(repo_name, wt, is_main):
     path = wt.get("worktree", "")
     branch = wt.get("branch", "").replace("refs/heads/", "") or ("(detached)" if "detached" in wt else "")
-    item = {"repo": repo_name, "branch": branch, "path": path, "main": is_main,
+    item = {"repo": repo_name, "branch": branch, "path": brain_rag.mask_home_path(path), "main": is_main,
             "dirty": 0, "ahead": None, "behind": None, "upstream": False,
             "lastSubject": "", "lastRelative": "", "lastTs": 0, "classification": "", "error": None}
     if "prunable" in wt or not os.path.isdir(path):
@@ -478,8 +479,8 @@ def inspect(repo_name, wt, is_main):
             item["lastTs"] = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else 0
     except subprocess.TimeoutExpired:
         item["error"] = "git timed out"
-    except Exception as e:  # noqa: BLE001
-        item["error"] = safe_text(str(e), 120)
+    except Exception:  # noqa: BLE001
+        item["error"] = "could not inspect worktree"
     if item["dirty"] > 0:
         item["classification"] = "dirty"
     elif (item["ahead"] or 0) > 0:
@@ -664,8 +665,28 @@ def _error_text(where, e):
 def decode_project(name):
     m = re.match(r"^([A-Za-z])--(.*)$", name)
     if m:
-        return m.group(1).upper() + ":/" + m.group(2).replace("-", "/")
-    return name.replace("-", "/")
+        decoded = m.group(1).upper() + ":/" + m.group(2).replace("-", "/")
+    else:
+        decoded = name.replace("-", "/")
+    h = os.path.expanduser("~")
+    if h and h != "~" and len(h) > 3:
+        h_dec = h.rstrip("\\/").replace("\\", "/").replace("-", "/")
+        mh = re.match(r"^" + re.escape(h_dec) + r"(?=/|$)", decoded, flags=re.I)
+        if mh:
+            decoded = "~" + decoded[mh.end():]
+    return brain_rag.mask_home_path(decoded)
+
+
+def _mask_session_row(row):
+    """Return a shallow copy of a session row with home-directory prefixes masked in cwd/project."""
+    if not isinstance(row, dict):
+        return row
+    out = dict(row)
+    if isinstance(out.get("cwd"), str) and out["cwd"]:
+        out["cwd"] = brain_rag.mask_home_path(out["cwd"])
+    if isinstance(out.get("project"), str) and out["project"]:
+        out["project"] = brain_rag.mask_home_path(out["project"])
+    return out
 
 
 WRAPPER_START = ("<command-", "<local-command", "<system-reminder", "Caveat:", "[Request interrupted",
@@ -727,10 +748,12 @@ def iso(ts):
 
 
 _head_cache = {}  # path -> dict; the head never changes once a prompt is found
+_head_cache_lock = threading.Lock()
 
 
 def scan_head(path, size):
-    c = _head_cache.get(path)
+    with _head_cache_lock:
+        c = _head_cache.get(path)
     if c and (c["prompt"] or c["size"] == size):
         return c
     res = {"size": size, "prompt": "", "startedAt": "", "cwd": "", "branch": "", "sample": 0, "count": 0}
@@ -765,7 +788,11 @@ def scan_head(path, size):
             if res["prompt"] or len(data) >= size:
                 break
     res["prompt"] = safe_text(re.sub(r"\s+", " ", res["prompt"]), 160)
-    _head_cache[path] = res
+    with _head_cache_lock:
+        if len(_head_cache) >= 500:
+            for old in list(_head_cache)[:100]:
+                _head_cache.pop(old, None)
+        _head_cache[path] = res
     return res
 
 
@@ -809,7 +836,7 @@ def one_session(pdir, fname):
         est = head["count"]
     return {
         "id": fname[:-6], "source": "claude", "project": decode_project(pdir), "projectDir": pdir,
-        "cwd": tail["cwd"] or head["cwd"], "gitBranch": tail["branch"] or head["branch"],
+        "cwd": brain_rag.mask_home_path(tail["cwd"] or head["cwd"]), "gitBranch": tail["branch"] or head["branch"],
         "firstPrompt": head["prompt"], "title": safe_text(tail["title"], 120),
         "lastActivity": iso(st.st_mtime), "startedAt": head["startedAt"],
         "sizeBytes": size, "messageCount": int(round(est)),
@@ -846,8 +873,8 @@ def scan_sessions():
         extra_rows = extra_sess.list_rows()
     except Exception:  # noqa: BLE001  extra session trouble must never hide Claude/agy
         extra_rows, errors = [], errors + 1
-    items.extend(agy_rows)
-    items.extend(extra_rows)
+    items.extend(_mask_session_row(r) for r in agy_rows)
+    items.extend(_mask_session_row(r) for r in extra_rows)
     items.sort(key=lambda s: s["lastActivity"], reverse=True)
     total = len(items)
     n_agy = len(agy_rows)
@@ -889,7 +916,15 @@ def read_transcript(path):
     total = 0
     last_aid = None
     with open(path, "rb") as fh:
-        for raw in fh:
+        max_line = 2 * 1024 * 1024
+        while True:
+            raw = fh.readline(max_line + 1)
+            if not raw:
+                break
+            if len(raw) > max_line:
+                while raw and not raw.endswith(b"\n"):
+                    raw = fh.readline(max_line + 1)
+                continue
             if b'"type":"user"' not in raw and b'"type":"assistant"' not in raw:
                 continue
             try:
@@ -1014,7 +1049,13 @@ GEMINI_ROOT = CFG.agy_root
 CODEX_ROOT = CFG.codex_root
 CURSOR_ROOT = CFG.cursor_root
 _insights_extra_repos = []  # folders analysed this run (Insights > Repo); newest INSIGHTS_EXTRA_REPOS_CAP kept
+_extra_repos_lock = threading.Lock()
 INSIGHTS_EXTRA_REPOS_CAP = 20
+
+
+def _extra_repos_snapshot():
+    with _extra_repos_lock:
+        return list(_insights_extra_repos)
 
 
 class _RouteGate:
@@ -1055,9 +1096,30 @@ class _RouteGate:
 # POST /api/insights/impact/ai-summary starts a local AI CLI; POST /api/insights/repo-analyze runs git / gh.
 ROUTE_GATES = {"impact_ai": _RouteGate("AI summary"), "repo_analyze": _RouteGate("Repo analysis")}
 WATCHED_REPOS_FILE = os.path.join(DATA_DIR, "watched-repos.local.json")
-_watched_lock = threading.Lock()
+_watched_lock = threading.RLock()
 _GH_WATCH_RE = re.compile(r"^(?:https?://github\.com/|git@github\.com:|ssh://git@github\.com/)([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})(?:\.git)?/?$")
 _GH_SLUG_WATCH_RE = re.compile(r"^([A-Za-z0-9._-]{1,100}/[A-Za-z0-9._-]{1,100})$")
+
+
+def _watched_repo_id(target):
+    """Opaque stable 12-hex id for a stored watched-repo target (normalised before hashing; zero disk I/O)."""
+    s = str(target or "").strip()
+    if _GH_WATCH_RE.match(s) or _GH_SLUG_WATCH_RE.match(s) or s[:2] in ("\\\\", "//", "\\/", "/\\"):
+        norm = s.lower()
+    else:
+        norm = os.path.normpath(os.path.expanduser(s)).replace("\\", "/").lower()
+    return hashlib.sha256(norm.encode("utf-8")).hexdigest()[:12]
+
+
+def _resolve_watched_local_path(t):
+    """Return expanded local directory path if safe and existing, else None. Never touches disk for UNC/unsafe paths."""
+    s = str(t or "").strip()
+    if not s or len(s) > 400 or any(c in s for c in ("\x00", "\r", "\n")):
+        return None
+    if not pathcheck.is_safe_local_path(s):
+        return None
+    expanded = os.path.expanduser(s) if s.startswith("~") else s
+    return expanded if os.path.isdir(expanded) else None
 
 
 def _classify_watched_target(t):
@@ -1065,8 +1127,9 @@ def _classify_watched_target(t):
     if not s or len(s) > 400 or any(c in s for c in ("\x00", "\r", "\n")):
         return None
     # UNC / device / sensitive paths are refused before isdir (no SMB lookup on Windows)
-    if pathcheck.is_safe_local_path(s) and os.path.isdir(s):
-        return "local_repo" if os.path.exists(os.path.join(s, ".git")) else "folder"
+    local = _resolve_watched_local_path(s)
+    if local:
+        return "local_repo" if os.path.exists(os.path.join(local, ".git")) else "folder"
     if _GH_WATCH_RE.match(s) or _GH_SLUG_WATCH_RE.match(s):
         return "git_url"
     return None
@@ -1096,10 +1159,8 @@ def _save_watched_repos(items):
         if len(clean) >= 50:
             break
     with _watched_lock:
-        tmp = WATCHED_REPOS_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(clean, f, indent=2)
-        os.replace(tmp, WATCHED_REPOS_FILE)
+        data = json.dumps(clean, indent=2).encode("utf-8")
+        io_util.atomic_write_bytes(WATCHED_REPOS_FILE, data, mode=0o600, fsync=True)
     return clean
 
 
@@ -1141,10 +1202,8 @@ def _save_ignored(items):
         if len(clean) >= IGNORED_CAP:
             break
     with _ignored_lock:
-        tmp = WATCHED_IGNORED_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(clean, f, indent=2)
-        os.replace(tmp, WATCHED_IGNORED_FILE)
+        data = json.dumps(clean, indent=2).encode("utf-8")
+        io_util.atomic_write_bytes(WATCHED_IGNORED_FILE, data, mode=0o600, fsync=True)
     return clean
 
 
@@ -1191,7 +1250,9 @@ def _team_repo_paths(limit=None):
     # discover widely, then keep the most recently active: stopping at the first `cap`
     # repos hid the ones actually being worked in
     scan_cap = max(cap, live.REPO_SCAN_CAP)
-    raw_targets = list(REPOS) + _load_watched_repos() + list(_insights_extra_repos)
+    with _extra_repos_lock:
+        extra_snap = list(_insights_extra_repos)
+    raw_targets = list(REPOS) + _load_watched_repos() + extra_snap
     skip_dirs = frozenset(("node_modules", ".git", ".venv", "venv", "dist", "build", "__pycache__", "target", ".next", ".cache"))
     found = []
     seen = set()
@@ -1266,7 +1327,7 @@ def _watched_repos_public():
     out = []
     for t in _load_watched_repos():
         kind = _classify_watched_target(t) or "missing"
-        out.append({"target": t, "kind": kind})
+        out.append({"id": _watched_repo_id(t), "target": brain_rag.mask_home_path(t), "kind": kind})
     ign = _load_ignored()
     return {"items": out, "ignored": ign, "ignoredCount": len(ign)}
 
@@ -1542,7 +1603,7 @@ def _live_reply_audit():
             from . import safety as _sf  # noqa: PLC0415
             apath = _sf.default_audit_path(CFG)
             os.makedirs(os.path.dirname(apath), exist_ok=True)
-            _reply_audit["log"] = _sf.AuditLog(apath)
+            _reply_audit["log"] = _sf.AuditLog(apath, anchor=_sf.anchor_from_config(CFG))
         return _reply_audit["log"]
 
 
@@ -1591,7 +1652,7 @@ live_feed = live.LiveFeed(
     reply_sources=live_replies.sources,
     agy_transcript_path=agy_sess.transcript_path,
     extra_rows=lambda: extra_sess.list_rows(),
-    repo_paths=lambda: list(REPOS) + _load_watched_repos() + list(_insights_extra_repos),
+    repo_paths=lambda: list(REPOS) + _load_watched_repos() + _extra_repos_snapshot(),
     extra_transcript_path=extra_sess.transcript_path,
     ignored_keys=_ignored_key_set,
     repo_scan_async=True,  # git repo scan (15-20 s for ~40 repos) refreshes in the background, never blocks /api/live
@@ -1720,14 +1781,14 @@ TERM_HOW_TO = "Set PANEBOARD_TERMINALS=1 or terminals.enabled in paneboard.confi
 
 
 def _live_reply_flag():
-    """Live / Sessions reply box (POST /api/live/reply). ON unless turned off, so installs that reply today keep
-    replying: PANEBOARD_LIVE_REPLY=0 or "liveReply": false in paneboard.config.json. The env var wins."""
+    """Live / Sessions reply box (POST /api/live/reply). Opt-in (OFF by default): enable with
+    PANEBOARD_LIVE_REPLY=1|true|on|yes or "liveReply": true in paneboard.config.json. The env var wins."""
     v = str(os.environ.get("PANEBOARD_LIVE_REPLY", "")).strip().lower()
     if v in ("0", "false", "off", "no"):
         return False
     if v in ("1", "true", "on", "yes"):
         return True
-    return getattr(CFG, "live_reply", True) is not False
+    return getattr(CFG, "live_reply", False) is True
 
 
 LIVE_REPLY_ENABLED = _live_reply_flag()  # read once at start; changing it needs a restart
@@ -2289,7 +2350,7 @@ def term_manager():
                 apath = _sf.default_audit_path(CFG)
                 os.makedirs(os.path.dirname(apath), exist_ok=True)
                 ks = _sf.KillSwitch(persist_path=_sf.killswitch_path_for_audit(apath))
-                m = sm.SessionManager(settings, audit=_sf.AuditLog(apath), kill_switch=ks, flag=lambda: TERMINALS_ENABLED)
+                m = sm.SessionManager(settings, audit=_sf.AuditLog(apath, anchor=_sf.anchor_from_config(CFG)), kill_switch=ks, flag=lambda: TERMINALS_ENABLED)
             _term["mgr"] = m
             atexit.register(term_shutdown)
         return _term["mgr"]
@@ -2515,6 +2576,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         if not self._host_ok():
+            self.close_connection = True
+            self._drain(MAX_BODY)
             self.send_error(403, "Forbidden host")
             return
         u = urlparse(self.path)
@@ -2555,19 +2618,12 @@ class Handler(SimpleHTTPRequestHandler):
             days = max(1, min(120, days))
             refresh = (q.get("refresh") or ["0"])[0] in ("1", "true")
             try:
-                _oc_repos = list(REPOS)
-                _oc_seen = {os.path.normcase(os.path.abspath(p)) for p in _oc_repos if isinstance(p, str) and p.strip()}
-                for _rp in _team_repo_paths():
-                    _k = os.path.normcase(os.path.abspath(_rp))
-                    if _k not in _oc_seen:
-                        _oc_seen.add(_k)
-                        _oc_repos.append(_rp)
                 self._json(200, outcomes.get(
                     days=days,
                     refresh=refresh,
                     claude_root=PROJECTS_ROOT,
                     agy_root=GEMINI_ROOT,
-                    repos=_oc_repos,
+                    repos=_outcomes_repo_paths(),
                     outcomes_cfg=getattr(CFG, "outcomes", None),
                     jira_issues=_cached_jira_issues(),
                 ))
@@ -2694,6 +2750,8 @@ class Handler(SimpleHTTPRequestHandler):
                     code, payload = extra_sess.detail(src, (q.get("id") or [""])[0])
                 else:
                     code, payload = agy_sess.detail(src, (q.get("id") or [""])[0])
+                if code == 200 and isinstance(payload, dict) and isinstance(payload.get("session"), dict):
+                    payload = dict(payload, session=_mask_session_row(payload["session"]))
             except Exception as e:  # noqa: BLE001
                 code, payload = 500, {"error": _error_text("Session detail", e)}
                 if (q.get("source") or ["claude"])[0] != "claude":
@@ -2801,6 +2859,8 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_HEAD(self):
         if not self._host_ok():
+            self.close_connection = True
+            self._drain(MAX_BODY)
             self.send_error(403, "Forbidden host")
             return
         if urlparse(self.path).path not in STATIC_ALLOW:
@@ -2932,7 +2992,8 @@ class Handler(SimpleHTTPRequestHandler):
                 n = max(1, min(TERM_AUDIT_MAX, n))
                 rows = mgr.audit.tail(n)
                 try:
-                    v = mgr.audit.verify()
+                    anc = getattr(mgr.audit, "anchor", None)
+                    v = mgr.audit.verify(anchor_value=anc.read()) if anc is not None else mgr.audit.verify()
                     ver = {"ok": bool(v.get("ok")),
                            "message": ("Audit chain verified (%d rows)." % int(v.get("rows") or 0)) if v.get("ok")
                            else "Audit chain check failed: " + _term_scrub(v.get("reason"))}
@@ -3314,6 +3375,8 @@ class Handler(SimpleHTTPRequestHandler):
     def _mutate(self, method):
         """Only the state, Jira, calendar, Toolbox-refresh, MCP-check and terminals endpoints accept POST/PUT/PATCH/DELETE. Everything else stays 405."""
         if not self._host_ok():
+            self.close_connection = True
+            self._drain(MAX_BODY)
             self.send_error(403, "Forbidden host")
             return
         path = urlparse(self.path).path.rstrip("/")
@@ -3372,6 +3435,8 @@ class Handler(SimpleHTTPRequestHandler):
         elif len(parts) == 4 and parts[:3] == ["", "api", "calendars"] and method in ("PATCH", "DELETE") and CAL_ID.match(parts[3]):
             route = ("patch" if method == "PATCH" else "delete", parts[3])
         if route is None:
+            self.close_connection = True
+            self._drain(MAX_BODY)
             self.send_error(405)
             return
         self.close_connection = True
@@ -3403,6 +3468,7 @@ class Handler(SimpleHTTPRequestHandler):
         body = {}
         if n:
             if not (self.headers.get("Content-Type") or "").lower().startswith("application/json"):
+                self._drain(MAX_BODY)
                 self._json(415, {"error": "bad_request", "message": "Send JSON."})
                 return
             try:
@@ -3434,25 +3500,33 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             if kind == "watched_add":
                 t = str(body.get("target") or "").strip()
-                if not _classify_watched_target(t):
+                t_kind = _classify_watched_target(t)
+                if not t_kind:
                     self._json(400, {"error": "bad_request", "message": "Enter an existing local folder/git repo path or a GitHub URL / owner/repo."})
                     return
-                cur = _load_watched_repos()
-                _save_watched_repos(cur + [t])
+                if t_kind in ("local_repo", "folder") and t.startswith("~"):
+                    t = os.path.expanduser(t)
+                with _watched_lock:
+                    cur = _load_watched_repos()
+                    _save_watched_repos(cur + [t])
                 _unignore_for_explicit(t)  # explicit watch wins over the ignore list
                 _bust_repo_caches()
                 self._json(200, _watched_repos_public())
                 return
             if kind == "watched_preview":
+                tid = str(body.get("id") or "").strip().lower()
                 t = str(body.get("path") or "").strip()
-                if _classify_watched_target(t) not in ("folder", "local_repo"):
+                if tid and not t:
+                    t = next((x for x in _load_watched_repos() if _watched_repo_id(x) == tid), "")
+                local = _resolve_watched_local_path(t)
+                if not local:
                     self._json(400, {"error": "bad_request", "message": "Enter an existing local folder path."})
                     return
                 if not _preview_lock.acquire(blocking=False):  # one preview at a time: each walks a whole folder tree
                     self._json(429, {"error": "busy", "message": "A folder preview is already running. Try again in a moment."})
                     return
                 try:
-                    res = _preview_folder(t)
+                    res = _preview_folder(local)
                 finally:
                     _preview_lock.release()
                 self._json(200, res)
@@ -3499,9 +3573,28 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(200, _watched_repos_public())
                 return
             if kind == "watched_del":
+                tid = str(body.get("id") or "").strip().lower()
                 t = str(body.get("target") or "").strip()
-                cur = [x for x in _load_watched_repos() if x.lower() != t.lower()]
-                _save_watched_repos(cur)
+                t_low = t.lower()
+                t_fwd = t.replace("\\", "/").lower()
+                t_id = _watched_repo_id(t) if t else ""
+
+                def _keep(stored):
+                    if tid and _watched_repo_id(stored) == tid:
+                        return False
+                    if t:
+                        if stored.lower() == t_low:
+                            return False
+                        masked = brain_rag.mask_home_path(stored)
+                        if masked.lower() == t_low or masked.replace("\\", "/").lower() == t_fwd:
+                            return False
+                        if _watched_repo_id(stored) == t_id:
+                            return False
+                    return True
+
+                with _watched_lock:
+                    cur = [x for x in _load_watched_repos() if _keep(x)]
+                    _save_watched_repos(cur)
                 _bust_repo_caches()
                 self._json(200, _watched_repos_public())
                 return
@@ -3519,10 +3612,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if (isinstance(target, str) and pathcheck.is_safe_local_path(target)
                             and os.path.isdir(target.strip())):
                         tp = os.path.normpath(target.strip())
-                        if tp not in REPOS and tp not in _insights_extra_repos:
-                            _insights_extra_repos.append(tp)
-                            del _insights_extra_repos[:-INSIGHTS_EXTRA_REPOS_CAP]  # keep the newest 20
-                            _live_invalidate()
+                        with _extra_repos_lock:
+                            if tp not in REPOS and tp not in _insights_extra_repos:
+                                _insights_extra_repos.append(tp)
+                                del _insights_extra_repos[:-INSIGHTS_EXTRA_REPOS_CAP]  # keep the newest 20
+                                _live_invalidate()
                     self._json(200, res)
                 except repo_insights.RepoInsightsError as e:
                     started = e.code not in ("bad_request", "not_found")  # refused while resolving the target
@@ -3702,11 +3796,28 @@ def log(msg):
 
 class DockServer(ThreadingHTTPServer):
     allow_reuse_address = False  # on Windows SO_REUSEADDR lets a second copy bind the same port, so a double start would not be detected
+    daemon_threads = True
+
+
+def _outcomes_repo_paths():
+    """Exact repo list used by GET /api/sessions/outcomes (shared by startup warmup so cache keys match)."""
+    out = list(REPOS)
+    seen = {os.path.normcase(os.path.abspath(p)) for p in out if isinstance(p, str) and p.strip()}
+    for rp in _team_repo_paths():
+        k = os.path.normcase(os.path.abspath(rp))
+        if k not in seen:
+            seen.add(k)
+            out.append(rp)
+    return out
+
+
+def _auto_repos_enabled():
+    return str(config.env("AUTO_REPOS") or "").strip().lower() not in ("0", "false", "off", "no")
 
 
 def main():
     """Start Paneboard (what `python serve.py` did). Blocks until Ctrl+C or SIGTERM."""
-    if config.env("AUTO_REPOS") != "0":
+    if _auto_repos_enabled():
         try:
             discovered_repos = auto_discover_local_repos(
                 REPOS, claude_root=PROJECTS_ROOT, agy_root=GEMINI_ROOT
@@ -3723,15 +3834,17 @@ def main():
         srv = DockServer((HOST, PORT), Handler)
     except OSError:
         log("port %d is already in use; Paneboard is probably already running. Exiting." % PORT)
-        sys.exit(0)
+        sys.exit(1)
     def _warm_outcomes_and_impact():
         try:
-            # Warm default 7d outcomes + impact first so initial #/sessions, #/tasks, and #/insights loads are instant
+            # Warm default 7d outcomes + impact with the exact same repo lists do_GET uses so cache keys hit.
+            team_repos = _team_repo_paths()
+            oc_repos = _outcomes_repo_paths()
             outcomes.get(
                 days=session_outcomes.DEFAULT_DAYS,
                 claude_root=PROJECTS_ROOT,
                 agy_root=GEMINI_ROOT,
-                repos=REPOS,
+                repos=oc_repos,
                 outcomes_cfg=getattr(CFG, "outcomes", None),
                 jira_issues=_cached_jira_issues(),
             )
@@ -3739,7 +3852,7 @@ def main():
                 days=impact_summary.DEFAULT_DAYS,
                 claude_root=PROJECTS_ROOT,
                 agy_root=GEMINI_ROOT,
-                repos=REPOS,
+                repos=team_repos,
                 outcomes_cfg=getattr(CFG, "outcomes", None),
                 jira_issues=_cached_jira_issues(),
                 token_eff=token_eff,

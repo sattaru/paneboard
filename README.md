@@ -27,15 +27,16 @@ Hash routes, for example `#/home`. "Server" means the page needs the local serve
 | Page | What it does | Needs |
 | --- | --- | --- |
 | Home | Responsive KPI chips, focus timer, task list, up next, project/team summary, and first-run Onboarding card with zero-config `discoveredRepos` | static (live cards & onboarding need server) |
+| Live | Real-time canvas map of active AI sessions, repos/worktrees, and external/managed terminals across 6 interactive scenes (Orbital, Harbor, Neural Synapse, Metro, Radar, Hub & Spokes), with side-panel details, commit stream, and reply box (`#/live`) | server |
 | Tasks | **Owner Review Queue** (tracks Jira stories + ad-hoc Claude/`agy` sessions with full cause/problem statements, commit SHAs, `Dev ✓ / Prod ⏳`, `Open` / `Pending` / `Closed` owner status & 1-click *Add to My Tasks*) plus manual task list | static for manual tasks; server for Owner Review Queue |
 | Calendar | Month grid and day agenda; optional read-only Google or Outlook feeds via secret iCal link | static for own events; server for feeds |
 | Projects | Projects with progress, a five-column task board, weekly pace and finish forecast, read-only agent session cards | static |
-| Insights | **Leadership Wins & Delivered Value** (**Top 10 Business Impacts** in plain English, **Approx. AI Build Cost**, **Generate AI Summary** via local Claude Code, `llm` or Ollama, 5 business categories, tokens ROI & 1-click **Copy Leadership Update** in Executive or Engineering detail), usage, token efficiency, optional token-only daily/weekly budgets, and **Pause new launches** toggle | server |
+| Insights | **Leadership Wins & Delivered Value** (**Top 10 Business Impacts** in plain English, **Approx. AI Build Cost**, **Generate AI Summary** via local Claude Code, `llm` or Ollama, 5 business categories, tokens ROI & 1-click **Copy Leadership Update** in Executive or Engineering detail), on-demand **Repo Analyzer**, usage, token efficiency, optional token-only daily/weekly budgets, and **Pause new launches** toggle | server |
 | Team | **Team & TPM Insights** for Engineering Managers & TPMs: assigned manual tasks, linked Jira issues, cross-repo commit delivery stages (`Shipped to prod` / `In dev` / `Pending`), and contributor insights (`GET /api/team/insights`) | static for manual team/tasks; server for live Team & TPM Insights |
-| Settings | Pinned in sidebar footer: name, 6-shade theme picker, focus length, calendar and Jira setup, **Safety & Audit** panel (persistent kill switch & audit tail), reset | static (integrations & safety panel need server) |
+| Settings | Pinned in sidebar footer: name, 6-shade theme picker, focus length, **Brain / Knowledge Vault** (read-only Obsidian/Markdown search), watched repos & ignore list, calendar and Jira setup, **Safety & Audit** panel (persistent kill switch & audit tail), reset | static (integrations, Brain & safety panel need server) |
 | Open items | Unchecked boxes in your Obsidian vault, Claude memory notes, dirty or unpushed git worktrees | server |
 | My work | Jira issues assigned to you (read-only) | server |
-| Sessions | Read-only viewer for Claude Code and `agy` transcripts, **Outcomes tracker** (prompt → commits → dev/prod status), and **Resume in Terminal** | server |
+| Sessions | Read-only viewer for Claude Code, `agy`, Codex, Cursor, and Grok Build transcripts, **Outcomes tracker** (prompt → commits → dev/prod status), and **Resume in Terminal** | server |
 | Toolbox | Suggested Claude, Gemini and `agy` add-ons: links and commands to copy, never installed for you | server |
 | Favourites | GitHub profile, favourite repos and tools, **Launch groups** (multi-pane presets), and **Pinned commands** | static (launches & GitHub refresh need server) |
 | MCP | Read-only list of MCP servers your tools are set up with, security/pinning flags, masked secrets, plus copyable snippets | server |
@@ -129,8 +130,8 @@ Secrets (calendar iCal links, Jira token): on Windows they are encrypted with DP
 
 What leaves your machine:
 
-- A Google Fonts stylesheet request (Manrope). It falls back to system fonts if blocked.
-- Optional: the Favourites and Toolbox "refresh" buttons call the GitHub API when you press them.
+- A Google Fonts stylesheet request (Manrope and JetBrains Mono). It falls back to system fonts if blocked.
+- Optional: the Favourites and Toolbox "refresh" buttons call the GitHub API when you press them (and on-demand Repo Analyzer can query GitHub via local `gh` CLI when installed).
 - Optional: calendar feeds (Google or Outlook hosts only) and Jira (`<site>.atlassian.net` only), once you configure them.
 
 Nothing else is sent anywhere. Full detail: [docs/security.md](docs/security.md) and [SECURITY.md](SECURITY.md).

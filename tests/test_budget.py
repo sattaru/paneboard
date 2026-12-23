@@ -2,6 +2,7 @@
 
 Run: python -I -m unittest tests.test_budget. Stdlib only. Ephemeral port, temp data dir, no real logs read.
 """
+import atexit
 import http.client
 import json
 import os
@@ -18,6 +19,7 @@ from types import SimpleNamespace
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 _tmp = tempfile.mkdtemp(prefix="paneboard-budget-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("PANEBOARD_DATA_DIR", _tmp)
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "d.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_tmp, "c.local.json"))

@@ -1,4 +1,5 @@
 """Run: python -m unittest discover -s tests -v   (from the Paneboard folder). Synthetic fixtures only, no real transcripts."""
+import atexit
 import builtins
 import json
 import os
@@ -15,7 +16,10 @@ from paneboard import agy_insights as ai  # noqa: E402
 from paneboard import agy_sessions as ags  # noqa: E402
 sys.path.insert(0, os.path.join(HERE, "tests"))
 import test_ics  # noqa: E402,F401  sets the DOCK_* test env BEFORE serve is first imported (serve reads it at import time)
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 from paneboard import server as serve  # noqa: E402
 
 CANARY = "CANARY-5d1b77-tool-output-do-not-leak"

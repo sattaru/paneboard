@@ -18,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 from . import ics
+from . import io_util
 from . import pathcheck
 
 TTL = 15 * 60          # per-feed cache lifetime
@@ -338,16 +339,9 @@ class Store:
 
     def _save_desktop_cache(self, fid, evs, synced_at):
         try:
-            os.makedirs(self._ics_dir(), exist_ok=True)
             dest = self._desktop_cache_path(fid)
-            tmp = dest + ".tmp"
             data = json.dumps({"syncedAt": float(synced_at or 0), "events": evs}).encode("utf-8")
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            try:
-                os.write(fd, data)
-            finally:
-                os.close(fd)
-            os.replace(tmp, dest)
+            io_util.atomic_write_bytes(dest, data, mode=0o600, fsync=False)
         except OSError:
             pass
 
@@ -430,26 +424,23 @@ class Store:
         return f.get("url", "")
 
     def storage(self):
-        enc = bool(self.crypto.available()) and not any(f.get("url") for f in self.feeds)
+        with self.lock:
+            enc = bool(self.crypto.available()) and not any(f.get("url") for f in self.feeds)
+            ign_ts, ign_val = self._ign
         t = time.time()
-        if t - self._ign[0] > 30:
-            self._ign = (t, self._git_ignored())
+        if t - ign_ts > 30:
+            ign_val = self._git_ignored()
+            with self.lock:
+                self._ign = (t, ign_val)
         return {"encrypted": enc, "method": self.crypto.method if enc else "none", "file": "calendars.local.json",
-                "gitignored": self._ign[1]}
+                "gitignored": ign_val}
 
     def _git_ignored(self):
         return git_ignored(self.path)
 
     def _save(self):
-        tmp = self.path + ".tmp"
         data = json.dumps({"feeds": self.feeds}, indent=2).encode("utf-8")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, self.path)
+        io_util.atomic_write_bytes(self.path, data, mode=0o600, fsync=True)
 
     # ----------------------------------------------------------------- views
     def _st(self, fid):
@@ -539,17 +530,13 @@ class Store:
                     raw_bytes = ics_text.encode("utf-8")
                     if len(raw_bytes) > MAX_ICS_UPLOAD:
                         raise ics.FeedError("too_large", "That .ics file is larger than 2 MB.")
-                    # Validate ICS parses before persisting
+                    # Validate ICS looks like a VCALENDAR and parses before persisting
+                    if "BEGIN:VCALENDAR" not in ics_text.upper():
+                        raise ics.FeedError("bad_ics", "That does not look like a valid .ics calendar file.")
                     ics.parse_ics(ics_text)
                     ics_dir = self._ics_dir()
-                    os.makedirs(ics_dir, exist_ok=True)
                     dest = os.path.join(ics_dir, fid + ".ics")
-                    fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-                    try:
-                        os.write(fd, raw_bytes)
-                        os.fsync(fd)
-                    finally:
-                        os.close(fd)
+                    io_util.atomic_write_bytes(dest, raw_bytes, mode=0o600, fsync=True)
                     f["filePath"] = dest
                     f["managed"] = True
                 else:
@@ -693,16 +680,23 @@ class Store:
 
     def _ensure(self, fid):
         """Stale-while-revalidate for one feed."""
+        do_sync = False
+        do_bg = False
         with self.lock:
             f = self._find(fid)
             ttl = DESKTOP_TTL if (f is not None and self._feed_kind(f) == "local_desktop") else TTL
-        st = self._st(fid)
-        age = self.now() - st["at"]
-        if st["events"] is None:
-            if self.now() - st["errAt"] >= ERR_RETRY or not st["errAt"]:
-                self.refresh_one(fid)
-        elif age >= ttl and not st["building"]:
-            st["building"] = True
+            st = self._st(fid)
+            now_t = self.now()
+            age = now_t - st["at"]
+            if st["events"] is None:
+                if now_t - st["errAt"] >= ERR_RETRY or not st["errAt"]:
+                    do_sync = True
+            elif age >= ttl and not st["building"]:
+                st["building"] = True
+                do_bg = True
+        if do_sync:
+            self.refresh_one(fid)
+        elif do_bg:
             threading.Thread(target=self.refresh_one, args=(fid,), daemon=True).start()
 
     def events(self, frm, to):

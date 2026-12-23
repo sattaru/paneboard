@@ -1700,6 +1700,9 @@ class LiveFeed:
             "contributors": contributors,
             "_path": "",
         }
+        if len(cache) >= 64:
+            for old in list(cache)[:16]:
+                cache.pop(old, None)
         cache[slug] = (now, rec)
         return rec
 
@@ -1782,6 +1785,7 @@ class LiveFeed:
         skipped = [0]  # repos inside a folder dropped by the ignore list (the folder is not a project then)
 
         walked = set()  # checkouts found by walking inside a folder (only these can be hidden by the ignore list)
+        explicit_roots = set()  # depth-0 targets explicitly watched (never ignorable even if also under a watched parent)
 
         def _walk_repos(root, budget):
             """Breadth-first: repos at depth 1 are found before descending; never enter a repo; each folder has its own time slice."""
@@ -1822,22 +1826,27 @@ class LiveFeed:
             inside = len(local_paths) - before
             if not root_git and inside == 0 and skipped[0] == skipped_before and not truncated:  # a cut-off walk proves nothing
                 local_paths.append(root)  # no repo inside: the folder itself is the project (a non-git project)
+                explicit_roots.add(os.path.normpath(root))
             if root_git and len(local_paths) < REPO_SCAN_CAP and (inside == 0 or (inside < 2 and os.path.isfile(os.path.join(root, ".git", "HEAD")))):
                 local_paths.append(root)  # inside 2+ means a workspace folder, not a project
+                explicit_roots.add(os.path.normpath(root))
 
-        n_dirs = sum(1 for t in raw_targets if isinstance(t, str) and t.strip() and os.path.isdir(t.strip()))
+        def _safe_dir(p):
+            return pathcheck.is_safe_local_path(p) and os.path.isdir(p)
+
+        n_dirs = sum(1 for t in raw_targets if isinstance(t, str) and t.strip() and _safe_dir(t.strip()))
         slice_s = max(REPO_SCAN_MIN_SLICE, REPO_SCAN_BUDGET / max(1, n_dirs))
         for t in raw_targets:
             if not isinstance(t, str) or not t.strip():
                 continue
             s = t.strip()
             m = gh_url_re.match(s) or gh_slug_re.match(s)
-            if m and not os.path.isdir(s):
+            if m and not _safe_dir(s):
                 slug = m.group(1).removesuffix(".git")
                 if slug not in gh_slugs:
                     gh_slugs.append(slug)
                 continue
-            if os.path.isdir(s):
+            if _safe_dir(s):
                 _walk_repos(s, slice_s)
         seen = set()
         norms = []
@@ -1954,7 +1963,7 @@ class LiveFeed:
         for g in groups:
             rec = _merge_checkouts(g, by_path, self.safe_text)
             if rec:
-                rec["ignorable"] = bool(g["checkouts"]) and all(c in walked for c in g["checkouts"])
+                rec["ignorable"] = bool(g["checkouts"]) and all(c in walked and c not in explicit_roots for c in g["checkouts"])
                 out.append(rec)
                 if g["kind"] == "origin":
                     origin_rec[g["key"]] = rec
@@ -1982,6 +1991,13 @@ class LiveFeed:
         c = self._cache.get(path)
         if not c or c[:2] != (st.st_size, st.st_mtime_ns):
             c = (st.st_size, st.st_mtime_ns, parse_agy_tail(path, st.st_size))
+            self._cache[path] = c
+        return c[2]
+
+    def _parse_extra(self, path, st):
+        c = self._cache.get(path)
+        if not c or c[:2] != (st.st_size, st.st_mtime_ns):
+            c = (st.st_size, st.st_mtime_ns, parse_extra_tail(path) or {})
             self._cache[path] = c
         return c[2]
 
@@ -2035,7 +2051,7 @@ class LiveFeed:
         found.sort(key=lambda x: -x[0])
         return found[:MAX_SESSIONS]
 
-    def _subagents(self, pdir, sid, now):
+    def _subagents(self, pdir, sid, now, live_paths=None):
         """(running count, parsed tails) for subagent files written in the last few minutes."""
         running, parsed = 0, []
         try:
@@ -2048,6 +2064,8 @@ class LiveFeed:
             try:
                 st = os.stat(e.path)
                 if now - st.st_mtime <= 300:
+                    if live_paths is not None:
+                        live_paths.add(e.path)
                     parsed.append(self._parse(e.path, st))
                     running += now - st.st_mtime <= WORKING_SECS
             except OSError:
@@ -2078,7 +2096,7 @@ class LiveFeed:
                 live_paths.add(path)
                 try:
                     info = self._parse(path, st)
-                    subs, sub_info = self._subagents(pdir, sid, now)
+                    subs, sub_info = self._subagents(pdir, sid, now, live_paths=live_paths)
                 except Exception:  # noqa: BLE001  one bad file must not blank the page
                     errors += 1
                     continue
@@ -2213,7 +2231,11 @@ class LiveFeed:
                         except Exception:  # noqa: BLE001
                             tp, errors = "", errors + 1
                         if tp and os.path.isfile(tp):
-                            info = parse_extra_tail(tp) or {}
+                            try:
+                                live_paths.add(tp)
+                                info = self._parse_extra(tp, os.stat(tp))
+                            except OSError:
+                                info = {}
                     if info.get("last"):
                         st = status_of(age, info)
                         qs, sugs = extract_questions(info, self.safe_text)
@@ -2310,7 +2332,7 @@ class LiveFeed:
                         "workGuess": guess,
                         "workTree": self.safe_text(str(e.get("workTree") or ""), 60),
                     })
-            self._cache = {p: c for p, c in self._cache.items() if p in live_paths or "subagents" in p}
+            self._cache = {p: c for p, c in self._cache.items() if p in live_paths}
             replies = {}
             if self.reply_states:
                 try:

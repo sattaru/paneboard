@@ -376,7 +376,8 @@ class AuditLogTests(unittest.TestCase):
         with self.assertRaises(safety.AuditError):
             a.write("rm", "s")
         blocker = os.path.join(self.dir, "file")
-        open(blocker, "w").close()
+        with open(blocker, "w", encoding="utf-8"):
+            pass
         bad = safety.AuditLog(os.path.join(blocker, "audit.jsonl"))  # parent is a file
         with self.assertRaises(safety.AuditError):
             bad.write("send", "s", text="x", level="ok")
@@ -386,7 +387,8 @@ class AuditLogTests(unittest.TestCase):
         secrets_ = ["ghp_" + "Z" * 32, "sk-proj-" + "q" * 30, "AKIA" + "QWERTYUIOPASDFGH"]
         a.write("send", "bash-1", text="export GITHUB_TOKEN=%s && use %s %s" % tuple(secrets_), level="ok",
                 note="token=" + secrets_[0])
-        raw = open(self.path, encoding="utf-8").read()
+        with open(self.path, encoding="utf-8") as fh:
+            raw = fh.read()
         for s in secrets_:
             self.assertNotIn(s, raw)
         self.assertIn("[REDACTED]", raw)

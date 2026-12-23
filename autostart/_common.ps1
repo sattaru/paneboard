@@ -8,14 +8,14 @@ function Get-StartupFolder([string]$TargetFolder) {
     return [Environment]::GetFolderPath('Startup')
 }
 
-function Resolve-DockPython([string]$PythonPath) {
+function Resolve-DockPython([string]$PythonPath, [int]$Port = 8765) {
     $WhatIfPreference = $false  # module auto-loading must not print WhatIf noise
-    # Prefer the Python that currently runs serve.py (owner of the listener on 127.0.0.1:8765), else the first python on PATH.
+    # Prefer the Python that currently runs serve.py (owner of the listener on 127.0.0.1:$Port), else the first python on PATH.
     $exe = $null
     if ($PythonPath) { $exe = $PythonPath }
     if (-not $exe) {
         try {
-            $line = (netstat -ano -p TCP | Select-String -Pattern '127\.0\.0\.1:8765\s+\S+\s+LISTENING\s+(\d+)' | Select-Object -First 1)
+            $line = (netstat -ano -p TCP | Select-String -Pattern ('127\.0\.0\.1:' + $Port + '\s+\S+\s+LISTENING\s+(\d+)') | Select-Object -First 1)
             if ($line) {
                 $procId = [int]$line.Matches[0].Groups[1].Value
                 $p = Get-Process -Id $procId -ErrorAction Stop
@@ -33,7 +33,7 @@ function Resolve-DockPython([string]$PythonPath) {
     if (Test-Path -LiteralPath $w) { return @{ Target = $w; Args = ('"{0}"' -f $script:ServePy); Hidden = $true; Python = $exe } }
     # No pythonw.exe: run python.exe through a hidden PowerShell window.
     $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $a = '-NoProfile -WindowStyle Hidden -Command "& ''{0}'' ''{1}''"' -f $exe, $script:ServePy
+    $a = '-NoProfile -WindowStyle Hidden -Command "& ''{0}'' ''{1}''"' -f $exe.Replace("'", "''"), $script:ServePy.Replace("'", "''")
     return @{ Target = $ps; Args = $a; Hidden = $false; Python = $exe }
 }
 
@@ -53,9 +53,9 @@ function Show-DockShortcut($o) {
     Write-Host ('  Window style:      {0} (7 = minimized, no window for pythonw)' -f $o.WindowStyle)
 }
 
-function Test-DockPort {
+function Test-DockPort([int]$Port = 8765) {
     try {
-        $r = Invoke-WebRequest -Uri 'http://127.0.0.1:8765/index.html' -UseBasicParsing -TimeoutSec 3
+        $r = Invoke-WebRequest -Uri ('http://127.0.0.1:{0}/index.html' -f $Port) -UseBasicParsing -TimeoutSec 3
         return ($r.StatusCode -eq 200)
     } catch { return $false }
 }

@@ -4,15 +4,23 @@ worktree output redaction, error-text scrubbing, ics client hardening and kill-s
 Every fake secret is built from split pieces so the repository secret scan stays clean. Names and emails are
 NOT secrets and must stay readable.
 """
+import atexit
 import os
 import shutil
+import sys
 import tempfile
 import time
 import unittest
 import urllib.request
 from unittest import mock
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+_TMP_DATA = tempfile.mkdtemp(prefix="paneboard-test-data-")
+atexit.register(shutil.rmtree, _TMP_DATA, True)
+os.environ.setdefault("PANEBOARD_DATA_DIR", _TMP_DATA)
 from paneboard import ics, redact_patterns, safety  # noqa: E402
 from paneboard import server  # noqa: E402
 

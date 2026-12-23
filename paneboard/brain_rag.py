@@ -13,6 +13,7 @@ import os
 import re
 import threading
 
+from . import io_util
 from . import pathcheck
 from . import redact_patterns
 
@@ -42,6 +43,43 @@ _WIKILINK_RE = re.compile(r"\[\[([^\[\]\n|#]+?)(?:#[^\[\]\n|]*)?(?:\|([^\[\]\n]+
 _TAG_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_/-]{0,63}$")
 _HEX_COLOR_RE = re.compile(r"^[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?$")
 _WS_RE = re.compile(r"\s+")
+_HOME_PREFIX_RE = re.compile(
+    r"^(?:[A-Za-z]:)?[\\/](?:Users|home)[\\/][^\\/]+(?=[\\/]|$)|^/root(?=[\\/]|$)",
+    re.I,
+)
+_UNC_MASK_RE = re.compile(r"^(?:\\\\|//)[^\\/\s]+(?:[\\/][^\\/\s]+){0,2}")
+_MASK_CHAR = "\u2022"
+
+
+def _mask_unc(match):
+    sep = match.group(0)[0]
+    parts = [p for p in re.split(r"[\\/]", match.group(0)) if p]
+    return sep * 2 + sep.join([_MASK_CHAR] * len(parts))
+
+
+def mask_home_path(path, home=None):
+    """Mask the user's home directory prefix (and generic /Users/<x>, /home/<x>, C:\\Users\\<x>, /root, UNC host/share).
+
+    Preserves non-home local paths, URLs, and GitHub slugs untouched. Never touches the filesystem.
+    """
+    if not isinstance(path, str) or not path:
+        return path
+    if path.startswith(("http://", "https://", "git@", "ssh://")):
+        return path
+    out = path
+    h = os.path.expanduser("~") if home is None else home
+    if isinstance(h, str) and h and h != "~" and len(h) > 3:
+        h_clean = h.rstrip("\\/")
+        for variant in (h_clean, h_clean.replace("\\", "/"), h_clean.replace("/", "\\")):
+            if not variant:
+                continue
+            m = re.match(r"^" + re.escape(variant) + r"(?=[\\/]|$)", out, flags=re.I)
+            if m:
+                out = "~" + out[m.end():]
+                break
+    out = _UNC_MASK_RE.sub(_mask_unc, out)
+    out = _HOME_PREFIX_RE.sub("~", out)
+    return out
 
 
 class BrainVaultError(Exception):
@@ -365,31 +403,8 @@ class BrainVaultStore:
         return {"path": path.strip(), "label": label.strip()[:MAX_LABEL_LEN], "kind": kind}
 
     def _atomic_write_config(self, payload):
-        parent = os.path.dirname(os.path.abspath(self.config_path))
-        if parent:
-            os.makedirs(parent, exist_ok=True)
         raw = json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8")
-        tmp = "%s.%d.tmp" % (self.config_path, os.getpid())
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-        try:
-            os.write(fd, raw)
-            os.fsync(fd)
-        except Exception:
-            try:
-                os.close(fd)
-            except OSError:
-                pass
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            raise
-        os.close(fd)
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-        os.replace(tmp, self.config_path)
+        io_util.atomic_write_bytes(self.config_path, raw, mode=0o600, fsync=True)
 
     def _unconfigured_status(self):
         return {
@@ -464,12 +479,13 @@ class BrainVaultStore:
         if not cfg:
             return self._unconfigured_status()
         raw_path = cfg["path"]
-        label = cfg["label"] or os.path.basename(raw_path.rstrip("/\\")) or raw_path
+        shown_path = mask_home_path(raw_path)
+        label = cfg["label"] or os.path.basename(raw_path.rstrip("/\\")) or shown_path
         kind = cfg["kind"]
         if not os.path.isdir(raw_path):
             return {
                 "configured": True,
-                "path": raw_path,
+                "path": shown_path,
                 "label": label,
                 "kind": kind,
                 "exists": False,
@@ -513,7 +529,7 @@ class BrainVaultStore:
         ]
         return {
             "configured": True,
-            "path": raw_path,
+            "path": shown_path,
             "label": label,
             "kind": kind,
             "exists": True,

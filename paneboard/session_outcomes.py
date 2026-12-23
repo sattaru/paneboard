@@ -24,7 +24,9 @@ from urllib.parse import unquote, urlparse
 
 from . import agy_insights
 from . import agy_sessions
+from . import cache
 from . import config
+from . import git_util
 from . import redact_patterns
 
 UUID_RE = re.compile(r"^[0-9a-f-]{36}$")
@@ -119,13 +121,16 @@ def extract_jira_keys(*texts):
     return keys
 
 
-def _normalize_jira_issues(jira_issues):
+def normalize_jira_issues(jira_issues):
     """Accept a list of cached issue dicts (or {'items': [...]}) and return a clean list."""
     if isinstance(jira_issues, dict):
         jira_issues = jira_issues.get("items")
     if not isinstance(jira_issues, (list, tuple)):
         return []
     return [it for it in jira_issues if isinstance(it, dict) and isinstance(it.get("key"), str) and it["key"].strip()]
+
+
+_normalize_jira_issues = normalize_jira_issues
 
 
 def link_jira_issue(jira_keys, jira_index, safe_fn=None):
@@ -198,7 +203,7 @@ def _safe_text(s, n, safe_fn=None):
     return _clip(masked, n)
 
 
-def _iso(ts):
+def format_iso(ts):
     if ts is None:
         return ""
     try:
@@ -207,8 +212,12 @@ def _iso(ts):
         return ""
 
 
-def _git_iso(ts):
+def format_git_iso(ts):
     return datetime.fromtimestamp(float(ts), timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+_iso = format_iso
+_git_iso = format_git_iso
 
 
 def _parse_ts(v):
@@ -303,123 +312,21 @@ def repo_id_for(path):
 
 
 def _run_git(cwd, args, timeout=GIT_TIMEOUT):
-    """Strictly read-only git helper: --no-optional-locks, stdin=DEVNULL, UTF-8 replace, bounded timeout."""
-    cmd = ["git", "--no-optional-locks", "-C", cwd] + list(args)
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        p = subprocess.run(
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            **kw,
-        )
-        return p.returncode, p.stdout
-    except (OSError, subprocess.SubprocessError):
-        return -1, ""
+    """Strictly read-only git helper delegated to paneboard.git_util.run_git."""
+    return git_util.run_git(cwd, args, timeout=timeout)
 
 
 def _run_git_stdin(cwd, args, stdin_text, timeout=GIT_TIMEOUT):
-    """Strictly read-only git helper accepting bounded stdin text (e.g. cat-file --batch-check)."""
-    cmd = ["git", "--no-optional-locks", "-C", cwd] + list(args)
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        p = subprocess.run(
-            cmd,
-            input=stdin_text,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            **kw,
-        )
-        return p.returncode, p.stdout
-    except (OSError, subprocess.SubprocessError):
-        return -1, ""
+    """Strictly read-only git helper delegated to paneboard.git_util.run_git_stdin."""
+    return git_util.run_git_stdin(cwd, args, stdin_text, timeout=timeout)
 
 
 def _read_worktrees_from_common_dir(common_git_dir):
-    """Read linked worktree paths directly from <common_git_dir>/worktrees/*/gitdir (zero subprocesses)."""
-    paths = []
-    wt_root = os.path.join(common_git_dir, "worktrees")
-    try:
-        entries = os.listdir(wt_root)
-    except OSError:
-        return paths
-    for name in entries:
-        gd_file = os.path.join(wt_root, name, "gitdir")
-        try:
-            with open(gd_file, "r", encoding="utf-8", errors="replace") as fh:
-                raw = fh.readline().strip()
-        except OSError:
-            continue
-        if not raw:
-            continue
-        if not os.path.isabs(raw):
-            raw = os.path.normpath(os.path.join(wt_root, name, raw))
-        # gitdir points to <worktree>/.git
-        base = os.path.basename(raw.rstrip("/\\"))
-        wt = os.path.dirname(raw.rstrip("/\\")) if base == ".git" else raw
-        if wt:
-            paths.append(wt)
-    return paths
+    return git_util.read_worktrees_from_common_dir(common_git_dir)
 
 
 def _list_worktree_paths(repo_path):
-    """Return discovered worktree paths for repo_path (read-only), or [] on failure.
-
-    Fast path: read .git/worktrees/*/gitdir (and linked worktree .git files via commondir)
-    directly in pure Python to avoid spawning git per repo. Falls back to git only if needed.
-    """
-    if not repo_path or not os.path.isdir(repo_path):
-        return []
-    git_entry = os.path.join(repo_path, ".git")
-    if os.path.isdir(git_entry):
-        return _read_worktrees_from_common_dir(git_entry)
-    if os.path.isfile(git_entry):
-        try:
-            with open(git_entry, "r", encoding="utf-8", errors="replace") as fh:
-                first = fh.readline().strip()
-            if first.lower().startswith("gitdir:"):
-                gd = first[7:].strip()
-                if gd and not os.path.isabs(gd):
-                    gd = os.path.normpath(os.path.join(repo_path, gd))
-                common = gd
-                cfile = os.path.join(gd, "commondir")
-                if os.path.isfile(cfile):
-                    with open(cfile, "r", encoding="utf-8", errors="replace") as cfh:
-                        crel = cfh.readline().strip()
-                    if crel:
-                        common = crel if os.path.isabs(crel) else os.path.normpath(os.path.join(gd, crel))
-                paths = []
-                if os.path.basename(common.rstrip("/\\")) == ".git":
-                    main_wt = os.path.dirname(common.rstrip("/\\"))
-                    if main_wt:
-                        paths.append(main_wt)
-                paths.extend(_read_worktrees_from_common_dir(common))
-                return paths
-        except OSError:
-            pass
-    rc, out = _run_git(repo_path, ["worktree", "list", "--porcelain"])
-    if rc != 0:
-        return []
-    paths = []
-    for line in out.splitlines():
-        if line.startswith("worktree "):
-            wt = line[len("worktree "):].strip()
-            if wt:
-                paths.append(wt)
-    return paths
+    return git_util.list_worktree_paths(repo_path, timeout=GIT_TIMEOUT)
 
 
 class _RepoEntry:
@@ -1119,7 +1026,7 @@ def parse_agy_session(path, source, cid, st, hist_rows=()):
     }
 
 
-class _RepoGitInspector:
+class RepoGitInspector:
     """Per-scan read-only git cache for one configured repository."""
 
     def __init__(self, repo_path, repo_name, outcomes_cfg, safe_fn=None, scan_cutoff=None):
@@ -1174,7 +1081,7 @@ class _RepoGitInspector:
                 self._is_git = rc == 0
         return self._is_git
 
-    def _ensure_refs(self):
+    def ensure_refs(self):
         if self._refs_loaded:
             return
         self._refs_loaded = True
@@ -1226,8 +1133,21 @@ class _RepoGitInspector:
                         dest.append(ref)
                         self._ref_tips[ref] = tip
 
+    _ensure_refs = ensure_refs
+
+    def log_refs(self):
+        """Return deduplicated ref list (HEAD + configured prod/dev refs) for bounded git log scans."""
+        self.ensure_refs()
+        refs = []
+        seen = set()
+        for ref in ["HEAD"] + list(self.prod_refs) + list(self.dev_refs):
+            if ref and ref not in seen:
+                seen.add(ref)
+                refs.append(ref)
+        return refs
+
     @staticmethod
-    def _parse_decorations(raw):
+    def parse_decorations(raw):
         """Parse git log %D ref decorations into clean branch names."""
         if not raw:
             return []
@@ -1252,6 +1172,17 @@ class _RepoGitInspector:
             if len(branches) >= MAX_BRANCHES_PER_COMMIT:
                 break
         return branches
+
+    _parse_decorations = parse_decorations
+
+    def record_commit_metadata(self, full_sha, commit_ts=None, raw_decorations=None):
+        """Record commit timestamp and optional %D decorations so resolve_commit avoids extra git calls."""
+        if commit_ts is not None:
+            self._commit_ts[full_sha] = float(commit_ts)
+        if raw_decorations:
+            decs = self.parse_decorations(raw_decorations)
+            if decs:
+                self._commit_decorations[full_sha] = decs
 
     def _ensure_ancestry_sets(self):
         """Batch-load recent commit SHA sets for prod/dev refs in O(unique tips) git calls instead of O(commits)."""
@@ -1659,6 +1590,9 @@ class _RepoGitInspector:
         return count
 
 
+_RepoGitInspector = RepoGitInspector
+
+
 def _aggregate_commits_resolution(commits, matched_refs):
     """Conservative session-level resolution from commit resolutions.
 
@@ -1893,13 +1827,14 @@ class SessionOutcomes:
         self.safe_text = safe_text
         self.ttl = ttl
         self.item_cap = item_cap
-        self._lock = threading.Lock()
-        self._resp_cache = {}   # cache_key -> (ts, payload)
+        self._ttl_cache = cache.TTLCache(ttl=ttl, max_entries=16)
+        self._lock = self._ttl_cache.lock
+        self._resp_cache = self._ttl_cache.entries   # cache_key -> (ts, payload)
         self._parse_cache = {}  # path -> (size, mtime_ns, extra_key, parsed_dict)
-        self._last_inspectors = None  # (ts, cutoff, cfg_key, {repo_id: _RepoGitInspector})
+        self._last_inspectors = None  # (ts, cutoff, cfg_key, {repo_id: RepoGitInspector})
 
-    def _get_cached_inspectors(self, cutoff, outcomes_cfg):
-        """Return reusable {repo_id: _RepoGitInspector} from the most recent scan if still fresh and covers cutoff."""
+    def get_cached_inspectors(self, cutoff, outcomes_cfg):
+        """Return reusable {repo_id: RepoGitInspector} from the most recent scan if still fresh and covers cutoff."""
         snap = self._last_inspectors
         if not snap:
             return {}
@@ -1913,6 +1848,8 @@ class SessionOutcomes:
         if (time.time() - ts) > max(float(self.ttl), 30.0):
             return {}
         return dict(by_rid)
+
+    _get_cached_inspectors = get_cached_inspectors
 
     def _discover_claude(self, claude_root, cutoff):
         rows = []
@@ -2078,7 +2015,7 @@ class SessionOutcomes:
         def get_inspector(entry):
             insp = inspectors.get(entry.repo_path)
             if insp is None:
-                insp = _RepoGitInspector(entry.repo_path, entry.name, ocfg, safe_fn=self.safe_text, scan_cutoff=cutoff)
+                insp = RepoGitInspector(entry.repo_path, entry.name, ocfg, safe_fn=self.safe_text, scan_cutoff=cutoff)
                 inspectors[entry.repo_path] = insp
             return insp
 
@@ -2344,19 +2281,15 @@ class SessionOutcomes:
         base_key = (c_root, a_root, id(e_sess) if e_sess is not None else 0, tuple(repo_list), cfg_key, jira_fp)
         key = (days,) + base_key
 
-        with self._lock:
-            now_ts = time.time()
-            hit = self._resp_cache.get(key)
-            if not refresh and hit and (now_ts - hit[0]) < self.ttl:
-                return hit[1]
-            if not refresh:
-                sliced = self._slice_cached_superset(days, base_key, now_ts)
-                if sliced is not None:
-                    if len(self._resp_cache) > 16:
-                        self._resp_cache.clear()
-                    self._resp_cache[key] = (now_ts, sliced)
-                    return sliced
-            data = self.scan(
+        def _fallback(_entries, now_ts, _eff_ttl):
+            sliced = self._slice_cached_superset(days, base_key, now_ts)
+            if sliced is not None:
+                return True, sliced
+            return False, None
+
+        return self._ttl_cache.get_or_compute(
+            key,
+            lambda: self.scan(
                 days=days,
                 claude_root=c_root,
                 agy_root=a_root,
@@ -2364,8 +2297,8 @@ class SessionOutcomes:
                 outcomes_cfg=ocfg,
                 jira_issues=jira_list,
                 extra_sessions=e_sess,
-            )
-            if len(self._resp_cache) > 16:
-                self._resp_cache.clear()
-            self._resp_cache[key] = (time.time(), data)
-            return data
+            ),
+            refresh=refresh,
+            ttl=self.ttl,
+            fallback_lookup=_fallback,
+        )

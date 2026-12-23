@@ -20,10 +20,10 @@ A fixed list, with no folder crawling. User-scope files are read always. Project
 | Cursor | `~/.cursor/mcp.json` | `.cursor/mcp.json` |
 | VS Code | `Code/User/mcp.json` in the per-OS user folder | `.vscode/mcp.json` |
 | Gemini CLI | `~/.gemini/settings.json` | `.gemini/settings.json` |
-| Codex | `~/.codex/config.toml` | `.codex/config.toml` |
+| Codex | `~/.codex/config.toml` *(requires Python 3.11+)* | `.codex/config.toml` *(requires Python 3.11+)* |
 | Windsurf | `~/.codeium/windsurf/mcp_config.json` | none |
 
-Each file is parsed on its own. A file that cannot be parsed is listed with a short reason and does not hide the others. Files over 2 MB are skipped. With no repos configured, only user-scope files are read.
+Each file is parsed on its own. A file that cannot be parsed is listed with a short reason and does not hide the others. Files over 2 MB are skipped. With no repos configured, only user-scope files are read. Codex TOML files (`config.toml`) are parsed with the Python 3.11+ standard-library `tomllib` module; on Python 3.9–3.10 they are listed with a `needs Python 3.11` notice while all JSON-based clients continue to work normally.
 
 ## What is shown and what is masked
 
@@ -58,4 +58,5 @@ GET routes refuse requests whose Origin is not this server, or whose `Sec-Fetch-
 - The client list and file locations are fixed in code. A client that moves its config file is missed until Paneboard is updated.
 - Per-OS file locations (for example packaged Claude Desktop folders) were written from documentation and are only checked on Windows here.
 - Masking can hide useful arguments.
+- Codex `config.toml` scanning requires Python 3.11 or newer (stdlib `tomllib`). Older Python versions (3.9–3.10) report a notice instead of parsing TOML files.
 - The scan shows what is configured, not whether a server works or is safe.

@@ -183,10 +183,56 @@ class BridgeInfo:
         self.path = path
 
 
-def _load_bridge_file(path):
+def _pid_alive_same_user(pid):
+    """Best-effort check that `pid` is alive and belongs to the current user."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return False
+    if os.name == "posix":
+        try:
+            os.kill(pid, 0)
+            return True
+        except PermissionError:
+            return False  # exists, owned by another user
+        except ProcessLookupError:
+            return False  # dead / stale bridge file
+        except OSError:
+            return False
+    if IS_WINDOWS:
+        try:
+            import ctypes
+            from ctypes import wintypes
+            k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+            k32.OpenProcess.restype = wintypes.HANDLE
+            k32.GetExitCodeProcess.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD))
+            k32.GetExitCodeProcess.restype = wintypes.BOOL
+            k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+            h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return False
+            try:
+                code = wintypes.DWORD(0)
+                return bool(k32.GetExitCodeProcess(h, ctypes.byref(code)) and code.value == 259)  # STILL_ACTIVE
+            finally:
+                k32.CloseHandle(h)
+        except Exception:  # noqa: BLE001
+            return False
+    return True
+
+
+def _load_bridge_file(path, verify_pid=False):
     """Read and strictly validate a `paneboard-bridge.json` file. Returns BridgeInfo or None."""
-    if not path or not os.path.isfile(path):
+    if not path or not os.path.isfile(path) or os.path.islink(path):
         return None
+    if os.name == "posix":
+        try:
+            st = os.lstat(path)
+            if st.st_mode & 0o022:
+                return None  # refuse group/world-writable bridge file
+            if hasattr(os, "geteuid") and st.st_uid != os.geteuid():
+                return None  # refuse bridge file owned by another user
+        except OSError:
+            return None
     try:
         with open(path, "rb") as fh:
             raw = fh.read(MAX_BRIDGE_FILE_BYTES + 1)
@@ -204,29 +250,31 @@ def _load_bridge_file(path):
         return None
     if pid is not None and (not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0):
         return None
+    if verify_pid and pid is not None and not _pid_alive_same_user(pid):
+        return None
     return BridgeInfo(port=port, token=token, pid=pid, path=path)
 
 
-def discover_bridge(cfg=None, data_dir=None):
+def discover_bridge(cfg=None, data_dir=None, verify_pid=False):
     """Locate and validate `<data_dir>/paneboard-bridge.json` without creating folders.
 
     Respects explicit `data_dir`, `PANEBOARD_DATA_DIR`, and `cfg.data_dir` strictly so tests
     and isolated configs never fall through to another directory.
     """
     if data_dir:
-        return _load_bridge_file(os.path.join(data_dir, BRIDGE_FILENAME))
+        return _load_bridge_file(os.path.join(data_dir, BRIDGE_FILENAME), verify_pid=verify_pid)
     cfg = cfg if cfg is not None else config.load()
     cands = config.data_dir_candidates(cfg)
     first_dir, first_src = cands[0]
     if first_src in ("env", "config"):
-        return _load_bridge_file(os.path.join(first_dir, BRIDGE_FILENAME))
+        return _load_bridge_file(os.path.join(first_dir, BRIDGE_FILENAME), verify_pid=verify_pid)
     search = [first_dir]
     if first_src == "platform":
         root = config.source_checkout_root()
         if root and root not in search:
             search.append(root)
     for folder in search:
-        info = _load_bridge_file(os.path.join(folder, BRIDGE_FILENAME))
+        info = _load_bridge_file(os.path.join(folder, BRIDGE_FILENAME), verify_pid=verify_pid)
         if info is not None:
             return info
     return None
@@ -1091,7 +1139,7 @@ def wrap_command(argv, label=None, no_bridge=False, cfg=None, data_dir=None, std
     repo_id = None
     if not no_bridge:
         cfg = cfg if cfg is not None else config.load()
-        bridge_info = discover_bridge(cfg=cfg, data_dir=data_dir)
+        bridge_info = discover_bridge(cfg=cfg, data_dir=data_dir, verify_pid=True)
         if bridge_info is not None:
             repo_id = match_repo_id(os.getcwd(), cfg.git_repos)
 

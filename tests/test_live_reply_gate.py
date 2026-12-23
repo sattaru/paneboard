@@ -4,13 +4,18 @@ Unit level (LiveReplyManager, helpers) plus the server's kill-switch helper; nev
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 import unittest
 from unittest import mock
 
-from paneboard import live
-from paneboard import safety
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import live  # noqa: E402
+from paneboard import safety  # noqa: E402
 
 SID = "11111111-2222-3333-4444-555555555555"
 
@@ -267,23 +272,32 @@ class ServerKillSwitchTests(unittest.TestCase):
 
     def test_live_reply_flag_parsing(self):
         from paneboard import server
-        with mock.patch.dict(os.environ, {"PANEBOARD_LIVE_REPLY": "0"}):
-            self.assertFalse(server._live_reply_flag())
-        with mock.patch.dict(os.environ, {"PANEBOARD_LIVE_REPLY": "1"}), \
-                mock.patch.object(server.CFG, "live_reply", False, create=True):
-            self.assertTrue(server._live_reply_flag())
+        for off in ("0", "false", "FALSE", "off", "no"):
+            with mock.patch.dict(os.environ, {"PANEBOARD_LIVE_REPLY": off}), \
+                    mock.patch.object(server.CFG, "live_reply", True, create=True):
+                self.assertFalse(server._live_reply_flag(), off)
+        for on in ("1", "true", "TRUE", "on", "yes"):
+            with mock.patch.dict(os.environ, {"PANEBOARD_LIVE_REPLY": on}), \
+                    mock.patch.object(server.CFG, "live_reply", False, create=True):
+                self.assertTrue(server._live_reply_flag(), on)
         env = {k: v for k, v in os.environ.items() if k != "PANEBOARD_LIVE_REPLY"}
         with mock.patch.dict(os.environ, env, clear=True):
             with mock.patch.object(server.CFG, "live_reply", False, create=True):
                 self.assertFalse(server._live_reply_flag())
             with mock.patch.object(server.CFG, "live_reply", True, create=True):
                 self.assertTrue(server._live_reply_flag())
+            # Unset attribute defaults to False (opt-in)
+            with mock.patch.object(server, "CFG", object()):
+                self.assertFalse(server._live_reply_flag())
 
-    def test_config_live_reply_default_on(self):
+    def test_config_live_reply_default_off(self):
         from paneboard import config
-        self.assertTrue(config.Config({}).live_reply)
-        self.assertTrue(config.Config({"liveReply": True}).live_reply)
+        self.assertFalse(config.Config({}).live_reply)
         self.assertFalse(config.Config({"liveReply": False}).live_reply)
+        self.assertFalse(config.Config({"liveReply": None}).live_reply)
+        self.assertFalse(config.Config({"liveReply": "true"}).live_reply)
+        self.assertFalse(config.Config({"liveReply": 1}).live_reply)
+        self.assertTrue(config.Config({"liveReply": True}).live_reply)
 
 
 if __name__ == "__main__":

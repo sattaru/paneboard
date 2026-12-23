@@ -22,7 +22,9 @@ import threading
 import time
 from urllib.parse import urlparse
 
+from . import cache
 from . import config
+from . import git_util
 from . import impact_summary
 from . import redact_patterns
 from . import session_outcomes
@@ -234,67 +236,39 @@ def _sanitize_jira_issue(issue, safe_fn=None):
     }
 
 
-def _repo_recent_mtime(repo_path):
-    """Fast stat-only recency score via .git/logs/HEAD without spawning git."""
-    best = 0.0
-    for rel in (".git/logs/HEAD", ".git/HEAD", ".git", ""):
-        cand = os.path.join(repo_path, rel) if rel else repo_path
-        try:
-            mt = os.stat(cand).st_mtime
-            if mt > best:
-                best = mt
-        except OSError:
-            continue
-    return best
+_repo_recent_mtime = git_util.repo_recent_mtime
 
 
 def _select_active_repos(repos, cap=MAX_REPOS):
     """Deduplicate valid local git repos and cap to the top `cap` most recently modified repos."""
-    seen_ids = set()
-    valid = []
-    for raw_path in repos or ():
-        if not isinstance(raw_path, str) or not raw_path.strip():
-            continue
-        rid = session_outcomes.repo_id_for(raw_path)
-        if not rid or rid in seen_ids:
-            continue
-        seen_ids.add(rid)
-        repo_name = session_outcomes.path_basename(raw_path)
-        if not repo_name or not os.path.isdir(raw_path):
-            continue
-        if not os.path.exists(os.path.join(raw_path, ".git")):
-            continue
-        valid.append((raw_path, repo_name))
-    if len(valid) > cap:
-        valid.sort(key=lambda pair: _repo_recent_mtime(pair[0]), reverse=True)
-        valid = valid[:cap]
-    return valid
+    selected = git_util.select_active_repos(
+        repos,
+        session_outcomes.repo_id_for,
+        session_outcomes.path_basename,
+        cap=cap,
+        require_git_dir=True,
+    )
+    return [(raw_path, repo_name) for _rid, raw_path, repo_name in selected]
 
 
 def _scan_one_repo(raw_path, repo_name, cutoff_ts, outcomes_cfg, jira_index, safe_fn=None):
     """Read-only git log scan for a single repository (<= MAX_COMMITS_PER_REPO non-merge commits)."""
-    insp = session_outcomes._RepoGitInspector(
+    insp = session_outcomes.RepoGitInspector(
         raw_path, repo_name, outcomes_cfg, safe_fn=safe_fn, scan_cutoff=cutoff_ts
     )
     if not insp.is_git_repo():
         return []
 
-    insp._ensure_refs()
-    log_refs = []
-    seen_refs = set()
-    for ref in ["HEAD"] + list(insp.prod_refs) + list(insp.dev_refs):
-        if ref and ref not in seen_refs:
-            seen_refs.add(ref)
-            log_refs.append(ref)
+    log_refs = insp.log_refs()
 
-    rc, out = session_outcomes._run_git(
+    rc, out = git_util.run_git(
         raw_path,
         [
             "log",
             "--branches",
             *log_refs,
             "--no-merges",
-            "--after=" + session_outcomes._git_iso(cutoff_ts),
+            "--after=" + session_outcomes.format_git_iso(cutoff_ts),
             "-n",
             str(MAX_COMMITS_PER_REPO),
             "--format=%H%x1f%ct%x1f%an%x1f%ae%x1f%D%x1f%s",
@@ -324,10 +298,7 @@ def _scan_one_repo(raw_path, repo_name, cutoff_ts, outcomes_cfg, jira_index, saf
 
         raw_name, raw_email, raw_dec, raw_subj = parts[2], parts[3], parts[4], parts[5]
         subj_clean = _clean_text(raw_subj, session_outcomes.SUBJECT_CLIP, safe_fn=safe_fn)
-        insp._commit_ts[full_sha] = commit_ts
-        decs = insp._parse_decorations(raw_dec)
-        if decs:
-            insp._commit_decorations[full_sha] = decs
+        insp.record_commit_metadata(full_sha, commit_ts=commit_ts, raw_decorations=raw_dec)
         cres, cbranches, _ = insp.resolve_commit(full_sha, skip_branch_lookup=True)
         if cres not in ("in_prod", "in_dev", "unmerged"):
             cres = "unmerged"
@@ -356,7 +327,7 @@ def _scan_one_repo(raw_path, repo_name, cutoff_ts, outcomes_cfg, jira_index, saf
             "fullSha": full_sha,
             "sha": full_sha[:7],
             "ts": commit_ts,
-            "updatedAt": session_outcomes._iso(commit_ts),
+            "updatedAt": session_outcomes.format_iso(commit_ts),
             "rawName": raw_name,
             "rawEmail": raw_email,
             "repo": repo_name,
@@ -374,11 +345,11 @@ def _win_score(commit):
     """Score a commit so highest-impact, non-trivial wins surface first."""
     title = commit["title"]
     score = (
-        impact_summary._STAGE_IMPACT_WEIGHT.get(commit["resolution"], 2)
-        + impact_summary._CAT_IMPACT_WEIGHT.get(commit["catId"], 6)
+        impact_summary.STAGE_IMPACT_WEIGHT.get(commit["resolution"], 2)
+        + impact_summary.CAT_IMPACT_WEIGHT.get(commit["catId"], 6)
         + (4 if commit["jiraKeys"] else 0)
     )
-    if impact_summary._TRIVIAL_IMPACT_RE.match(title) or len(title) < 18:
+    if impact_summary.TRIVIAL_IMPACT_RE.match(title) or len(title) < 18:
         score -= 25
     return score
 
@@ -541,8 +512,9 @@ class TeamInsights:
         self.outcomes_cfg = outcomes_cfg if isinstance(outcomes_cfg, dict) else config.default_outcomes()
         self.safe_text = safe_text
         self.ttl = ttl
-        self._lock = threading.Lock()
-        self._cache = {}
+        self._ttl_cache = cache.TTLCache(ttl=ttl, max_entries=16)
+        self._lock = self._ttl_cache.lock
+        self._cache = self._ttl_cache.entries
 
     def build(self, days=DEFAULT_DAYS, repos=None, outcomes_cfg=None, jira_issues=None, now=None):
         """Build the Manager & TPM Team Insights payload for the last `days` (1..120)."""
@@ -552,7 +524,7 @@ class TeamInsights:
         now_ts = time.time() if now is None else float(now)
         cutoff_ts = now_ts - days * 86400
 
-        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_list = session_outcomes.normalize_jira_issues(jira_issues)
         jira_index = {it["key"].strip().upper(): it for it in jira_list}
         jira_sanitized = {k: _sanitize_jira_issue(v, safe_fn=self.safe_text) for k, v in jira_index.items()}
 
@@ -669,7 +641,7 @@ class TeamInsights:
                 "jiraIssues": list(m.jira_issues),
                 "recentWins": recent_wins,
                 "categories": dict(m.categories),
-                "lastActiveAt": session_outcomes._iso(m.last_ts) if m.last_ts > 0 else "",
+                "lastActiveAt": session_outcomes.format_iso(m.last_ts) if m.last_ts > 0 else "",
             })
 
         return {
@@ -689,7 +661,7 @@ class TeamInsights:
         days = max(1, min(MAX_DAYS, int(days)))
         repo_list = self.repos if repos is None else list(repos)
         ocfg = self.outcomes_cfg if outcomes_cfg is None else outcomes_cfg
-        jira_list = session_outcomes._normalize_jira_issues(jira_issues)
+        jira_list = session_outcomes.normalize_jira_issues(jira_issues)
         jira_fp = tuple(
             (
                 it["key"],
@@ -704,17 +676,14 @@ class TeamInsights:
         cfg_key = json.dumps(ocfg, sort_keys=True)
         key = (days, tuple(repo_list), cfg_key, jira_fp)
 
-        with self._lock:
-            hit = self._cache.get(key)
-            if not refresh and hit and (time.time() - hit[0]) < self.ttl:
-                return hit[1]
-            data = self.build(
+        return self._ttl_cache.get_or_compute(
+            key,
+            lambda: self.build(
                 days=days,
                 repos=repo_list,
                 outcomes_cfg=ocfg,
                 jira_issues=jira_list,
-            )
-            if len(self._cache) > 16:
-                self._cache.clear()
-            self._cache[key] = (time.time(), data)
-            return data
+            ),
+            refresh=refresh,
+            ttl=self.ttl,
+        )

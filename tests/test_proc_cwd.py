@@ -7,7 +7,10 @@ import tempfile
 import time
 import unittest
 
-from paneboard import live, proc_cwd
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+from paneboard import live, proc_cwd  # noqa: E402
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -61,7 +64,8 @@ class LiveExternalWhereTests(unittest.TestCase):
         self.assertEqual((t["ext-7516"]["workRepo"], t["ext-7516"]["workDir"]), ("", ""))
 
     def test_panel_shows_repo_and_folder_rows(self):
-        html = open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8").read()
+        with open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8") as fh:
+            html = fh.read()
         m = re.search(r"function lvTermDetail\(t\)\{.*?\n\}", html, re.S)
         self.assertIsNotNone(m)
         body = m.group(0)
@@ -89,7 +93,8 @@ class WorkspaceFolderTests(unittest.TestCase):
 
 class TermListCardTests(unittest.TestCase):
     def test_terminal_list_card_shows_repo_or_folder(self):
-        html = open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8").read()
+        with open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8") as fh:
+            html = fh.read()
         m = re.search(r"function lvTermItem\(t\)\{.*?\n\}", html, re.S)
         self.assertIsNotNone(m)
         self.assertIn("lvTermWhere(t)", m.group(0))

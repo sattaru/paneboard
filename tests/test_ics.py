@@ -1,7 +1,9 @@
 """Run: python -m unittest discover -s tests -v   (from the Paneboard folder). Stdlib only, no network."""
+import atexit
 import http.client
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -15,6 +17,7 @@ sys.path.insert(0, HERE)
 
 TEST_PORT = 0  # ephemeral: set to the real bound port in setUpClass
 _tmp = tempfile.mkdtemp(prefix="dock-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 FIXTURE = os.path.join(_tmp, "fx.ics")
 os.environ["DOCK_PORT"] = "8791"  # only serve.py import-time default; the test server binds an ephemeral port
 os.environ["DOCK_CAL_FILE"] = os.path.join(_tmp, "calendars.local.json")
@@ -31,7 +34,10 @@ with open(FIXTURE, "w", encoding="utf-8") as fh:
     fh.write(vcal("UID:f1\nSUMMARY:Fixture event\nDTSTART;VALUE=DATE:20261203\nDTEND;VALUE=DATE:20261204"))
 
 from paneboard import ics  # noqa: E402
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 from paneboard import server as serve  # noqa: E402
 
 

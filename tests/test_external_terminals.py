@@ -2,6 +2,7 @@
 
 Stdlib only. Cross-platform (Windows + macOS/Linux). Never touches real user profile or config files.
 """
+import atexit
 import http.client
 import io
 import json
@@ -20,7 +21,10 @@ from unittest import mock
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-ext-test-data-"))
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-ext-test-data-")
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 
 from paneboard import cli, config, external_terminals, safety, sessions, wrap  # noqa: E402
 from paneboard import server as serve  # noqa: E402

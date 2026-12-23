@@ -25,7 +25,9 @@ import re
 import shutil
 import subprocess
 
+from . import git_util
 from . import pathcheck
+from . import repo_identity
 from . import redact_patterns
 
 MAX_COMMITS = 400
@@ -81,29 +83,11 @@ def _author_key(name):
 
 
 def _run(argv, cwd=None, timeout=GIT_TIMEOUT):
-    kw = {}
-    if os.name == "nt":
-        kw["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        p = subprocess.run(
-            list(argv),
-            cwd=cwd,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=timeout,
-            **kw,
-        )
-        return p.returncode, p.stdout or "", p.stderr or ""
-    except (OSError, subprocess.SubprocessError):
-        return 1, "", ""
+    return git_util.run_cmd(argv, cwd=cwd, timeout=timeout)
 
 
 def _git(repo, *args):
-    rc, out, _ = _run(["git", "--no-optional-locks", "-C", repo, *args], timeout=GIT_TIMEOUT)
+    rc, out = git_util.run_git(repo, args, timeout=GIT_TIMEOUT)
     return rc, out.strip()
 
 
@@ -129,6 +113,9 @@ def parse_github_slug(raw):
 
 
 def _remote_github_slug(repo_path):
+    origin = repo_identity.origin_of(repo_path)
+    if origin and origin.count("/") == 1:
+        return origin
     rc, out = _git(repo_path, "remote", "get-url", "origin")
     if rc == 0 and out:
         slug = parse_github_slug(out)
@@ -192,20 +179,7 @@ def resolve_target(target, known_repos=None):
         return [expanded], _remote_github_slug(expanded)
 
     # 2b. Parent folder containing one or more git repos (scan 1 level deep, up to MAX_SUBDIR_SCAN)
-    child_repos = []
-    try:
-        entries = sorted(os.scandir(expanded), key=lambda e: e.name.lower())
-    except OSError:
-        entries = []
-    scanned = 0
-    for e in entries:
-        if scanned >= MAX_SUBDIR_SCAN:
-            break
-        if not e.is_dir(follow_symlinks=False) or e.name.startswith("."):
-            continue
-        scanned += 1
-        if os.path.exists(os.path.join(e.path, ".git")):
-            child_repos.append(e.path)
+    child_repos = git_util.discover_child_repos(expanded, max_scan=MAX_SUBDIR_SCAN)
     if child_repos:
         gh_slug = _remote_github_slug(child_repos[0]) if len(child_repos) == 1 else ""
         return child_repos[:10], gh_slug

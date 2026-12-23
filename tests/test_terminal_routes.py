@@ -3,6 +3,7 @@
 No real CLI is ever launched: the route tests use a fake backend; one end-to-end test runs `sys.executable -u -c <echo
 loop>` through a generic config adapter in a temp repo and checks the child is gone afterwards.
 """
+import atexit
 import base64
 import http.client
 import json
@@ -22,7 +23,10 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 from paneboard import safety  # noqa: E402
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 from paneboard import server as serve  # noqa: E402
 from paneboard import sessions  # noqa: E402
 

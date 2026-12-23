@@ -1,14 +1,19 @@
 """Unit tests for Antigravity (agy) live metrics in paneboard.live. Stdlib only, synthetic fixtures."""
 import json
 import os
+import sys
 import tempfile
 import time
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
 
-from paneboard import live
-from paneboard import safety
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import live  # noqa: E402
+from paneboard import safety  # noqa: E402
 
 CLAUDE_SID = "11111111-2222-3333-4444-555555555555"
 AGY_SID_1 = "aaaaaaaa-1111-2222-3333-444444444444"

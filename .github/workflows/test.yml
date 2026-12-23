@@ -33,7 +33,7 @@ jobs:
           - { os: macos-latest, python: '3.12' }
           - { os: macos-latest, python: '3.13' }
     steps:
-      # Pinned to major tags; pin to SHA before release.
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -49,11 +49,11 @@ jobs:
         run: node tests/usage_helpers_node_test.js
 
   install:
-    # Build the wheel, install it into a fresh venv (not the checkout) and run the entry point.
+    # Build the wheel and sdist, install each into a fresh venv (not the checkout) and run the entry point.
     # Matrix note: one OS per family on the oldest and newest supported Python; the unit job covers the rest.
     name: install (${{ matrix.os }}, py${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -64,7 +64,7 @@ jobs:
         include:
           - { os: ubuntu-24.04, python: '3.9' }
     steps:
-      # pin to SHA before release
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -74,27 +74,80 @@ jobs:
       - name: Build wheel and install into a fresh venv
         shell: bash
         run: |
+          set -euo pipefail
           python -m pip wheel --no-deps -w "$RUNNER_TEMP/dist" .
           python -m venv "$RUNNER_TEMP/venv"
           if [ -x "$RUNNER_TEMP/venv/bin/python" ]; then VPY="$RUNNER_TEMP/venv/bin"; else VPY="$RUNNER_TEMP/venv/Scripts"; fi
-          "$VPY/python" -m pip install "$RUNNER_TEMP"/dist/paneboard-*.whl
+          "$VPY/python" -m pip install --no-deps "$RUNNER_TEMP"/dist/paneboard-*.whl
+          SRC="$PWD"
           cd "$RUNNER_TEMP"
           export PANEBOARD_DATA_DIR="$RUNNER_TEMP/pbdata"
           "$VPY/paneboard" --version
           "$VPY/paneboard" doctor
           "$VPY/python" -m paneboard --version
+          "$VPY/python" "$SRC/scripts/smoke_test.py" -- "$VPY/paneboard"
           python -m zipfile -l "$RUNNER_TEMP"/dist/paneboard-*.whl | tee "$RUNNER_TEMP/wheel.txt"
           grep -q 'paneboard/static/index.html' "$RUNNER_TEMP/wheel.txt"
           grep -q 'paneboard/data/toolbox_catalog.json' "$RUNNER_TEMP/wheel.txt"
           grep -q 'paneboard/data/mcp_catalog.json' "$RUNNER_TEMP/wheel.txt"
           if grep -E 'tests/|\.local\.json|__pycache__' "$RUNNER_TEMP/wheel.txt"; then echo "::error::unexpected file in wheel"; exit 1; fi
+      - name: Build sdist and install into a fresh venv
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade build
+          python -m build --sdist --outdir "$RUNNER_TEMP/sdist" .
+          python -m tarfile -l "$RUNNER_TEMP"/sdist/paneboard-*.tar.gz | tee "$RUNNER_TEMP/sdist.txt"
+          grep -q 'paneboard/static/index.html' "$RUNNER_TEMP/sdist.txt"
+          grep -q 'paneboard/data/toolbox_catalog.json' "$RUNNER_TEMP/sdist.txt"
+          grep -q 'paneboard/data/mcp_catalog.json' "$RUNNER_TEMP/sdist.txt"
+          grep -q 'pyproject.toml' "$RUNNER_TEMP/sdist.txt"
+          grep -q 'LICENSE' "$RUNNER_TEMP/sdist.txt"
+          grep -q 'README.md' "$RUNNER_TEMP/sdist.txt"
+          if grep -E '\.local\.json|__pycache__|\.pyc|\.impeccable' "$RUNNER_TEMP/sdist.txt"; then echo "::error::unexpected file in sdist"; exit 1; fi
+          python -m venv "$RUNNER_TEMP/venv-sdist"
+          if [ -x "$RUNNER_TEMP/venv-sdist/bin/python" ]; then VPY="$RUNNER_TEMP/venv-sdist/bin"; else VPY="$RUNNER_TEMP/venv-sdist/Scripts"; fi
+          "$VPY/python" -m pip install --no-deps "$RUNNER_TEMP"/sdist/paneboard-*.tar.gz
+          SRC="$PWD"
+          cd "$RUNNER_TEMP"
+          export PANEBOARD_DATA_DIR="$RUNNER_TEMP/pbdata-sdist"
+          "$VPY/paneboard" --version
+          "$VPY/paneboard" doctor
+          "$VPY/python" -m paneboard --version
+          "$VPY/python" "$SRC/scripts/smoke_test.py" -- "$VPY/paneboard"
+
+  windows-pty:
+    # Optional Windows ConPTY verification with the .[pty] extra (pywinpty).
+    # Non-blocking because prebuilt pywinpty wheels can lag new Python releases.
+    name: windows-pty (optional, py3.12)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install optional Windows PTY extra (.[pty]) and run ConPTY tests
+        shell: bash
+        env:
+          PANEBOARD_TERMINALS: '1'
+        run: |
+          set -euo pipefail
+          python -m pip install ".[pty]"
+          python -c "import winpty; print('pywinpty:', getattr(winpty, '__version__', 'installed'))"
+          python -m paneboard doctor
+          python -m unittest tests.test_sessions tests.test_wrap tests.test_external_terminals
 
   lint-secrets:
     name: lint-secrets
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # pin to SHA before release
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -114,7 +167,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      # pin to SHA before release
+      # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

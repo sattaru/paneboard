@@ -7,7 +7,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HTML = open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8").read()
+with open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8") as _fh:
+    HTML = _fh.read()
 START, END = HTML.index("/* ---------- Favourites:"), HTML.index("/* ---------- dialog ---------- */")
 FV = HTML[START:END]
 VAL = FV[FV.index("/*FV-VALIDATE-START*/"):FV.index("/*FV-VALIDATE-END*/")]
@@ -16,7 +17,8 @@ VAL = FV[FV.index("/*FV-VALIDATE-START*/"):FV.index("/*FV-VALIDATE-END*/")]
 def run_node(body):
     with tempfile.TemporaryDirectory() as td:
         p = os.path.join(td, "v.js")
-        open(p, "w", encoding="utf-8").write(VAL + body)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.write(VAL + body)
         return subprocess.run(["node", p], capture_output=True, text=True, timeout=60)
 
 
@@ -156,7 +158,8 @@ console.log(JSON.stringify(fails));process.exit(fails.length?1:0);
 """
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "m.js")
-            open(p, "w", encoding="utf-8").write(src + body)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(src + body)
             r = subprocess.run(["node", p], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -165,7 +168,8 @@ console.log(JSON.stringify(fails));process.exit(fails.length?1:0);
         scripts = re.findall(r"<script>(.*?)</script>", HTML, re.S)
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "inline.js")
-            open(p, "w", encoding="utf-8").write(max(scripts, key=len))
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(max(scripts, key=len))
             r = subprocess.run(["node", "--check", p], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
 

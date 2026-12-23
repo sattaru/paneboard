@@ -3,6 +3,7 @@
 Run: python -m unittest tests.test_impact_summary -v
 Stdlib only. Uses temporary git repos and synthetic transcripts; never touches user data or makes network calls.
 """
+import atexit
 from datetime import datetime, timedelta, timezone
 import http.client
 from http.server import ThreadingHTTPServer
@@ -20,6 +21,7 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 
 _TEST_TMP = tempfile.mkdtemp(prefix="pb-impact-env-")
+atexit.register(shutil.rmtree, _TEST_TMP, True)
 os.environ.setdefault("PANEBOARD_DATA_DIR", _TEST_TMP)
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_TEST_TMP, "dock-data.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_TEST_TMP, "calendars.local.json"))

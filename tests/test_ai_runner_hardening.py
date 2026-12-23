@@ -1,13 +1,22 @@
 """AI summary runner hardening: stdin-only prompts, no auto-approve, minimal env, neutral cwd, fenced
 untrusted data, and one-at-a-time / rate-limited POST routes. Fake subprocesses only: no AI CLI, no network."""
+import atexit
 import os
+import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 from unittest import mock
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+_TMP_DATA = tempfile.mkdtemp(prefix="paneboard-test-data-")
+atexit.register(shutil.rmtree, _TMP_DATA, True)
+os.environ.setdefault("PANEBOARD_DATA_DIR", _TMP_DATA)
 from paneboard import impact_summary as imp  # noqa: E402
 from paneboard import server  # noqa: E402
 from tests.test_watched_ignore import _Http  # noqa: E402

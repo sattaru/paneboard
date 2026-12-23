@@ -19,6 +19,7 @@ from collections import deque
 from urllib.parse import urlencode, urlparse
 
 from . import calfeeds
+from . import io_util
 
 DEFAULT_JQL = "assignee = currentUser() AND statusCategory != Done ORDER BY priority DESC, updated DESC"
 FIELDS = "summary,status,priority,issuetype,updated,duedate"
@@ -315,15 +316,8 @@ class Store:
         return cfg.get("token", "")
 
     def _save(self):
-        tmp = self.path + ".tmp"
         data = json.dumps(self.cfg, indent=2).encode("utf-8")
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-        try:
-            os.write(fd, data)
-            os.fsync(fd)
-        finally:
-            os.close(fd)
-        os.replace(tmp, self.path)
+        io_util.atomic_write_bytes(self.path, data, mode=0o600, fsync=True)
 
     def storage(self):
         with self.lock:

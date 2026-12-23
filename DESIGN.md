@@ -350,8 +350,8 @@ Paneboard combines a **translucent glass shell** for primary structure with **fl
 ## Components
 
 ### 1. Sidebar & Grouped Navigation
-*Calm, persistent wayfinding that groups 15 routes (14 visible by default, plus opt-in Terminals) without overwhelming the left rail.*
-- **Anatomy:** `.brand` (`32x32` `.logo` gradient from `--accent` to `--mint` + `19px/800` title) → `.nav` split into `.nav-sec` (**Core Command**: Home, Live, Terminals when enabled, Sessions, Tasks, Insights), collapsible `<details class="nav-grp" data-nav="tools">` (**Workspace & Tools**: My work, Open items, Favourites, MCP, Projects, Calendar, Toolbox, Team), and `.nav-foot` (**Settings**) → `.side-sec` (**Pinned** projects) → `.user` card (`Local workspace`).
+*Calm, persistent wayfinding that groups 16 routes (15 visible by default, plus opt-in Terminals) without overwhelming the left rail.*
+- **Anatomy:** `.brand` (`32x32` `.logo` gradient from `--accent` to `--mint` + `19px/800` title) → `.nav` split into `.nav-sec` (**Core Command**: Home, Live, Terminals when enabled, Sessions, Tasks, Insights), collapsible `<details class="nav-grp" data-nav="tools">` (**Workspace & Tools**: My work, Open items, Favourites, MCP, Projects, Calendar, Toolbox, Team), and `.nav-foot` (**Settings**, **Help & features**) → `.side-sec` (**Pinned** projects) → `.user` card (`Local workspace`).
 - **States:** Default `var(--muted)`; hover `background: var(--glass); color: var(--text)`; active `[aria-current="page"]` uses `background: var(--glass-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line)` with `--accent` icon stroke. Numeric `.badge` (`99px` pill, `--accent` fill, `--accent-ink` text) aligns right on desktop and floats above icon on `<=899px` bottom dock.
 
 ### 2. Stat Cards & KPI Strips
@@ -428,7 +428,7 @@ Any UI change to `paneboard/static/index.html` (or synced theme CSS in `docs/sto
    - Terminals CSS (`.tm-*`): no `transition`, no `animation`, no raw `#hex` or opaque `rgb()` (only `rgba(...)` scrim allowed), `font-size >= 11px` (`font:` shorthand `>= 12px`).
    - MCP CSS (`.mc-*`): no `transition`, no `animation`, `font-size >= 11px`.
 4. **Theme parity & `<select option>` styling:** All 5 concrete themes must define all 20 required properties (`--bg`, `--bg2`, `--glass`, `--glass-2`, `--line`, `--line-2`, `--text`, `--muted`, `--faint`, `--accent`, `--accent-ink`, `--mint`, `--amber`, `--rose`, `--violet`, `--shadow`, `--blob1`, `--blob2`, `--blob3`, `color-scheme`), keep `select option` themed with `background: var(--bg2); color: var(--text)`, and keep all 6 `.th-dot.th-*` swatches.
-5. **Exact route, icon, and Insights ordering invariants:** Every route in `ROUTES` must have a unique icon key in `ICON`; `NAV_CORE` must remain `['home','live','terminals','sessions','tasks','insights']` and `NAV_FOOT` `['settings']`; Insights sections must render in order (`raSection`, `impSection`, charts/chips, `budSection`, `usageSection`, `insSection`, `agySection`, `repoSection`, `tokSection`); visible markup must contain zero user-facing `Dock` strings.
+5. **Exact route, icon, and Insights ordering invariants:** Every route in `ROUTES` must have a unique icon key in `ICON`; `NAV_CORE` must remain `['home','live','terminals','sessions','tasks','insights']` and `NAV_FOOT` `['settings','help']`; Insights sections must render in order (`raSection`, `impSection`, charts/chips, `budSection`, `usageSection`, `insSection`, `agySection`, `repoSection`, `tokSection`); visible markup must contain zero user-facing `Dock` strings.
 6. **XSS & safe rendering:** Escape every dynamic/server string through `esc()`, never use `alert()`/`confirm()`/`prompt()`/`eval()`/`document.write`/`insertAdjacentHTML`, and keep terminal output (`tmDrawScr`), confirmation modals (`tmConfirmOpen`), and toast messages on `textContent` / `createTextNode`.
 
 ### Do:

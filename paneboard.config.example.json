@@ -1,13 +1,27 @@
 {
   "host": "127.0.0.1",
   "port": 8765,
-  "dataDir": "~/.dock",
+  "dataDir": "~/.paneboard",
   "sources": {
     "obsidian": { "vault": "/path/to/your/obsidian-vault" },
     "claudeMemory": { "dir": "~/.claude/projects/<project-folder>/memory" },
     "git": { "repos": ["/path/to/repo-one", "/path/to/repo-two"] },
     "claudeSessions": { "root": "~/.claude/projects" },
-    "agy": { "root": "~/.gemini" }
+    "agy": { "root": "~/.gemini" },
+    "codex": { "root": "~/.codex" },
+    "cursor": { "root": "~/.cursor" }
+  },
+  "budgets": {
+    "dailyTokens": 2000000,
+    "weeklyTokens": 10000000,
+    "pauseOnCap": false
+  },
+  "outcomes": {
+    "devBranches": ["develop", "origin/develop", "dev", "origin/dev"],
+    "prodBranches": ["main", "origin/main", "master", "origin/master"],
+    "repoBranches": {
+      "repo-one": { "dev": "develop", "prod": "main" }
+    }
   },
   "terminals": {
     "_comment": "Managed terminals are OFF by default. Set enabled to true (or PANEBOARD_TERMINALS=1) and restart Paneboard. A terminal starts only in one of sources.git.repos, picked by id; Paneboard never takes a folder, command or env var from the page. maxSessions and bufferBytes are optional. generic adds your own commands (argv list, read from this file only; classifyMode strict asks before anything that is not a read-only command). appTiles are links to phone or desktop apps (http/https only); Paneboard never launches them.",

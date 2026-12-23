@@ -15,6 +15,7 @@ import sqlite3
 import sys
 import threading
 import time
+import urllib.parse
 from collections import deque
 from datetime import datetime, timezone
 
@@ -155,16 +156,42 @@ class ExtraSessions:
         self.cursor_vscdb = cursor_vscdb if cursor_vscdb is not None else _default_cursor_vscdb()
         self._lock = threading.Lock()
         self._index = {}  # (source, id) -> path
+        self._head_cache = {}  # path -> (size, mtime_ns, head_dict)
+        self._cursor_hdr_cache = None  # (stat_sig, headers_dict)
+        self._codex_db_cache = None    # (stat_sig, rows_list)
+
+    @staticmethod
+    def _sqlite_ro_uri(path):
+        norm = os.path.abspath(path).replace("\\", "/")
+        if not norm.startswith("/"):
+            norm = "/" + norm
+        return "file://" + urllib.parse.quote(norm, safe="/:") + "?mode=ro"
+
+    @staticmethod
+    def _db_sig(path):
+        sig = []
+        for cand in (path, path + "-wal"):
+            try:
+                st = os.stat(cand)
+                sig.append((st.st_size, st.st_mtime_ns))
+            except OSError:
+                sig.append(None)
+        return tuple(sig)
 
     # ------------------------------------------------------------------ helpers
     def _cursor_headers(self):
-        """Read-only lookup of Cursor composerHeaders keyed by composerId."""
+        """Read-only lookup of Cursor composerHeaders keyed by composerId (stat-cached)."""
         p = self.cursor_vscdb
         if not p or not os.path.isfile(p):
             return {}
+        sig = self._db_sig(p)
+        with self._lock:
+            hit = self._cursor_hdr_cache
+            if hit and hit[0] == sig:
+                return hit[1]
         out = {}
         try:
-            uri = "file:%s?mode=ro" % p.replace("\\", "/")
+            uri = self._sqlite_ro_uri(p)
             con = sqlite3.connect(uri, uri=True, timeout=0.5)
             try:
                 cur = con.execute("SELECT composerId, createdAt, lastUpdatedAt, subagentTypeName, value FROM composerHeaders")
@@ -186,9 +213,21 @@ class ExtraSessions:
                 con.close()
         except Exception:  # noqa: BLE001
             return {}
+        with self._lock:
+            self._cursor_hdr_cache = (sig, out)
         return out
 
     def _scan_jsonl_head(self, path, size):
+        mtime_ns = 0
+        try:
+            st = os.stat(path)
+            size, mtime_ns = st.st_size, st.st_mtime_ns
+        except OSError:
+            pass
+        with self._lock:
+            hit = self._head_cache.get(path)
+            if hit and hit[0] == size and hit[1] == mtime_ns:
+                return hit[2]
         res = {"prompt": "", "started": 0.0, "cwd": "", "branch": "", "count": 0, "raw": b""}
         try:
             with open(path, "rb") as f:
@@ -220,6 +259,11 @@ class ExtraSessions:
                 res["count"] += 1
             if role == "user" and not res["prompt"] and text:
                 res["prompt"] = _clean_prompt(text)
+        with self._lock:
+            if len(self._head_cache) >= 500:
+                for old in list(self._head_cache)[:100]:
+                    self._head_cache.pop(old, None)
+            self._head_cache[path] = (size, mtime_ns, res)
         return res
 
     def _extract_turn_brief(self, o):
@@ -294,50 +338,61 @@ class ExtraSessions:
                         "active": (now - st.st_mtime) <= self.active_secs,
                     })
 
-        # 2. Read-only fallback from ~/.codex/state_5.sqlite threads table
+        # 2. Read-only fallback from ~/.codex/state_5.sqlite threads table (stat-cached)
         db_path = os.path.join(root, "state_5.sqlite")
         if os.path.isfile(db_path):
-            try:
-                uri = "file:%s?mode=ro" % db_path.replace("\\", "/")
-                con = sqlite3.connect(uri, uri=True, timeout=0.5)
+            sig = self._db_sig(db_path)
+            db_rows = None
+            with self._lock:
+                hit = self._codex_db_cache
+                if hit and hit[0] == sig:
+                    db_rows = hit[1]
+            if db_rows is None:
+                db_rows = []
                 try:
-                    cur = con.execute(
-                        "SELECT id, rollout_path, created_at, updated_at, cwd, title, git_branch, first_user_message "
-                        "FROM threads WHERE archived = 0 ORDER BY updated_at DESC LIMIT 200"
-                    )
-                    for sid, rpath, created, updated, cwd, title, branch, first_msg in cur.fetchall():
-                        sid = str(sid or "")
-                        if not SAFE_ID_RE.match(sid) or sid in seen_ids:
-                            continue
-                        seen_ids.add(sid)
-                        ts_u = _parse_ts(updated) or _parse_ts(created)
-                        ts_c = _parse_ts(created) or ts_u
+                    uri = self._sqlite_ro_uri(db_path)
+                    con = sqlite3.connect(uri, uri=True, timeout=0.5)
+                    try:
+                        cur = con.execute(
+                            "SELECT id, rollout_path, created_at, updated_at, cwd, title, git_branch, first_user_message "
+                            "FROM threads WHERE archived = 0 ORDER BY updated_at DESC LIMIT 200"
+                        )
+                        db_rows = cur.fetchall()
+                    finally:
+                        con.close()
+                except Exception:  # noqa: BLE001
+                    db_rows = []
+                with self._lock:
+                    self._codex_db_cache = (sig, db_rows)
+            for sid, rpath, created, updated, cwd, title, branch, first_msg in db_rows:
+                sid = str(sid or "")
+                if not SAFE_ID_RE.match(sid) or sid in seen_ids:
+                    continue
+                seen_ids.add(sid)
+                ts_u = _parse_ts(updated) or _parse_ts(created)
+                ts_c = _parse_ts(created) or ts_u
+                size = 0
+                if isinstance(rpath, str) and rpath and os.path.isfile(rpath):
+                    idx[("codex", sid)] = rpath
+                    try:
+                        size = os.path.getsize(rpath)
+                    except OSError:
                         size = 0
-                        if isinstance(rpath, str) and rpath and os.path.isfile(rpath):
-                            idx[("codex", sid)] = rpath
-                            try:
-                                size = os.path.getsize(rpath)
-                            except OSError:
-                                size = 0
-                        rows.append({
-                            "id": sid,
-                            "source": "codex",
-                            "project": _project_label(cwd) if cwd else "codex",
-                            "projectDir": "",
-                            "cwd": str(cwd or ""),
-                            "gitBranch": self.safe(str(branch or ""), 60),
-                            "firstPrompt": self.safe(_clean_prompt(str(first_msg or "")), 160),
-                            "title": self.safe(str(title or ""), 120),
-                            "lastActivity": iso(ts_u),
-                            "startedAt": iso(ts_c),
-                            "sizeBytes": size,
-                            "messageCount": 0,
-                            "active": ts_u > 0 and (now - ts_u) <= self.active_secs,
-                        })
-                finally:
-                    con.close()
-            except Exception:  # noqa: BLE001
-                pass
+                rows.append({
+                    "id": sid,
+                    "source": "codex",
+                    "project": _project_label(cwd) if cwd else "codex",
+                    "projectDir": "",
+                    "cwd": str(cwd or ""),
+                    "gitBranch": self.safe(str(branch or ""), 60),
+                    "firstPrompt": self.safe(_clean_prompt(str(first_msg or "")), 160),
+                    "title": self.safe(str(title or ""), 120),
+                    "lastActivity": iso(ts_u),
+                    "startedAt": iso(ts_c),
+                    "sizeBytes": size,
+                    "messageCount": 0,
+                    "active": ts_u > 0 and (now - ts_u) <= self.active_secs,
+                })
         return rows
 
     def _grok_session_meta(self):
@@ -717,8 +772,16 @@ class ExtraSessions:
         turns = deque(maxlen=TURN_CAP)
         total = 0
         with open(path, "rb") as f:
-            for raw in f:
-                if not raw.strip() or len(raw) > HUGE:
+            while True:
+                raw = f.readline(HUGE + 1)
+                if not raw:
+                    break
+                if len(raw) > HUGE:
+                    # Skip the rest of an oversized single line without buffering it into RAM.
+                    while raw and not raw.endswith(b"\n"):
+                        raw = f.readline(HUGE + 1)
+                    continue
+                if not raw.strip():
                     continue
                 try:
                     o = json.loads(raw)

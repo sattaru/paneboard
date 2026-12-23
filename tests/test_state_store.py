@@ -1,9 +1,11 @@
 """Tests for the local Paneboard data file (GET/PUT /api/state). Run: python -m unittest discover -s tests -v. Stdlib only."""
+import atexit
 import glob
 import http.client
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -18,10 +20,14 @@ sys.path.insert(0, HERE)
 
 PORT = 0  # ephemeral: set to the real bound port in setUpClass
 _tmp = tempfile.mkdtemp(prefix="dock-state-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("DOCK_PORT", "8792")  # only serve.py import-time default
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "dock-data.local.json"))  # never the real file
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 
 from paneboard import server as serve  # noqa: E402
 from paneboard import statestore  # noqa: E402

@@ -3,11 +3,16 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from paneboard import live, repo_identity as ri, server
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import live, repo_identity as ri, server  # noqa: E402
 
 SECRET = "tok3n-s3cret"
 
@@ -412,10 +417,6 @@ class WorktreeAttributionTests(unittest.TestCase):
             self.assertEqual([os.path.basename(p) for p in paths], ["Original-App"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def _git(cwd, *args):
     subprocess.run(["git", "-C", cwd] + list(args), check=True, capture_output=True,
                    env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@e.x", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@e.x"))
@@ -484,3 +485,7 @@ class ManyWorktreeMatchTests(unittest.TestCase):
         rec = live._merge_checkouts(group, by_path, lambda s, n: str(s)[:n])
         self.assertEqual(len(rec["_checkout_paths"]), 9)
         self.assertEqual(len(rec["checkouts"]), 6)
+
+
+if __name__ == "__main__":
+    unittest.main()

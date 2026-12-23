@@ -1,4 +1,5 @@
 """Regression corpora from the V3 adversarial verifier (classifier, sessions, audit, mcp_scan)."""
+import atexit
 import base64
 import hashlib
 import http.client
@@ -115,7 +116,11 @@ class AuditTests(unittest.TestCase):
         shutil.rmtree(self.dir, ignore_errors=True)
 
     def _all(self):
-        return "".join(open(os.path.join(self.dir, f), encoding="utf-8").read() for f in os.listdir(self.dir))
+        chunks = []
+        for f in os.listdir(self.dir):
+            with open(os.path.join(self.dir, f), encoding="utf-8") as fh:
+                chunks.append(fh.read())
+        return "".join(chunks)
 
     def test_no_secret_fragment_in_any_file(self):
         txt = self._all()
@@ -138,7 +143,8 @@ class AuditTests(unittest.TestCase):
     def _tamper(self, kind):
         q = os.path.join(self.dir, "t.jsonl")
         shutil.copy(self.path, q)
-        L = open(q, encoding="utf-8").read().splitlines(True)
+        with open(q, encoding="utf-8") as fh:
+            L = fh.read().splitlines(True)
         if kind == "modify":
             r = json.loads(L[1])
             r["level"] = "block"
@@ -163,7 +169,8 @@ class AuditTests(unittest.TestCase):
                 r["hash"] = hashlib.sha256((prev + "\n" + body).encode()).hexdigest()
                 prev = r["hash"]
                 L[i] = json.dumps(r, sort_keys=True, ensure_ascii=True, separators=(",", ":")) + "\n"
-        open(q, "w", encoding="utf-8").writelines(L)
+        with open(q, "w", encoding="utf-8") as fh:
+            fh.writelines(L)
         return self.log.verify(q)
 
     def test_each_tamper_detected(self):
@@ -173,8 +180,10 @@ class AuditTests(unittest.TestCase):
 
     def test_delete_first_row_of_oldest_rotated_file(self):
         p = self.path + ".3"
-        L = open(p, encoding="utf-8").read().splitlines(True)
-        open(p, "w", encoding="utf-8").writelines(L[1:])
+        with open(p, encoding="utf-8") as fh:
+            L = fh.read().splitlines(True)
+        with open(p, "w", encoding="utf-8") as fh:
+            fh.writelines(L[1:])
         self.assertFalse(self.log.verify()["ok"])
 
     def test_delete_rotated_file_detected(self):
@@ -439,7 +448,10 @@ class AuditCrashRecovery(unittest.TestCase):
         for log in (x, y, safety.AuditLog(self.path, max_bytes=2500, keep=5)):
             v = log.verify()
             self.assertTrue(v["ok"], v)
-        rows = [json.loads(ln) for f in x._files() for ln in open(f, "rb").read().splitlines()]
+        rows = []
+        for f in x._files():
+            with open(f, "rb") as fh:
+                rows.extend(json.loads(ln) for ln in fh.read().splitlines())
         seqs = [r["seq"] for r in rows]
         self.assertEqual(seqs, list(range(seqs[0], seqs[0] + len(seqs))))
         self.assertEqual(seqs[-1], 39)
@@ -448,11 +460,16 @@ class AuditCrashRecovery(unittest.TestCase):
         r = safety.AuditLog(self.path)
         for i in range(2):
             r.write("send", "s", text="ok%d" % i, level="ok")
-        old_head, keep = open(self.path + ".head", "rb").read(), open(self.path, "rb").read()
+        with open(self.path + ".head", "rb") as fh:
+            old_head = fh.read()
+        with open(self.path, "rb") as fh:
+            keep = fh.read()
         for i in range(3):
             r.write("blocked", "s", text="rm -rf / %d" % i, level="block")
-        open(self.path, "wb").write(keep)
-        open(self.path + ".head", "wb").write(old_head)
+        with open(self.path, "wb") as fh:
+            fh.write(keep)
+        with open(self.path + ".head", "wb") as fh:
+            fh.write(old_head)
         v = safety.AuditLog(self.path).verify()
         self.assertFalse(v["ok"])
         self.assertIn("rolled back", v["reason"])
@@ -477,9 +494,12 @@ class AuditCrashRecovery(unittest.TestCase):
         finally:
             safety._run_icacls = real
         if os.name == "nt":
-            self.assertEqual(len(calls), 1)
-            self.assertEqual(calls[0][1:3], ["/inheritance:r", "/grant:r"])
-            self.assertTrue(calls[0][3].endswith(":F"))
+            self.assertGreaterEqual(len(calls), 2)
+            for c in calls:
+                self.assertEqual(c[1:3], ["/inheritance:r", "/grant:r"])
+                self.assertTrue(c[3].endswith(":F"))
+            self.assertTrue(any(".key" in c[0] for c in calls))
+            self.assertTrue(any(c[0] == self.path for c in calls))
         else:
             self.assertEqual(calls, [])
             self.assertEqual(os.stat(self.path + ".key").st_mode & 0o777, 0o600)
@@ -593,7 +613,8 @@ class AuditV7Regressions(unittest.TestCase):
         a = self._fill(24, max_bytes=300)  # tiny files: pruning happens after ~24 rows instead of 120
         v = a.verify()
         self.assertTrue(v["ok"], v)
-        h = json.load(open(self.path + ".head"))
+        with open(self.path + ".head", encoding="utf-8") as fh:
+            h = json.load(fh)
         self.assertTrue(h["pruned"] and h["pruned"]["files"] >= 1)
         self.assertEqual(len(h["files"]), 3)
 
@@ -604,11 +625,15 @@ class AuditV7Regressions(unittest.TestCase):
 
     def test_restoring_older_head_counter_and_log_is_detected(self):
         a = self._fill(3, max_bytes=1 << 20)
-        snap = {s: open(self.path + s, "rb").read() for s in ("", ".head", ".ctr")}
+        snap = {}
+        for s in ("", ".head", ".ctr"):
+            with open(self.path + s, "rb") as fh:
+                snap[s] = fh.read()
         for i in range(3):
             a.write("send", "s", text="later%d" % i, level="ok")
         for s, data in snap.items():
-            open(self.path + s, "wb").write(data)
+            with open(self.path + s, "wb") as fh:
+                fh.write(data)
         self.assertFalse(self._log().verify()["ok"])
         with self.assertRaises(safety.AuditError):
             self._log().write("send", "s", text="x", level="ok")
@@ -626,12 +651,16 @@ class AuditV7Regressions(unittest.TestCase):
         anchor = safety.FileAnchor(os.path.join(self.tmp, "elsewhere", "anchor.json"))
         a = self._fill(3, max_bytes=1 << 20, anchor=anchor)
         self.assertTrue(a.verify(anchor_value=anchor.read())["ok"])
-        snap = {s: open(self.path + s, "rb").read() for s in ("", ".head", ".ctr", ".key")}
+        snap = {}
+        for s in ("", ".head", ".ctr", ".key"):
+            with open(self.path + s, "rb") as fh:
+                snap[s] = fh.read()
         for i in range(3):
             a.write("send", "s", text="later%d" % i, level="ok")
         self.assertEqual(anchor.read()[0], 6)
         for s, data in snap.items():
-            open(self.path + s, "wb").write(data)
+            with open(self.path + s, "wb") as fh:
+                fh.write(data)
         self.assertTrue(self._log().verify()["ok"])  # honest limit: undetectable locally
         v = self._log().verify(anchor_value=anchor.read())
         self.assertFalse(v["ok"], v)
@@ -779,6 +808,7 @@ class SecurityHeadersTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         tmp = tempfile.mkdtemp(prefix="pb-sec-hdr-")
+        atexit.register(shutil.rmtree, tmp, True)
         os.environ.setdefault("PANEBOARD_DATA_DIR", tmp)
         os.environ.setdefault("DOCK_DATA_FILE", os.path.join(tmp, "dock-data.local.json"))
         os.environ.setdefault("DOCK_CAL_FILE", os.path.join(tmp, "calendars.local.json"))

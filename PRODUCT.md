@@ -31,15 +31,15 @@ Success means a developer or lead can open `http://127.0.0.1:8765/` and within s
 
 - **Runtime:** Self-hosted loopback HTTP server (`http://127.0.0.1:8765/`, configurable via `--port` or `paneboard.config.json`). Static offline mode also works by opening `paneboard/static/index.html` directly from disk for browser-stored tasks, projects, calendar events, team records, and settings; server-backed routes display a clear prompt to start the local server.
 - **Local tools & sources observed:**
-  - AI coding transcripts: Claude Code (`~/.claude/projects`) and Antigravity (`~/.gemini`).
+  - AI coding transcripts: Claude Code (`~/.claude/projects`), Antigravity (`~/.gemini`), Codex (`~/.codex`), and Cursor (`~/.cursor`).
   - Git repositories: auto-discovered local checkouts and explicit `sources.git.repos` entries.
   - Optional personal integrations: Obsidian vault (`sources.obsidian.vault`), read-only **Brain / Knowledge Vault** (Obsidian or Markdown RAG folder configured in `#/settings` via `paneboard-brain.local.json`), Claude memory folder (`sources.claudeMemory.dir`), read-only Google/Outlook secret iCal feeds, and read-only Jira Cloud (`<site>.atlassian.net`).
   - MCP client configs (read-only inventory): Claude Code, Claude Desktop, Cursor, VS Code, Gemini CLI, Codex, and Windsurf.
-  - Optional managed/wrapped CLIs: default shells (`pwsh`, `bash`, `zsh`, `cmd`), Claude Code, Codex, Gemini CLI, `agy`, plus `paneboard wrap <cli>` to mirror native terminal sessions live.
+  - Optional managed/wrapped CLIs: default shells (`pwsh`, `bash`, `zsh`, `cmd`), Claude Code, Codex, Gemini CLI, `agy`, plus `paneboard wrap <cli>` to mirror native terminal sessions live and view-only external terminal detection across 13 agent CLIs (`paneboard/providers.py`).
 
 ## Core Views
 
-Paneboard organizes 15 hash routes (14 visible by default, plus opt-in Terminals) into **Core Command** (always visible), a collapsible **Workspace & Tools** group (persisted in `localStorage`), and footer-pinned **Settings**:
+Paneboard organizes 16 hash routes (15 visible by default, plus opt-in Terminals) into **Core Command** (always visible), a collapsible **Workspace & Tools** group (persisted in `localStorage`), and footer-pinned **Settings** & **Help & features**:
 
 ### Core Command
 - **Home (`#/home`):** Responsive KPI strip (optional token budget chip, Done today, Focus time, Overdue), Today activity rings, Up next meeting card, Focus timer (`15` / `25` / `50` min presets), My tasks, This week bar chart, Projects progress, Team right now, summary cards for My work, Open items, and Sessions, plus a dismissible first-run Onboarding card showing detected CLIs, PTY readiness, and zero-config `discoveredRepos` basenames.
@@ -59,13 +59,14 @@ Paneboard organizes 15 hash routes (14 visible by default, plus opt-in Terminals
 - **Open items & Worktrees (`#/open-items`):** Tabbed triage across Obsidian unchecked boxes, Claude memory open notes, and git **Worktrees** (`dirty`, `unpushed`, `clean-pushed`, `missing`/`unknown`) with one-click *Add to my tasks*.
 - **Favourites (`#/favorites`):** Local GitHub profile, favourite repos and tools, multi-pane **Launch groups**, and **Pinned commands**.
 - **MCP (`#/mcp`):** Read-only inventory of MCP servers across configured AI clients, masked env/header keys, safe bare-command PATH lookup (`Check command`), and copyable client/OS config snippets.
-- **Projects (`#/projects`):** Active and archived project cards with status badges, completion progress bars, due dates, sidebar pinning, undoable delete, and **Project → Repo associations** (`S.projects[i].repos`) rendered as color-coded repo pills with a discovered-repo picker (prioritizing live repos) plus custom repo name/path entry to drive `#/live` project buckets.
+- **Projects (`#/projects`):** Active and archived project cards with status badges, completion progress bars, due dates, sidebar pinning, undoable delete, and **Project → Repo associations** (`S.projects[i].repos`) rendered as color-coded repo pills with a discovered-repo picker (prioritizing live repos) plus custom repo name/path entry to drive `#/live` project buckets. Opening a project switches to tabbed **Overview**, **Board**, and **Activity** views: Overview shows a status breakdown bar, overdue count, a 4-week **Finished per week** pace chart, and a **completion forecast** compared against the project due date; **Board** provides a **5-column Kanban board** (`Backlog`, `To do`, `Doing`, `Review`, `Done`) with drag-and-drop, keyboard pickup/move, quick-add to `To do`, and toggleable read-only live agent session cards (`Working` in `Doing`, `Needs you` in `Review`).
 - **Calendar (`#/calendar`):** Month grid and day agenda combining local focus/meeting/task events with optional read-only Google or Outlook iCal feeds.
 - **Toolbox (`#/toolbox`):** Curated, copy-only catalog of Claude, Gemini/`agy`, and Obsidian add-ons with risk badges (`safe`, `moderate`, `invasive`), folder-name install detection, and custom `https://` links.
 - **Team (`#/team`):** **Team & TPM Insights** merging manual team member profiles and assigned tasks with read-only local git contributor logs and cached Jira cross-links (delivery stages, category breakdown, recent commit wins, and 1-click `+ Assign task`).
 
 ### Footer-Pinned
 - **Settings (`#/settings`):** Profile name, 6-mode theme & shade picker (`Auto`, `Day`, `Night`, `Dusk`, `Midnight`, `Sand`), focus length & daily goal, **Brain / Knowledge Vault (Obsidian / RAG)** read-only local index (`/api/brain` and `/api/brain/search` for vault path setup, `.obsidian` auto-detection, note/folder/size stats, clickable top `#tags`, recent notes, and secret-redacted quick search), **Safety & Audit** panel (persistent kill switch status and audit log tail), Calendar and Jira integration privacy/storage status, and sample data reset.
+- **Help & features (`#/help`):** Searchable in-app guide covering every route (with `Works offline`, `Needs the server`, and `Partly needs the server` badges and direct open links), keyboard and mouse shortcuts, and a plain-language summary of what Paneboard can and cannot touch (no telemetry, read-only observation, local-only writes, and terminal safety boundaries).
 
 ## Capabilities and Constraints
 

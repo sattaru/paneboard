@@ -2,7 +2,7 @@
 
 ## What is Paneboard?
 
-A local-first dashboard and CLI command center for developers, engineering managers, and TPMs: tasks, Team & TPM Insights, calendar, open work from your notes and repos, Leadership Wins, and a read-only view of your Claude Code and Antigravity activity. It runs as a small Python server on your machine.
+A local-first dashboard and CLI command center for developers, engineering managers, and TPMs: tasks, Team & TPM Insights, calendar, open work from your notes and repos, Leadership Wins, and a read-only view of your Claude Code, Codex, and Antigravity activity. It runs as a small Python server on your machine.
 
 ## Is it safe to run?
 
@@ -26,7 +26,7 @@ In the data folder: see the data folder section in [config.md](config.md). `pane
 
 ## Do I need Python?
 
-To run from source or with pip, yes: Python 3.9 or newer, no packages. For people without Python, a bundled download is planned: see [install.md](install.md).
+To run from source, with pip, or via the single-file `paneboard.pyz` zipapp, yes: Python 3.9 or newer, with no required third-party packages. For people without Python, unsigned PyInstaller folder bundles (Windows, macOS, and Linux) and `SHA256SUMS` are built by the release workflow (`.github/workflows/release.yml`, published as draft GitHub releases): see [install.md](install.md).
 
 ## Does it run on macOS and Linux?
 
@@ -46,7 +46,7 @@ No. Phone and desktop apps appear as links (app tiles). Paneboard does not launc
 
 ## Can the Terminals page run Claude Code, Codex or Gemini?
 
-It can try to start them in one of your configured repos, in pipe mode, but real agent CLIs are untested here and full-screen interfaces need a real terminal. Use it as an experiment, not a replacement for your terminal. See [terminals.md](terminals.md).
+Yes, when managed terminals are enabled (`PANEBOARD_TERMINALS=1` or `"terminals": {"enabled": true}`). Paneboard uses **PTY mode** automatically on macOS/Linux (Python stdlib `pty`) and on Windows when the optional `pywinpty` ConPTY extra is installed (`pip install "paneboard[pty]"`), falling back to pipe mode otherwise. For full-screen TUIs, a bounded server-side **VT100/xterm screen emulator** (`paneboard/vt_screen.py`) renders cursor-positioned output cleanly with a screen/stream toggle. You can also run any CLI in your own native terminal and mirror it live into Paneboard with `paneboard wrap <cli>` (or print profile snippets with `paneboard shell-hook`). Real Claude Code and `agy` sessions have been hand-tested on Windows ConPTY; POSIX PTY, Codex, and Gemini CLI remain unverified by hand. See [terminals.md](terminals.md).
 
 ## Why did a harmless command ask for confirmation?
 

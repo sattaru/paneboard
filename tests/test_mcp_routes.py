@@ -2,6 +2,7 @@
 
 Run: python -m unittest tests.test_mcp_routes. Stdlib only. Ephemeral port, no network, nothing executed.
 """
+import atexit
 import http.client
 import json
 import os
@@ -17,13 +18,17 @@ from unittest import mock
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 _tmp = tempfile.mkdtemp(prefix="dock-mcp-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("DOCK_PORT", "8799")  # only serve.py import-time default; the test server binds port 0
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "dock-data.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_tmp, "cal.local.json"))
 os.environ.setdefault("DOCK_JIRA_FILE", os.path.join(_tmp, "jira.local.json"))
 os.environ.setdefault("DOCK_TOOLBOX_CACHE", os.path.join(_tmp, "toolbox.cache.local.json"))
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 
 from paneboard import server as serve  # noqa: E402
 from paneboard import mcp_scan  # noqa: E402

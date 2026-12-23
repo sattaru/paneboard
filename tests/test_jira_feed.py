@@ -1,9 +1,11 @@
 """Read-only Jira integration tests. Everything runs against a local mock server with a FAKE token; Atlassian is never called.
 Run: python -m unittest discover -s tests"""
+import atexit
 import base64
 import http.client
 import json
 import os
+import shutil
 import socket
 import sys
 import tempfile
@@ -19,6 +21,7 @@ sys.path.insert(0, os.path.join(HERE, "tests"))
 
 PORT = MOCK_PORT = 0  # both are ephemeral: set to the real bound port in setUpClass (fixed ports collide across concurrent runs on Windows)
 _tmp = tempfile.mkdtemp(prefix="dock-jira-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("DOCK_PORT", "8793")  # only serve.py import-time default; test servers bind ephemeral ports
 os.environ.setdefault("DOCK_JIRA_FILE", os.path.join(_tmp, "jira.local.json"))  # never the real file
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "dock-data.local.json"))
@@ -27,7 +30,10 @@ os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_tmp, "calendars.local.json"
 from paneboard import calfeeds  # noqa: E402
 from paneboard import jira_feed  # noqa: E402
 import mock_jira  # noqa: E402
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 from paneboard import server as serve  # noqa: E402
 from paneboard.jira_feed import JiraError  # noqa: E402
 

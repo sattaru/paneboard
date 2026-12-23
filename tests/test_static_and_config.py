@@ -1,4 +1,5 @@
 """Static-file allowlist and paneboard.config.json tests. Run: python -I -m unittest discover -s tests. Stdlib only."""
+import atexit
 import http.client
 import json
 import os
@@ -17,6 +18,7 @@ sys.path.insert(0, HERE)
 
 PORT = 0  # ephemeral: set to the real bound port in setUpClass
 _tmp = tempfile.mkdtemp(prefix="dock-static-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("DOCK_PORT", "8795")  # only serve.py import-time default
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "dock-data.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_tmp, "calendars.local.json"))
@@ -24,7 +26,10 @@ os.environ.setdefault("DOCK_JIRA_FILE", os.path.join(_tmp, "jira.local.json"))
 
 from paneboard import agy_insights  # noqa: E402
 from paneboard import config  # noqa: E402
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 from paneboard import server as serve  # noqa: E402
 
 

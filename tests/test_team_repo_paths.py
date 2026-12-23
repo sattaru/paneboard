@@ -1,10 +1,15 @@
 """A watched folder with many repos must yield the recently active ones, not the first ten found."""
 import os
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-from paneboard import server
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import server  # noqa: E402
 
 
 class TeamRepoDiscoveryTests(unittest.TestCase):

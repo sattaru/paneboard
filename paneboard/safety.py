@@ -1108,8 +1108,10 @@ def _load_or_create_key(path):
                     continue
                 try:
                     os.write(fd, data)
+                    os.fsync(fd)
                 finally:
                     os.close(fd)
+                _restrict_acl(path)
         finally:
             try:
                 os.remove(tmp)
@@ -1216,8 +1218,22 @@ class FileAnchor:
         d = os.path.dirname(os.path.abspath(self.path))
         os.makedirs(d, mode=0o700, exist_ok=True)
         tmp = "%s.%s.tmp" % (self.path, secrets.token_hex(4))
-        with open(tmp, "wb") as fh:
-            fh.write(_canon({"count": int(count), "last": str(last)}).encode("ascii"))
+        data = _canon({"count": int(count), "last": str(last)}).encode("ascii")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+        try:
+            view = memoryview(data)
+            off = 0
+            while off < len(data):
+                off += os.write(fd, view[off:])
+            os.fsync(fd)
+            if os.name == "posix":
+                try:
+                    os.fchmod(fd, 0o600)
+                except OSError:
+                    pass
+        finally:
+            os.close(fd)
+        _restrict_acl(tmp)
         os.replace(tmp, self.path)
 
     def read(self):
@@ -1731,6 +1747,7 @@ class AuditLog:
         d = os.path.dirname(os.path.abspath(self.path))
         if not os.path.isdir(d):
             os.makedirs(d, mode=0o700, exist_ok=True)
+        existed = os.path.exists(self.path)
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(self.path, flags, 0o600)
         if os.name == "posix":
@@ -1738,6 +1755,8 @@ class AuditLog:
                 os.fchmod(fd, 0o600)
             except OSError:
                 pass
+        elif not existed:
+            _restrict_acl(self.path)
         return fd
 
     def _append(self, keys, row):
@@ -1761,6 +1780,7 @@ class AuditLog:
         fd = self._open_fd()
         try:
             n = os.write(fd, line)
+            os.fsync(fd)
         finally:
             os.close(fd)
         if n != len(line):
@@ -1803,6 +1823,7 @@ class AuditLog:
         fd = self._open_fd()
         try:
             w = os.write(fd, data)
+            os.fsync(fd)
         finally:
             os.close(fd)
         if w != len(data):

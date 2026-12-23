@@ -82,38 +82,48 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     out = os.path.abspath(args.out)
+    auto_work = not args.work
     work = os.path.abspath(args.work) if args.work else tempfile.mkdtemp(prefix="paneboard-build-")
-    if os.path.realpath(work).startswith(os.path.realpath(ROOT) + os.sep):
+    real_work = os.path.realpath(work)
+    real_root = os.path.realpath(ROOT)
+    if real_work == real_root or real_work.startswith(real_root + os.sep):
+        if auto_work:
+            shutil.rmtree(work, ignore_errors=True)
         raise SystemExit("build_exe: --work must be outside the source tree")
-    os.makedirs(out, exist_ok=True)
-    os.makedirs(work, exist_ok=True)
-    venv = os.path.join(work, "venv")
-    t0 = time.time()
-    if not os.path.isdir(venv):
-        run([args.python, "-m", "venv", venv])
-    vpy = os.path.join(venv, "Scripts" if os.name == "nt" else "bin", "python")
-    run([vpy, "-m", "pip", "install", "--disable-pip-version-check", "--quiet", PYINSTALLER])
-    env = dict(os.environ, PANEBOARD_ONEFILE="1" if args.onefile else "0", PYTHONHASHSEED="0")
-    dist, build = os.path.join(work, "pydist"), os.path.join(work, "pybuild")
-    run([vpy, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", dist, "--workpath", build,
-         os.path.join(ROOT, "scripts", "paneboard.spec")], env=env, cwd=work)
+    try:
+        os.makedirs(out, exist_ok=True)
+        os.makedirs(work, exist_ok=True)
+        venv = os.path.join(work, "venv")
+        t0 = time.time()
+        if not os.path.isdir(venv):
+            run([args.python, "-m", "venv", venv])
+        vpy = os.path.join(venv, "Scripts" if os.name == "nt" else "bin", "python")
+        run([vpy, "-m", "pip", "install", "--disable-pip-version-check", "--quiet", PYINSTALLER])
+        env = dict(os.environ, PANEBOARD_ONEFILE="1" if args.onefile else "0", PYTHONHASHSEED="0")
+        dist, build = os.path.join(work, "pydist"), os.path.join(work, "pybuild")
+        run([vpy, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", dist, "--workpath", build,
+             os.path.join(ROOT, "scripts", "paneboard.spec")], env=env, cwd=work)
 
-    stem = "paneboard-%s-%s" % (version(), platform_tag())
-    if args.onefile:
-        exe = "paneboard.exe" if os.name == "nt" else "paneboard"
-        result = os.path.join(out, stem + (".exe" if os.name == "nt" else ""))
-        shutil.copyfile(os.path.join(dist, exe), result)
-        os.chmod(result, 0o755)
-        print("onefile size: %d bytes" % os.path.getsize(result))
-    else:
-        folder = os.path.join(dist, "paneboard")
-        result = os.path.join(out, stem + ".zip")
-        print("folder size: %d bytes" % dir_size(folder))
-        zip_folder(folder, result)
-        print("zip size: %d bytes" % os.path.getsize(result))
-        print("run it from: %s" % os.path.join(folder, "paneboard.exe" if os.name == "nt" else "paneboard"))
-    print("built %s in %.0fs" % (result, time.time() - t0))
-    print("sha256  %s  %s" % (sha256(result), os.path.basename(result)))
+        stem = "paneboard-%s-%s" % (version(), platform_tag())
+        if args.onefile:
+            exe = "paneboard.exe" if os.name == "nt" else "paneboard"
+            result = os.path.join(out, stem + (".exe" if os.name == "nt" else ""))
+            shutil.copyfile(os.path.join(dist, exe), result)
+            os.chmod(result, 0o755)
+            print("onefile size: %d bytes" % os.path.getsize(result))
+        else:
+            folder = os.path.join(dist, "paneboard")
+            result = os.path.join(out, stem + ".zip")
+            print("folder size: %d bytes" % dir_size(folder))
+            zip_folder(folder, result)
+            print("zip size: %d bytes" % os.path.getsize(result))
+            if not auto_work:
+                print("run it from: %s" % os.path.join(folder, "paneboard.exe" if os.name == "nt" else "paneboard"))
+        print("built %s in %.0fs" % (result, time.time() - t0))
+        print("sha256  %s  %s" % (sha256(result), os.path.basename(result)))
+    finally:
+        if auto_work:
+            shutil.rmtree(work, ignore_errors=True)
     return 0
 
 

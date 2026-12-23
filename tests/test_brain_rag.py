@@ -414,6 +414,47 @@ class BrainVaultStoreTests(unittest.TestCase):
             st = self.store.configure(vault)
             self.assertEqual(st["noteCount"], 5)
 
+    def test_mask_home_path_and_status_masks_home_but_keeps_raw_storage(self):
+        m = brain_rag.mask_home_path
+        self.assertEqual(m(r"C:\Users\alice\Obsidian", home=r"C:\Users\alice"), r"~\Obsidian")
+        self.assertEqual(m("C:/Users/alice/Obsidian", home=r"C:\Users\alice"), "~/Obsidian")
+        self.assertEqual(m(r"C:\Users\alice", home=r"C:\Users\alice"), "~")
+        self.assertEqual(m(r"C:\Users\alice-other\vault", home=r"C:\Users\alice"), r"~\vault")
+        self.assertEqual(m("/Users/bob/notes", home="/Users/alice"), "~/notes")
+        self.assertEqual(m("/home/bob/notes", home="/home/alice"), "~/notes")
+        self.assertEqual(m("/root/notes", home="/home/alice"), "~/notes")
+        self.assertEqual(m("/tmp/customhome/vault", home="/tmp/customhome"), "~/vault")
+        self.assertEqual(m("C:/Repo/demo", home=r"C:\Users\alice"), "C:/Repo/demo")
+        self.assertEqual(m("https://github.com/octo/demo", home=r"C:\Users\alice"), "https://github.com/octo/demo")
+        self.assertEqual(m("octo/demo", home=r"C:\Users\alice"), "octo/demo")
+        self.assertNotIn("attacker", m(r"\\attacker.example\share\vault", home=r"C:\Users\alice"))
+
+        # Vault under mocked home dir: returned status masks home with ~ while config file & configured_path keep raw path.
+        fake_home = os.path.realpath(self.tmp)
+        vault = os.path.join(fake_home, "my-vault")
+        _write(os.path.join(vault, "note.md"), "# Hello")
+        with mock.patch("os.path.expanduser", side_effect=lambda p: fake_home if p == "~" else (fake_home + p[1:] if p.startswith(("~/", "~\\")) else p)):
+            st = self.store.configure(vault, label="My Vault", kind="markdown")
+            self.assertTrue(st["path"].startswith("~"), st["path"])
+            self.assertNotIn(fake_home, st["path"])
+            st2 = self.store.status()
+            self.assertEqual(st2["path"], st["path"])
+            # Raw path stays in config JSON and configured_path()
+            self.assertEqual(os.path.normcase(self.store.configured_path()), os.path.normcase(os.path.realpath(vault)))
+            with open(self.cfg_path, encoding="utf-8") as fh:
+                saved = json.load(fh)
+            self.assertEqual(os.path.normcase(saved["path"]), os.path.normcase(os.path.realpath(vault)))
+            # Re-saving using the masked ~ path works seamlessly
+            st3 = self.store.configure(st["path"], label="Renamed", kind="markdown")
+            self.assertEqual(st3["label"], "Renamed")
+            self.assertEqual(st3["path"], st["path"])
+            # Deleted vault still masks path in missing-vault status
+            shutil.rmtree(vault)
+            st4 = self.store.status()
+            self.assertFalse(st4["exists"])
+            self.assertTrue(st4["path"].startswith("~"))
+            self.assertNotIn(fake_home, st4["path"])
+
 
 class BrainHttpEndpointTests(unittest.TestCase):
     @classmethod

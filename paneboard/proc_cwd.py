@@ -19,13 +19,15 @@ CWD_NOT_TRACKED = frozenset({"powershell", "pwsh"})
 _cache_lock = threading.Lock()
 _where_cache = {}
 _ws_cache = {}
+_win_dlls = None
 
 
-def _win_cwd(pid):
+def _get_win_dlls():
+    global _win_dlls
+    if _win_dlls is not None:
+        return _win_dlls
     import ctypes
     from ctypes import wintypes
-    if ctypes.sizeof(ctypes.c_void_p) != 8:
-        return ""
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     nt = ctypes.WinDLL("ntdll")
     k32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
@@ -35,6 +37,15 @@ def _win_cwd(pid):
     k32.IsWow64Process.argtypes = (wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL))
     nt.NtQueryInformationProcess.argtypes = (wintypes.HANDLE, wintypes.ULONG, ctypes.c_void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG))
     k32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    _win_dlls = (ctypes, wintypes, k32, nt)
+    return _win_dlls
+
+
+def _win_cwd(pid):
+    import ctypes
+    if ctypes.sizeof(ctypes.c_void_p) != 8:
+        return ""
+    ctypes, wintypes, k32, nt = _get_win_dlls()
     h = k32.OpenProcess(0x0400 | 0x0010, False, int(pid))  # QUERY_INFORMATION | VM_READ
     if not h:
         return ""
@@ -82,7 +93,7 @@ def process_cwd(pid):
             if p.endswith(" (deleted)"):
                 p = p[: -len(" (deleted)")]
         else:
-            out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", str(pid)], capture_output=True, text=True, timeout=2).stdout
+            out = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", str(pid)], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=2).stdout
             p = next((ln[1:] for ln in out.splitlines() if ln.startswith("n")), "")
         p = p.strip().rstrip("\\/") if len(p.strip()) > 3 else p.strip()
         return p if p and os.path.isabs(p) else ""

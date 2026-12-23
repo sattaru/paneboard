@@ -1,11 +1,16 @@
 """Live repo scan: background refresh must never block snapshot(); the parallel scan keeps repo order."""
 import os
+import sys
 import tempfile
 import threading
 import time
 import unittest
 
-from paneboard import live
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import live  # noqa: E402
 
 
 def _feed(projects, repo_paths, **kw):

@@ -10,6 +10,8 @@ Build tooling for the no-Python downloads. Run everything from the repository ro
 | `paneboard.spec` | PyInstaller recipe used by `build_exe.py`. | PyInstaller |
 | `paneboard_entry.py` | Entry point for the frozen app (`paneboard/__main__.py` uses a relative import). | none |
 | `smoke_test.py` | Checks a built app: `--version`, `doctor`, start, GET 4 URLs, stop. | standard library only |
+| `check_personal_strings.py` | CI lint helper that checks tracked files against newline-separated regex patterns from `PERSONAL_STRINGS`. | standard library only |
+| `record_demo_video.mjs` | Launches a real temporary Paneboard server with synthetic seeded data and records a 1280×720 WebM product walkthrough. | Node.js, Playwright (`playwright` / `playwright-core`), Chrome/Chromium, Python |
 
 ## Zipapp
 
@@ -42,11 +44,17 @@ Then it prints the SHA-256. To test the result, unzip it into an empty folder an
 - PyInstaller cannot cross-compile. Build on each OS (the release workflow does).
 - The folder form is the default: fewer antivirus false positives and a faster start than one file.
 - The bundle is **not** reproducible (PyInstaller embeds build data) and **not** signed.
-- `paneboard.spec` lists the `paneboard.*` modules by hand because `server.py` loads some of them with
-  `importlib.import_module()`, which PyInstaller cannot see. Add new such modules and the smoke test will tell you
-  if one is missing (the `/api/mcp` check does).
+- `paneboard.spec` automatically discovers every `paneboard/*.py` submodule (excluding `__init__.py`) from the `paneboard/` folder via `os.listdir()` and passes them as `hiddenimports`. This is needed because `server.py` loads some modules dynamically with `importlib.import_module()`, which PyInstaller's static analysis cannot trace, and `collect_submodules()` would fail when `paneboard` is not installed in the build venv. New `paneboard/*.py` modules are included automatically; `smoke_test.py` verifies dynamic routes such as `/api/mcp`.
 - Data files are placed at `_internal/paneboard/{static,data}`, the same layout `paneboard/resources.py` reads
   from disk. No frozen-mode code is needed.
+
+## Demo video recorder
+
+```sh
+node scripts/record_demo_video.mjs --out docs/demo/paneboard-demo.webm
+```
+
+Starts the real Paneboard server (`serve.py`) against an isolated temporary workspace seeded with synthetic git repositories, sample Claude Code JSONL transcripts, sample `.mcp.json`, and sample local state (zero personal data or real user paths), then records a 1280×720 WebM walkthrough via Playwright + Chrome CDP (`Page.startScreencast`). Optional flags: `--out <path>`, `--poster <path>`, `--port <num>`, `--frames-dir <dir>`. Environment overrides: `CHROME_PATH`, `PLAYWRIGHT_PATH`, `PYTHON_PATH`.
 
 ## Release
 

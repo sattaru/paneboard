@@ -1,6 +1,6 @@
 # Terminals (experimental)
 
-Managed terminals let the Terminals page start, watch, and steer local CLI sessions. They are off by default and the feature is a preview. Code: `paneboard/sessions.py` (sessions, adapters, backends), `paneboard/safety.py` (classifier, kill switch, confirm tokens, audit log), `paneboard/wrap.py` (thin PTY wrapper for external terminals), `paneboard/external_terminals.py` (read-only external terminal discovery), and routes in `paneboard/server.py`.
+Managed terminals let the Terminals page start, watch, and steer local CLI sessions. They are off by default and the feature is a preview. Code: `paneboard/sessions.py` (sessions, adapters, backends), `paneboard/safety.py` (classifier, kill switch, confirm tokens, audit log), `paneboard/wrap.py` (thin PTY wrapper for external terminals), `paneboard/providers.py` (agent CLI capability table), `paneboard/external_terminals.py` (read-only external terminal discovery), and routes in `paneboard/server.py`.
 
 ## Enable
 
@@ -52,9 +52,16 @@ Standard `/send` confirmation dialogs include an unchecked-by-default option: **
 - **Fail-closed reset**: `reset` writes the audit row first and refuses to clear or remove `paneboard-killswitch.json` if the audit log cannot be written.
 - Individual sessions: `POST /api/terminals/<id>/kill`.
 
+## Budget pause
+
+`POST /api/terminals/budget-pause` with `{"paused": true}` or `{"paused": false}` (optional `reason`, up to 200 characters) lets you pause new terminal launches from the Insights token-budget card without killing already-running sessions.
+
+- **Soft launch gate**: while paused (or when `budgets.pauseOnCap` is `true` and a configured daily or weekly token budget reaches 100%), `POST /api/terminals` refuses new launches with HTTP `409 budget_paused` unless `{"override_budget": true}` is passed explicitly. Existing live sessions continue untouched.
+- **Fail-closed audit**: toggling budget pause writes a `budget_pause` audit row before changing state and returns `500 audit_failed` if the audit log cannot be written.
+
 ## Audit log
 
-The audit log is `paneboard-audit.jsonl`, plus `.key`, `.head`, `.ctr` and `.lock` files next to it, in the [data folder](config.md#data-folder). The order is: `PANEBOARD_DATA_DIR` or `--data-dir`, then `dataDir` in the config file, then the platform data folder (for example `%LOCALAPPDATA%\paneboard` on Windows). One exception: a source checkout started with `python serve.py` with neither set uses `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never the checkout folder itself. Rows are append-only JSON lines with actions such as `launch`, `send`, `approve`, `key`, `confirm`, `deny`, `kill`, `killsw`, `relay`, `exit`, `blocked`, `recovered`. Each row holds an HMAC of the input and a redacted, clipped preview, never the raw input. Rows are chained with a keyed hash (key in a `.key` file, mode 0600 on POSIX; owner-only ACL on Windows, best effort) with a signed head file, so deleted or edited rows are detected. Rotation at 5 MB keeps 3 older files. `GET /api/terminals/audit?n=50` returns the last rows (1-200) and `verify` with the chain result. If a row cannot be written, the action fails closed.
+The audit log is `paneboard-audit.jsonl`, plus `.key`, `.head`, `.ctr` and `.lock` files next to it, in the [data folder](config.md#data-folder). The order is: `PANEBOARD_DATA_DIR` or `--data-dir`, then `dataDir` in the config file, then the platform data folder (for example `%LOCALAPPDATA%\paneboard` on Windows). One exception: a source checkout started with `python serve.py` with neither set uses `<platform config folder>/paneboard/` (for example `%APPDATA%\paneboard\paneboard` on Windows), never the checkout folder itself. Rows are append-only JSON lines with actions such as `launch`, `send`, `approve`, `key`, `confirm`, `deny`, `kill`, `killsw`, `budget_pause`, `relay`, `exit`, `blocked`, `recovered`. Each row holds an HMAC of the input and a redacted, clipped preview, never the raw input. Rows are chained with a keyed hash (key in a `.key` file, mode 0600 on POSIX; owner-only ACL on Windows, best effort) with a signed head file, so deleted or edited rows are detected. Rotation at 5 MB keeps 3 older files. `GET /api/terminals/audit?n=50` returns the last rows (1-200) and `verify` with the chain result. If a row cannot be written, the action fails closed.
 
 ## Output handling
 
@@ -143,7 +150,7 @@ paneboard wrap [--label NAME] [--no-bridge] [--] <cmd> [args...]
 
 When managed terminals are enabled, `GET /api/terminals/external` performs a fast, read-only scan of externally opened terminals and agent CLIs owned by the current user so `#/terminals` can surface sessions you started outside Paneboard (for example, multiple PowerShell windows on Windows or `zsh`/`bash`/`claude`/`agy` sessions on macOS/Linux):
 
-- **Recognised processes**: agents (`claude`, `codex`, `gemini`, `agy`) and shells (`pwsh`, `powershell`, `cmd`, `zsh`, `bash`, `fish`). Agents are sorted first, then shells, newest first, capped at 32 items with a 5-second cache.
+- **Recognised processes**: 13 external agent CLIs from `paneboard/providers.py` — `claude` (Claude Code), `codex` (Codex), `gemini` (Gemini CLI), `agy` (agy), `copilot` (GitHub Copilot CLI), `opencode` (OpenCode), `kiro-cli` (Kiro), `qwen` (Qwen Code), `droid` (Factory Droid), `amp` (Amp), `grok` (Grok), `cursor-agent` (Cursor Agent), and `kimi` (Kimi) — plus shells (`pwsh`, `powershell`, `cmd`, `zsh`, `bash`, `fish`). Matching is strictly on the exact normalised process image name (never substrings or command-line arguments); the three generic-sounding names (`droid`, `amp`, `kimi`, flagged `weak`) are listed only when running inside a shell tab. Agents are sorted first, then shells, newest first, capped at 32 items with a 5-second cache.
 - **View-only until wrapped**: external processes cannot be controlled directly from the browser; each item carries `status: "external"` alongside copy-pasteable `hookHint` snippets for upgrading to live control with `paneboard wrap` or `paneboard shell-hook`.
 - **Zero command-line leakage**:
   - **Windows**: pure Python stdlib `ctypes` (`CreateToolhelp32Snapshot`, `Process32FirstW`/`Process32NextW`, `GetProcessTimes`, optional visible window titles via `EnumWindows`) — zero subprocesses, fast (<10 ms), never reads process command lines. Any optional window title is redacted for secrets, home-path masked (`~`), and clipped to 80 characters.
@@ -198,11 +205,12 @@ Inside `paneboard wrap`, the child runs directly via `PATH` with `PANEBOARD_WRAP
 All writes are `POST` and need `X-Paneboard-Token` (from `GET /api/csrf`), a matching Origin (or no Origin for authenticated loopback CLI bridge requests), JSON, and a body of at most 16 KB. Unknown JSON fields are rejected with 400.
 
 - `GET /api/terminals/status`, `GET /api/terminals`, `GET /api/terminals/external`, `GET /api/terminals/audit`, `GET /api/terminals/<id>/read?since=<seq>`
-- `POST /api/terminals` (`adapter`, `repo`, `opts` including optional `resume_sid` on `claude`)
+- `POST /api/terminals` (`adapter`, `repo`, `opts` including optional `resume_sid` on `claude`, optional `override_budget`)
 - `POST /api/terminals/<id>/send` (`text`, `enter`, `confirm_token`, `allow_session`), `/<id>/approve` (`action`, `prompt_hash`, `confirm_token`), `/<id>/deny` (`token`), `/<id>/key`, `/<id>/kill`
 - `POST /api/terminals/broadcast` (`sids`, `text`, `include_agents`, `preview_only`, `confirm_token`)
 - `POST /api/terminals/relay` (`from_sid`, `to_sid`, `mode`, `preview_only`, `text`, `confirm_token`)
 - `POST /api/terminals/killswitch` (`action`, `reason`)
+- `POST /api/terminals/budget-pause` (`paused`, `reason`)
 - Loopback CLI bridge (`paneboard wrap`, requires `X-Paneboard-Token` + loopback `Host`):
   - `POST /api/terminals/attach` (`adapter`, `label`, `repo`, `cols`, `rows`, optional `pid`)
   - `POST /api/terminals/<id>/push` (`data`)

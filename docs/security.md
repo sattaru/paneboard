@@ -20,10 +20,10 @@ Paneboard trusts every process that can open a connection to its loopback port. 
 
 - Binds to `127.0.0.1` (or `localhost`). `host` and `--host` accept only these two loopback names (IPv6 `::1` is not supported). There is no option to listen on a network address.
 - Every request must carry a `Host` of `127.0.0.1` or `localhost`, else 403. This blocks DNS rebinding.
-- Write routes (`POST`, `PUT`, `PATCH`, `DELETE`) are limited to state, calendars, Jira, Toolbox refresh, MCP check, local AI summary (`POST /api/insights/impact/ai-summary`), and terminals. Everything else is 405.
+- Write routes (`POST`, `PUT`, `PATCH`, `DELETE`) are limited to state, calendars (including `.ics` import), Jira, Brain vault config, watched repos / ignore list / folder preview, on-demand Repo Analyzer (`POST /api/insights/repo-analyze`), Toolbox refresh, MCP check, local AI summary (`POST /api/insights/impact/ai-summary`), Live/Sessions reply (`POST /api/live/reply`), and terminals. Everything else is 405.
 - `GET /api/budget` and `GET /api/team/insights` are read-only (local token counts and read-only git + cached Jira insights). They add no write routes and never emit raw email addresses or full filesystem paths.
 - Writes need the header `X-Paneboard-Token`, a random value created at each server start and served only by `GET /api/csrf`. A stale token gives 403 "Missing or stale token". An `Origin` header, when sent, must be this server's own address (`http://127.0.0.1:<port>` or `http://localhost:<port>`).
-- Terminals and MCP routes also refuse a `Sec-Fetch-Site` that is not `same-origin` or `none`.
+- Every `/api/*` route refuses a `Sec-Fetch-Site` that is not `same-origin` or `none`.
 - Body size caps: 4 KB for most writes, larger for the data file and Jira settings, 16 KB for terminals. JSON only.
 - Static files: only `/` and `/index.html` are served (allowlist `STATIC_ALLOW`). Source files, `*.local.json`, the log, 8.3 short names, trailing dots, backslashes, NTFS streams and encoded traversal all return 404.
 - Response security headers: every response (HTML, API and errors) sends `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and a `Content-Security-Policy` header:
@@ -38,9 +38,9 @@ Paneboard trusts every process that can open a connection to its loopback port. 
 
 | What | When | Where to |
 | --- | --- | --- |
-| Fonts stylesheet (Manrope) | Every page load, unless blocked | `fonts.googleapis.com` (and font files from `fonts.gstatic.com`) |
+| Fonts stylesheet (Manrope & JetBrains Mono) | Every page load, unless blocked | `fonts.googleapis.com` (and font files from `fonts.gstatic.com`) |
 | GitHub avatar | Only if you save a GitHub username on Favourites | `github.com` (redirects to `avatars.githubusercontent.com`), `referrerpolicy="no-referrer"` |
-| Repo stats | Only when you press "Refresh details" on Favourites or "Check latest stats" on Toolbox | `api.github.com`, unauthenticated, no redirects, 10 s timeout, 1 MB reply cap, Toolbox at most 40 repos per click |
+| Repo stats | Only when you press "Refresh details" on Favourites, "Check latest stats" on Toolbox, or analyze a GitHub repo via local `gh` CLI | `api.github.com`, unauthenticated, no redirects, 10 s timeout, 1 MB reply cap, Toolbox at most 40 repos per click |
 | Calendar events | Only after you add a feed | `https` or `webcal` links on `calendar.google.com`, `outlook.live.com`, `outlook.office365.com`, `outlook.office.com`, `*.office365.com`, `*.outlook.com`. IPs, `localhost`, user names in the URL and non-443 ports are refused. At most 3 redirects, each re-checked. 15 s, 5 MB. |
 | Jira issues | Only after you save Jira settings | `https://<site>.atlassian.net`, `GET /rest/api/3/search/jql` only. No redirects, 15 s, 5 MB. |
 
@@ -48,7 +48,7 @@ Nothing else. There is no telemetry, no crash reporting, no update check, and no
 
 ## What is stored and where
 
-See [config.md](config.md) for the data folder order. Files: your local Paneboard state file for tasks and settings (plain JSON, with three rotating backups), `calendars.local.json`, `jira.local.json`, `toolbox.cache.local.json`, the local server log (about 1 MB, rotated; no URLs or data), and in browser `localStorage` a copy of tasks and settings plus Favourites. The terminals audit log is covered in [terminals.md](terminals.md).
+See [config.md](config.md) for the data folder order. Files: your local Paneboard state file for tasks and settings (plain JSON, with three rotating backups), `calendars.local.json`, `calendars_ics/`, `jira.local.json`, `paneboard-brain.local.json`, `watched-repos.local.json`, `watched-ignored.local.json`, `toolbox.cache.local.json`, `paneboard-killswitch.json`, `paneboard-bridge.json` (while terminals are enabled), the local server log (about 1 MB, rotated; no URLs or data), and in browser `localStorage` a copy of tasks and settings plus Favourites. The terminals audit log is covered in [terminals.md](terminals.md).
 
 ## Secrets handling
 
@@ -65,13 +65,13 @@ See [config.md](config.md) for the data folder order. Files: your local Paneboar
 
 ## Reading your local data
 
-Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), agy data (`~/.gemini`), your Obsidian vault checkboxes, Claude memory notes, git worktree status, MCP config files, and folder names for the Toolbox. For the Live view it also reads the current folder of your own terminal processes, to show which repo each one is in (on Windows this is a read-only look at the process's memory, never another user's process; PowerShell shells are skipped because their folder is not tracked in the process). Insights holds only counts, sizes, timestamps, tool and model names in memory. SQLite files under `~/.gemini` are never opened. The Sessions page shows transcript text, with common secret shapes (`sk-`, `ghp_`, `AKIA`, JWTs, private keys, `password=` values) replaced by `[redacted]`. This is pattern matching, not a guarantee, so do not expose the page.
+Paneboard reads, never writes: Claude Code transcripts (`~/.claude/projects`), agy data (`~/.gemini`), Codex/Cursor/Grok Build session metadata (including read-only SQLite `mode=ro` reads of `~/.codex/state_5.sqlite` and Cursor `state.vscdb`), your Obsidian / Brain vault markdown files, Claude memory notes, git worktree status, MCP config files, and folder names for the Toolbox. For the Live view it also reads the current folder of your own terminal processes, to show which repo each one is in (on Windows this is a read-only look at the process's memory, never another user's process; PowerShell shells are skipped because their folder is not tracked in the process). Insights holds only counts, sizes, timestamps, tool and model names in memory. SQLite files under `~/.gemini` are never opened. The Sessions page shows transcript text, with common secret shapes (`sk-`, `ghp_`, `AKIA`, JWTs, private keys, `password=` values) replaced by `[redacted]`. This is pattern matching, not a guarantee, so do not expose the page.
 
 ## Terminals
 
 The riskiest feature, and off by default. See [terminals.md](terminals.md): repo-bound launches, server-built argv, minimal environment, input classifier (a speed bump, not a sandbox), confirm tokens, kill switch, hash-chained audit log, Windows job objects.
 
-The Live / Sessions reply box (`POST /api/live/reply`) is separate from managed terminals and stays on unless `liveReply` is `false` or `PANEBOARD_LIVE_REPLY=0` (see [config.md](config.md)). Each reply runs through the same input classifier and confirm tokens, is refused while the kill switch is tripped (also the saved `paneboard-killswitch.json` when terminals are off), is written to `paneboard-audit.jsonl` before the process starts (no row, no reply), runs with the minimal environment (plus `terminals.envAllow.claude` / `.codex`), and only in the session's own folder when that folder is a local path (no network / UNC paths) inside `sources.git.repos` or `terminals.workspaceRoots` (any safe local folder when neither is set). Error messages never echo raw exception text.
+The Live / Sessions reply box (`POST /api/live/reply`) is separate from managed terminals and is off by default (opt-in: enable with `"liveReply": true` or `PANEBOARD_LIVE_REPLY=1`; see [config.md](config.md)). Each reply runs through the same input classifier and confirm tokens, is refused while the kill switch is tripped (also the saved `paneboard-killswitch.json` when terminals are off), is written to `paneboard-audit.jsonl` before the process starts (no row, no reply), runs with the minimal environment (plus `terminals.envAllow.claude` / `.codex`), and only in the session's own folder when that folder is a local path (no network / UNC paths) inside `sources.git.repos` or `terminals.workspaceRoots` (any safe local folder when neither is set). Error messages never echo raw exception text.
 
 ## Known limitations
 

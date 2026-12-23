@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-HTML = open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8").read()
+with open(os.path.join(HERE, "paneboard", "static", "index.html"), encoding="utf-8") as _fh:
+    HTML = _fh.read()
 START, END = HTML.index("/* ---------- Toolbox:"), HTML.index("/* ---------- chrome ---------- */")
 TB = HTML[START:END]
 
@@ -47,7 +48,8 @@ class ToolboxUiStatic(unittest.TestCase):
 
     def test_deeplink_restricted(self):
         self.assertIn(r"/^obsidian:\/\/show-plugin\?id=[A-Za-z0-9._-]{1,80}$/", TB)
-        cat = json.load(open(os.path.join(HERE, "paneboard", "data", "toolbox_catalog.json"), encoding="utf-8"))
+        with open(os.path.join(HERE, "paneboard", "data", "toolbox_catalog.json"), encoding="utf-8") as fh:
+            cat = json.load(fh)
         for e in cat["entries"]:
             if e.get("deepLink"):
                 self.assertTrue(e["deepLink"].startswith("obsidian://show-plugin?id="))
@@ -86,7 +88,8 @@ console.log(JSON.stringify(fails));process.exit(fails.length?1:0);
 """
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "v.js")
-            open(p, "w", encoding="utf-8").write(code)
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(code)
             r = subprocess.run(["node", p], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
@@ -95,7 +98,8 @@ console.log(JSON.stringify(fails));process.exit(fails.length?1:0);
         scripts = re.findall(r"<script>(.*?)</script>", HTML, re.S)
         with tempfile.TemporaryDirectory() as td:
             p = os.path.join(td, "inline.js")
-            open(p, "w", encoding="utf-8").write(max(scripts, key=len))
+            with open(p, "w", encoding="utf-8") as fh:
+                fh.write(max(scripts, key=len))
             r = subprocess.run(["node", "--check", p], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
 

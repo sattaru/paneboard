@@ -19,6 +19,8 @@ import time
 from datetime import datetime, timezone
 from urllib.parse import urlparse
 
+from . import io_util
+
 API_HOST = "api.github.com"
 MAX_REPOS = 40
 TTL = 24 * 3600
@@ -270,11 +272,9 @@ class GitHubRefresher:
     def _save(self):
         if not self.cache_file:
             return
-        tmp = self.cache_file + ".tmp"
         try:
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({"schema": 1, "repos": self._mem}, fh)
-            os.replace(tmp, self.cache_file)
+            data = json.dumps({"schema": 1, "repos": self._mem}).encode("utf-8")
+            io_util.atomic_write_bytes(self.cache_file, data, mode=0o600, fsync=False)
         except OSError:
             pass
 

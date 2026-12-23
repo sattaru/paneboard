@@ -2,9 +2,15 @@
 
 Run: python -m unittest tests.test_impact_sanitise -v
 """
+import os
+import sys
 import unittest
 
-from paneboard import impact_summary as imp
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import impact_summary as imp  # noqa: E402
 
 FAKE_A = "someone@example.com"
 FAKE_B = "other.person+tag@mail.example.org"

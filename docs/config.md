@@ -27,10 +27,13 @@ All optional. `~` is expanded. Wrong types are ignored.
 | `sources.git.repos` | List of git repo folders. Used for worktrees, MCP project files, repo names in Insights, Team & TPM Insights, Session Outcomes git correlation, and as the only places a terminal may start. On startup, Paneboard also auto-discovers accessible local git repositories in common workspace folders and transcripts unless `PANEBOARD_AUTO_REPOS=0`. | `[]` (plus auto-discovered local repos) |
 | `sources.claudeSessions.root` | Folder with Claude Code transcripts (`<root>/*/*.jsonl`). | `~/.claude/projects` |
 | `sources.agy.root` | Antigravity data folder. | `~/.gemini` |
-| `budgets` | Optional local token budgets (below). | not configured |
+| `sources.codex.root` | Codex data folder (sessions & read-only `state_5.sqlite`). | `~/.codex` |
+| `sources.cursor.root` | Cursor data folder. | `~/.cursor` |
+| `audit.anchorPath` | Optional external file path that mirrors the audit chain head (`count`, `last` hash) for tamper verification. Must be a safe local path. | not configured |
+| `budgets` | Optional local token budgets (`dailyTokens`, `weeklyTokens`, `pauseOnCap`). | not configured |
 | `outcomes` | Optional Session Outcomes Tracker branch mapping (below). | default dev/prod lists |
 | `terminals` | Managed terminals settings (below). | off |
-| `liveReply` | `false` turns off the reply box on the Live and Sessions pages (`POST /api/live/reply`, which resumes a Claude Code, Codex or Grok Build session with your text). Independent of `terminals.enabled`. Restart needed. | `true` |
+| `liveReply` | `true` turns on the reply box on the Live and Sessions pages (`POST /api/live/reply`, which resumes a Claude Code, Codex or Grok Build session with your text). Off by default (opt-in); independent of `terminals.enabled`. Restart needed. | `false` |
 
 A source marked "not configured" returns `{"configured": false, "status": "not_configured", ...}` from `GET /api/items`, and its tab says so. A missing sessions or agy folder gives empty lists, not an error.
 
@@ -103,14 +106,18 @@ Environment variables override the config file. Empty values count as unset.
 | `PANEBOARD_DATA_FILE` | Path of the tasks and settings file |
 | `PANEBOARD_CAL_FILE` | Path of the calendar feeds file |
 | `PANEBOARD_JIRA_FILE` | Path of the Jira settings file |
+| `PANEBOARD_BRAIN_FILE` | Path of the Brain / Knowledge Vault config file (`paneboard-brain.local.json`) |
+| `PANEBOARD_LOG_TO_FILE` | Set to `1` to write server logs to `dock.log` even when a console is attached |
 | `PANEBOARD_TOOLBOX_*` | Test overrides for Toolbox paths (vault plugins, skills, catalog, cache) |
 | `PANEBOARD_TERMINALS` | `1`, `true`, `on` or `yes` enables terminals |
-| `PANEBOARD_LIVE_REPLY` | `0`, `false`, `off` or `no` turns the Live / Sessions reply box off; `1`, `true`, `on` or `yes` turns it on. Wins over `liveReply`. |
+| `PANEBOARD_LIVE_REPLY` | `1`, `true`, `on` or `yes` turns the Live / Sessions reply box on (off by default); `0`, `false`, `off` or `no` turns it off. Wins over `liveReply`. |
 | `PANEBOARD_FORCE_NO_DPAPI`, `PANEBOARD_JIRA_BASE`, `PANEBOARD_GITHUB_BASE` | Tests only: pretend DPAPI is missing; point Jira or GitHub calls at a localhost mock |
 
 ## Command line
 
-`paneboard [--host 127.0.0.1|localhost] [--port N] [--config PATH] [--data-dir PATH] [serve|doctor]` and `--version`. Options set the environment variables above, so `python serve.py` and `paneboard` behave the same.
+`paneboard [--host 127.0.0.1|localhost] [--port N] [--config PATH] [--data-dir PATH] [serve|doctor|wrap|shell-hook]` and `--version`. Options set the environment variables above, so `python serve.py` and `paneboard` behave the same.
+
+Optional local-only `.env.local` / `.env` files in the checkout root or platform config folder are loaded with `setdefault` semantics (existing process environment variables always win).
 
 ## Removing repos found inside a watched folder
 

@@ -150,7 +150,7 @@ def _pty_support_line():
         return "pty support: unavailable"
 
 
-def doctor(out=None):
+def doctor(out=None, host=None):
     """Print facts only: versions, which files and folders are used, what is detected. No secrets, no file contents."""
     from . import config  # noqa: PLC0415
 
@@ -166,7 +166,7 @@ def doctor(out=None):
     if cfg.problem:
         lines.append("config problem: %s" % cfg.problem)
     lines.append("data dir: %s (from %s; %s)" % (_mask(data_dir), source, "exists" if os.path.isdir(data_dir) else "created on first start"))
-    lines.append("bind: %s:%s (loopback only)" % (cfg.host, config.env("PORT") or cfg.port))
+    lines.append("bind: %s:%s (loopback only)" % (host or cfg.host, config.env("PORT") or cfg.port))
     lines.append("sources: claude sessions %s, agy %s, obsidian %s, git repos %d" % (
         "found" if os.path.isdir(cfg.claude_root) else "not found",
         "found" if os.path.isdir(cfg.agy_root) else "not found",
@@ -257,7 +257,7 @@ def main(argv=None):
     args = parse_args(argv)
     _apply_env(args)
     if args.command == "doctor":
-        return doctor()
+        return doctor(host=args.host)
     if args.command == "shell-hook":
         return shell_hook(shell=args.shell)
     if args.command == "wrap":

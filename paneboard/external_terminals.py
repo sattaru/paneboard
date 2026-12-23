@@ -443,6 +443,7 @@ def _snapshot_posix():
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,
             text=True,
+            encoding="utf-8",
             errors="replace",
             timeout=PS_TIMEOUT,
         )

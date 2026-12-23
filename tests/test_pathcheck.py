@@ -3,14 +3,22 @@
 A UNC path must be refused BEFORE any exists / isdir / isfile / git call: on Windows those calls open an SMB
 connection and send the user's NTLM credentials to the named host.
 """
+import atexit
 import json
 import os
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+_TMP_DATA = tempfile.mkdtemp(prefix="paneboard-test-data-")
+atexit.register(shutil.rmtree, _TMP_DATA, True)
+os.environ.setdefault("PANEBOARD_DATA_DIR", _TMP_DATA)
 from paneboard import brain_rag, calfeeds, pathcheck, repo_insights  # noqa: E402
 from paneboard import server  # noqa: E402
 from tests.test_watched_ignore import _Http  # noqa: E402

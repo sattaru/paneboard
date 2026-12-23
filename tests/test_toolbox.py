@@ -1,8 +1,10 @@
 """Tests for the Toolbox (toolbox.py + /api/toolbox routes). Run: python -m unittest discover -s tests. Stdlib only, no real network."""
+import atexit
 import http.client
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import threading
@@ -14,13 +16,17 @@ HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HERE)
 PORT = 0  # ephemeral: set to the real bound port in ServerRoutes.setUpClass
 _tmp = tempfile.mkdtemp(prefix="dock-tb-test-")
+atexit.register(shutil.rmtree, _tmp, True)
 os.environ.setdefault("DOCK_PORT", "8799")  # only serve.py import-time default
 os.environ.setdefault("DOCK_DATA_FILE", os.path.join(_tmp, "dock-data.local.json"))
 os.environ.setdefault("DOCK_CAL_FILE", os.path.join(_tmp, "cal.local.json"))
 os.environ.setdefault("DOCK_JIRA_FILE", os.path.join(_tmp, "jira.local.json"))
 os.environ.setdefault("DOCK_TOOLBOX_CACHE", os.path.join(_tmp, "toolbox.cache.local.json"))
 
-os.environ.setdefault("PANEBOARD_DATA_DIR", tempfile.mkdtemp(prefix="paneboard-test-data-"))  # never the checkout or the real data folder
+if "PANEBOARD_DATA_DIR" not in os.environ:
+    _DATA_TMP = tempfile.mkdtemp(prefix="paneboard-test-data-")  # never the checkout or the real data folder
+    atexit.register(shutil.rmtree, _DATA_TMP, True)
+    os.environ["PANEBOARD_DATA_DIR"] = _DATA_TMP
 
 from paneboard import server as serve  # noqa: E402
 from paneboard import toolbox  # noqa: E402

@@ -2,10 +2,15 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 
-from paneboard import repo_insights
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from paneboard import repo_insights  # noqa: E402
 
 
 def _git(cwd, *args, env=None):

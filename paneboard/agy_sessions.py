@@ -122,9 +122,10 @@ class AgySessions:
             st = os.stat(hp)
         except OSError:
             return []
-        h = self._hist
-        if h and h[0] == st.st_size and h[1] == st.st_mtime_ns:
-            return h[2]
+        with self._lock:
+            h = self._hist
+            if h and h[0] == st.st_size and h[1] == st.st_mtime_ns:
+                return h[2]
         rows = []
         try:
             with open(hp, "rb") as f:
@@ -139,38 +140,62 @@ class AgySessions:
                     rows.append({"ts": ai.parse_ts(o.get("timestamp")), "display": dp if isinstance(dp, str) else "",
                                  "workspace": ws if isinstance(ws, str) else "", "cid": cid if isinstance(cid, str) else ""})
         except OSError:
-            return h[2] if h else []
-        self._hist = (st.st_size, st.st_mtime_ns, rows)
+            with self._lock:
+                return self._hist[2] if self._hist else []
+        with self._lock:
+            self._hist = (st.st_size, st.st_mtime_ns, rows)
         return rows
 
     @staticmethod
     def _open_confirmations(data):
         """Conversation ids that have a tool-confirmation prompt open in this log tail (see RX_CONFIRM).
 
-        An open step is attributed to the conversation whose last answered confirmation step is the closest one below it
-        (steps count up inside a conversation); with no such answer yet, to the conversation the log streamed last."""
-        open_steps, last_step, stream_cid, seq = set(), {}, None, 0
+        Each surfaced step records the active stream conversation and sequence number at the moment it appeared:
+        - Responding/completing a step only closes an open entry that matches that conversation (or has none yet),
+          preventing two conversations sharing a step number from cancelling each other.
+        - Attribution prefers the conversation whose answered step is closest below `n`, unless a newer
+          `Starting conversation update stream` explicitly switched to a different conversation after that answer."""
+        open_entries = []  # list of (step, stream_cid_at_open, stream_seq_at_open, open_seq)
+        last_step = {}     # cid -> (max_step, seq)
+        stream_cid, stream_seq, seq = None, 0, 0
         for m in RX_CONFIRM.finditer(data):
             seq += 1
             if m.group("open") is not None:
-                open_steps.add(int(m.group("open")))
+                n = int(m.group("open"))
+                # Avoid duplicate open entries for the exact same (step, stream_cid)
+                if not any(e[0] == n and e[1] == stream_cid for e in open_entries):
+                    open_entries.append((n, stream_cid, stream_seq, seq))
             elif m.group("rc") is not None or m.group("dc") is not None:
                 cid = (m.group("rc") or m.group("dc")).decode("ascii")
                 n = int(m.group("rs") or m.group("ds"))
-                open_steps.discard(n)
+                # Prefer removing an open entry for (n, cid), else an unattributed/single matching step n
+                idx = next((i for i, e in enumerate(open_entries) if e[0] == n and e[1] == cid), None)
+                if idx is None:
+                    idx = next((i for i, e in enumerate(open_entries) if e[0] == n and (e[1] is None or e[1] not in last_step)), None)
+                if idx is not None:
+                    open_entries.pop(idx)
                 prev = last_step.get(cid)
                 if prev is None or n >= prev[0]:
                     last_step[cid] = (n, seq)
             else:
                 stream_cid = m.group("sc").decode("ascii")
+                stream_seq = seq
         out = set()
-        for n in open_steps:
+        for n, sc, s_seq, _o_seq in open_entries:
             best = None
             for cid, (k, sq) in last_step.items():
                 if k < n and (best is None or (k, sq) > best[0]):
                     best = ((k, sq), cid)
             if best:
-                out.add(best[1])
+                best_sq, best_cid = best[0][1], best[1]
+                # If a different conversation explicitly started streaming AFTER best_cid's last answer,
+                # attribute this newly surfaced step to the active stream conversation instead of best_cid.
+                if sc and sc != best_cid and s_seq > best_sq:
+                    out.add(sc)
+                else:
+                    out.add(best_cid)
+            elif sc:
+                out.add(sc)
             elif stream_cid:
                 out.add(stream_cid)
         return out
@@ -187,6 +212,7 @@ class AgySessions:
         except OSError:
             return set()
         out = set()
+        fresh_paths = set()
         for name in names:
             if not (name.startswith("cli-") and name.endswith(".log")):
                 continue
@@ -199,7 +225,9 @@ class AgySessions:
                 continue
             if not os.path.isfile(p) or now - st.st_mtime > LOG_FRESH_SECS:
                 continue
-            c = self._approvals.get(p)
+            fresh_paths.add(p)
+            with self._lock:
+                c = self._approvals.get(p)
             if c and c[0] == st.st_size and c[1] == st.st_mtime_ns:
                 out |= c[2]
                 continue
@@ -219,13 +247,18 @@ class AgySessions:
             ids = set(k[0] for k in open_steps)
             ids |= self._open_confirmations(data)
             ids = frozenset(ids)
-            self._approvals[p] = (st.st_size, st.st_mtime_ns, ids)
+            with self._lock:
+                self._approvals[p] = (st.st_size, st.st_mtime_ns, ids)
             out |= ids
+        with self._lock:
+            if len(self._approvals) > len(fresh_paths):
+                self._approvals = {p: v for p, v in self._approvals.items() if p in fresh_paths}
         return out
 
     # ---------------------------------------------------------------- list
     def _head_info(self, path, size):
-        c = self._head.get(path)
+        with self._lock:
+            c = self._head.get(path)
         if c and c[0] == size:
             return c[1]
         res = {"started": None, "prompt": "", "count": 0, "sample": 0}
@@ -252,7 +285,11 @@ class AgySessions:
                     res["prompt"] = o["content"]
                 if res["started"] is not None and res["prompt"]:
                     break
-        self._head[path] = (size, res)
+        with self._lock:
+            if len(self._head) >= 500:
+                for old in list(self._head)[:100]:
+                    self._head.pop(old, None)
+            self._head[path] = (size, res)
         return res
 
     def list_rows(self):

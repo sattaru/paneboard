@@ -11,16 +11,18 @@
 <style>
 :root,:root[data-theme="light"]{
   --bg:#eef2f9; --bg2:#e3e9f4;
-  --glass:rgba(255,255,255,.74); --glass-2:rgba(255,255,255,.94);
+  --glass:rgba(255,255,255,.72); --glass-2:rgba(255,255,255,.94);
   --line:rgba(20,30,60,.14); --line-2:rgba(20,30,60,.26);
   --text:#13192b; --muted:#3f4866; --faint:#535d7d;
   --accent:#314fd0; --accent-ink:#ffffff;
   --mint:#086e62; --amber:#944d04; --rose:#b8233c; --violet:#6239b5;
+  --rp0:#2649c7; --rp1:#0a6b5f; --rp2:#994c00; --rp3:#b52246; --rp4:#6536b5;
+  --rp5:#16702d; --rp6:#09678f; --rp7:#a12268; --rp8:#7d5b00; --rp9:#9c3610;
   --shadow:0 10px 30px rgba(40,55,100,.12);
   --blob1:rgba(49,79,208,.15); --blob2:rgba(8,110,98,.11); --blob3:rgba(98,57,181,.11);
   --panel:#f7f9fd; --rail:#e8edf7; --card:#ffffff;
   --t-bg:#0b0f18; --t-text:#e2e8f5; --t-dim:#95a0b8; --t-green:#5eead4; --t-amber:#ffbe73; --t-rose:#ff8599; --t-blue:#9db8ff;
-  --radius:18px;
+  --radius:18px; --sbw:210px;
   --ui:"Manrope",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",sans-serif;
   --mono:"JetBrains Mono","Cascadia Mono","SF Mono",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
   color-scheme:light;
@@ -33,7 +35,9 @@
     --text:#f0f3fa; --muted:#adb6cc; --faint:#8994ad;
     --accent:#82a2ff; --accent-ink:#071029;
     --mint:#5eead4; --amber:#ffbe73; --rose:#ff8599; --violet:#c8a8ff;
-    --shadow:0 12px 36px rgba(0,0,0,.38);
+    --rp0:#88b2ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff88a6; --rp4:#c69cff;
+    --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
+    --shadow:0 10px 40px rgba(0,0,0,.38);
     --blob1:rgba(130,162,255,.22); --blob2:rgba(94,234,212,.13); --blob3:rgba(200,168,255,.15);
     --panel:#0c111c; --rail:#101727; --card:rgba(255,255,255,.045);
     color-scheme:dark;
@@ -46,7 +50,9 @@
   --text:#f0f3fa; --muted:#adb6cc; --faint:#8994ad;
   --accent:#82a2ff; --accent-ink:#071029;
   --mint:#5eead4; --amber:#ffbe73; --rose:#ff8599; --violet:#c8a8ff;
-  --shadow:0 12px 36px rgba(0,0,0,.38);
+  --rp0:#88b2ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff88a6; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
+  --shadow:0 10px 40px rgba(0,0,0,.38);
   --blob1:rgba(130,162,255,.22); --blob2:rgba(94,234,212,.13); --blob3:rgba(200,168,255,.15);
   --panel:#0c111c; --rail:#101727; --card:rgba(255,255,255,.045);
   color-scheme:dark;
@@ -58,7 +64,9 @@
   --text:#f3effa; --muted:#beb4d4; --faint:#a499c2;
   --accent:#b794ff; --accent-ink:#160c2e;
   --mint:#6be5cf; --amber:#ffc078; --rose:#ff8aa3; --violet:#d9b6ff;
-  --shadow:0 12px 38px rgba(8,4,18,.44);
+  --rp0:#88b2ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff88a6; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
+  --shadow:0 10px 40px rgba(8,4,18,.44);
   --blob1:rgba(183,148,255,.21); --blob2:rgba(255,192,120,.12); --blob3:rgba(255,138,163,.13);
   --panel:#171324; --rail:#1e1930; --card:rgba(255,245,255,.05);
   color-scheme:dark;
@@ -70,6 +78,8 @@
   --text:#f7f9ff; --muted:#b5bfd4; --faint:#8f9bb3;
   --accent:#82a8ff; --accent-ink:#040b1f;
   --mint:#5ef0d8; --amber:#ffc275; --rose:#ff859b; --violet:#ccaaff;
+  --rp0:#88b2ff; --rp1:#4fe3c8; --rp2:#ffb86b; --rp3:#ff88a6; --rp4:#c69cff;
+  --rp5:#6ee787; --rp6:#56ccf2; --rp7:#f48fb1; --rp8:#f5d565; --rp9:#ff9671;
   --shadow:0 12px 44px rgba(0,0,0,.62);
   --blob1:rgba(130,168,255,.15); --blob2:rgba(94,240,216,.09); --blob3:rgba(204,170,255,.10);
   --panel:#060810; --rail:#0b0f1a; --card:rgba(255,255,255,.045);
@@ -82,6 +92,8 @@
   --text:#231f1a; --muted:#544b40; --faint:#675d50;
   --accent:#a64121; --accent-ink:#fffdf9;
   --mint:#126b5e; --amber:#8a4b05; --rose:#b0283d; --violet:#5f3e9e;
+  --rp0:#2649c7; --rp1:#0a6b5f; --rp2:#994c00; --rp3:#b52246; --rp4:#6536b5;
+  --rp5:#16702d; --rp6:#09678f; --rp7:#a12268; --rp8:#7d5b00; --rp9:#9c3610;
   --shadow:0 10px 30px rgba(60,46,28,.11);
   --blob1:rgba(166,65,33,.13); --blob2:rgba(18,107,94,.11); --blob3:rgba(95,62,158,.10);
   --panel:#faf7f0; --rail:#efe8da; --card:#fffdf8;
@@ -100,7 +112,11 @@ body{
   -moz-osx-font-smoothing:grayscale;
   text-rendering:optimizeLegibility;
   min-height:100vh;
+  caret-color:var(--accent);
+  scrollbar-color:var(--line-2) transparent;
+  scrollbar-width:thin;
 }
+::selection{background:color-mix(in srgb,var(--accent) 28%,transparent);color:var(--text)}
 select option,select optgroup{background:var(--bg2);color:var(--text)}
 ::placeholder{color:var(--faint);opacity:1}
 body::before{
@@ -202,7 +218,7 @@ svg.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stro
 /* App Shell */
 .shell{
   display:grid;
-  grid-template-columns:210px minmax(0,1fr);
+  grid-template-columns:var(--sbw) minmax(0,1fr);
   min-height:calc(100vh - 96px);
   max-width:1400px;
   margin:0 auto;
@@ -584,8 +600,8 @@ pre.snip{
     </details>
 
     <div class="rail-foot">
-      <div><strong>Zero backend · Auto repos</strong></div>
-      <div>Calmer grouped sidebar · 3 local git repos auto-discovered on startup · all interactions run in browser memory.</div>
+      <div><strong>Local workspace · Zero backend</strong></div>
+      <div>Grouped sidebar · 3 local git repos auto-discovered on startup · all interactions run in browser memory.</div>
     </div>
   </nav>
 
@@ -679,7 +695,7 @@ pre.snip{
       <!-- External Terminals Auto-Discovery (canned sample) -->
       <div class="glass pad" aria-labelledby="h-ext">
         <div class="view-head" style="margin-bottom:10px">
-          <strong id="h-ext">External terminals detected (3 PowerShell)</strong>
+          <strong id="h-ext">External terminals on this machine (3)</strong>
           <span class="pill vio">Auto-discovered · view-only</span>
           <span class="sp"></span>
           <span class="small muted">Read-only process discovery · zero command-line args</span>
@@ -819,16 +835,16 @@ pre.snip{
           <div class="kpi"><small>Deliverables (14d)</small><b>10</b></div>
           <div class="kpi"><small>Shipped to prod</small><b style="color:var(--mint)">5</b></div>
           <div class="kpi"><small>In dev / Pending</small><b style="color:var(--accent)">4</b></div>
-          <div class="kpi"><small>Approx. AI Build Cost</small><b style="color:var(--violet)">~$38.40</b></div>
+          <div class="kpi"><small>Approx. AI cost</small><b style="color:var(--violet)">~$38.40</b></div>
           <div class="kpi"><small>Tokens used (14d)</small><b>8.2M</b></div>
-          <div class="kpi"><small>Cache hit rate</small><b style="color:var(--mint)">72.4%</b></div>
+          <div class="kpi"><small>Cache hit %</small><b style="color:var(--mint)">72.4%</b></div>
         </div>
 
         <!-- Local Claude / AGY AI Summary (canned demo) -->
         <div class="ai-summary-box" aria-labelledby="h-aisum">
           <div class="view-head">
             <svg class="i" style="color:var(--violet)"><use href="#i-spark"/></svg>
-            <strong id="h-aisum">Local AI Executive Summary</strong>
+            <strong id="h-aisum">AI Leadership Summary</strong>
             <span class="pill">Read-only, tool-free CLI print mode</span>
             <span class="sp"></span>
             <div style="display:inline-flex;gap:4px;flex-wrap:wrap" role="group" aria-label="Local AI summary provider">
@@ -951,7 +967,7 @@ pre.snip{
     <!-- VIEW 4: MCP (READ-ONLY) -->
     <section id="view-mcp" class="view" aria-labelledby="h-mcp">
       <div class="view-head">
-        <h1 id="h-mcp">MCP Inventory</h1>
+        <h1 id="h-mcp">MCP servers</h1>
         <span class="pill vio">Read-only · never writes configs · never starts servers</span>
       </div>
 

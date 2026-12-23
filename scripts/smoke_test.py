@@ -17,7 +17,19 @@ import tempfile
 import time
 import urllib.request
 
-PATHS = ("/index.html", "/api/items", "/api/mcp", "/api/terminals/status")
+PATHS = (
+    "/index.html",
+    "/api/items",
+    "/api/live",
+    "/api/brain",
+    "/api/mcp",
+    "/api/toolbox",
+    "/api/budget",
+    "/api/sessions/outcomes",
+    "/api/insights/impact",
+    "/api/team/insights",
+    "/api/terminals/status",
+)
 
 
 def free_port():
@@ -41,8 +53,13 @@ def main(argv):
         raise SystemExit(__doc__)
     tmp = tempfile.mkdtemp(prefix="paneboard-smoke-")
     try:
-        env = dict(os.environ, PANEBOARD_DATA_DIR=tmp)
-        env.pop("PANEBOARD_PORT", None)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("PANEBOARD_", "DOCK_"))}
+        env.update(
+            PANEBOARD_DATA_DIR=tmp,
+            PANEBOARD_CONFIG=os.path.join(tmp, "missing.config.json"),
+            PANEBOARD_AUTO_REPOS="0",
+            PANEBOARD_TERMINALS="0",
+        )
         run(cmd + ["--version"], env, "--version")
         run(cmd + ["doctor"], env, "doctor")
         port = free_port()
@@ -59,6 +76,8 @@ def main(argv):
                     break
                 except Exception:  # noqa: BLE001  (not up yet)
                     time.sleep(0.25)
+            else:
+                raise SystemExit("smoke: server did not become ready within 60s on port %d" % port)
             print("start      ready in %.1fs on port %d" % (time.time() - t0, port))
             for p in PATHS:
                 try:

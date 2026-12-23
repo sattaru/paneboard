@@ -57,8 +57,8 @@ iterate and the full suite before you push.
   shut down in `tearDownClass`.
 - **Never touch live data.** Tests must use temporary files and directories
   (`tempfile.mkdtemp`) and point the app at them with environment variables
-  such as `DOCK_DATA_FILE`. Never read or write the real user data file, home
-  directory settings or real credentials.
+  such as `PANEBOARD_DATA_DIR` / `PANEBOARD_DATA_FILE`. Never read or write the
+  real user data file, home directory settings or real credentials.
 - **No network.** Use local mock servers (see `tests/mock_jira.py`).
 - Clean up in `tearDown`/`tearDownClass`, including when `setUpClass` fails.
 

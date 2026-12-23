@@ -322,10 +322,12 @@ class SessionInsights:
                 self.scanning = False
 
     def kick(self, max_age_days=None):
-        if max_age_days and max_age_days > self.want:
-            self.want = max_age_days
-        if self.scanning:
-            return
+        with self.lock:
+            if max_age_days and max_age_days > self.want:
+                self.want = max_age_days
+            if self.scanning:
+                return
+            self.scanning = True
         threading.Thread(target=self._safe_scan, daemon=True).start()
 
     def _safe_scan(self):
