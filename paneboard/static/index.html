@@ -1337,6 +1337,8 @@ a.tmi-jira-k{text-decoration:underline}
     <p class="ferr" id="pErr" role="alert" hidden></p>
     <label class="field">Status<select id="pStatus"></select></label>
     <label class="field">Due date<input type="date" id="pDue"></label>
+    <label class="field">Progress, % (optional)<input type="number" id="pProg" min="0" max="100" step="1" inputmode="numeric" placeholder="Auto, from finished tasks" aria-describedby="pProgHint"></label>
+    <p class="muted small" id="pProgHint" style="margin:-4px 0 8px">Leave empty to use finished tasks. A number from 0 to 100 replaces it.</p>
     <fieldset class="sw" id="pColor"><legend class="field">Color</legend></fieldset>
     <div class="field">
       <label for="pRepoIn">Linked repos (for Live universe buckets)</label>
@@ -1814,7 +1816,7 @@ function pbCleanCore(s){
   return s;
 }
 /*XSS-PURE-END*/
-function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];pbCleanCore(s);s.projects.forEach(p=>{if(p&&typeof p==='object')p.repos=projCleanRepos(p.repos)});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
+function normalize(s){if(s&&Array.isArray(s.tasks)&&s.ui&&typeof s.ui==='object'){if(!Array.isArray(s.projects))s.projects=[];pbCleanCore(s);s.projects.forEach(p=>{if(p&&typeof p==='object'){p.repos=projCleanRepos(p.repos);p.progress=projCleanPct(p.progress)}});s.theme=cleanTheme(s.theme);s.toolbox=tbClean(s.toolbox);s.favorites=favClean(s.favorites);s.launchGroups=lgClean(s.launchGroups);s.pinnedCommands=pcClean(s.pinnedCommands);s.outcomeTags=ocCleanTags(s.outcomeTags);migTeam(s);s.ui.usagePeriod=s.ui.usagePeriod==='month'?'month':'week';s.ui.usageLimits=usageCleanLimits(s.ui.usageLimits);if(s.ui.project&&!s.projects.some(p=>p.id===s.ui.project&&!p.archivedAt))s.ui.project='';return s}return null}
 function load(){try{const r=localStorage.getItem(KEY);if(r){const s=normalize(JSON.parse(r));if(s)return s}}catch(e){}SEEDED=true;return normalize(seed())}
 function save(){try{const j=JSON.stringify(S);if(localStorage.getItem(KEY)===j)return;localStorage.setItem(KEY,j)}catch(e){}try{syncSoon()}catch(e){}}
 function rollDay(){if(S.focus.date!==todayStr()){S.focus={date:todayStr(),minutes:0,sessions:0};save()}}
@@ -1908,7 +1910,28 @@ function weekBars(){
      return '<rect x="'+x+'" y="'+(vals[i]?y:108)+'" width="'+bw+'" height="'+(vals[i]?bh:2)+'" rx="7" fill="'+(i===6?'var(--accent)':'var(--line-2)')+'"/>'+
       '<text class="val" x="'+(x+bw/2)+'" y="'+(y-6)+'" text-anchor="middle">'+(vals[i]||'')+'</text><text x="'+(x+bw/2)+'" y="132" text-anchor="middle">'+d.l+'</text>'}).join('')+'</svg>';
 }
-function projProgress(p){const ts=S.tasks.filter(t=>t.project===p.id);const d=ts.filter(t=>t.done).length;return {total:ts.length,done:d,pct:ts.length?Math.round(d/ts.length*100):0}}
+/*PRP-PURE-START*/
+/* Project progress: a number the owner types (p.progress, 0-100) wins; otherwise finished tasks / all tasks. */
+function projCleanPct(v){if(v===''||v==null||typeof v==='boolean')return null;const n=typeof v==='number'?v:Number(String(v).trim());return Number.isFinite(n)&&n>=0&&n<=100?Math.round(n):null}
+function projPctFrom(p,tasks){
+  const ts=(tasks||[]).filter(t=>t&&p&&t.project===p.id),d=ts.filter(t=>t.done).length;
+  const auto=ts.length?Math.round(d/ts.length*100):0,manual=projCleanPct(p&&p.progress);
+  return {total:ts.length,done:d,auto,manual,pct:manual!=null?manual:auto,known:manual!=null||ts.length>0};
+}
+function projPctText(g){return g.manual!=null?g.pct+'% (set by you) · '+g.done+' of '+g.total+' tasks done':g.pct+'% complete · '+g.done+' of '+g.total+' tasks'}
+/* Active work: only sessions that are open right now (working, waiting on you, unfinished). Dormant ones never count. */
+function lvActiveWork(list){
+  let done=0,asum=0,an=0;
+  (list||[]).forEach(s=>{
+    const p=typeof s.progress==='number'?Math.max(0,Math.min(100,s.progress)):(s.status==='dormant'?100:50);
+    if(p>=85||s.status==='dormant')done++;
+    if(s.status==='working'||s.status==='needs_you'||s.status==='unfinished'){asum+=p;an++}
+  });
+  return {act:an?Math.round(asum/an):null,actN:an,doneN:done};
+}
+function lvActiveText(act,n){return 'Active work '+act+'% · '+n+' open session'+(n===1?'':'s')}
+/*PRP-PURE-END*/
+function projProgress(p){return projPctFrom(p,S.tasks)}
 
 function vHome(){
   const st=stats(),now=new Date();
@@ -2246,7 +2269,7 @@ function vProjects(){
    const repoHtml=pjRepoHtml(p,repos);
    return '<section class="card" aria-label="'+esc(p.name)+'"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i>'+esc(p.name)+'<span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
    '<div class="bar" role="progressbar" aria-label="'+esc(p.name)+' progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div>'+
-   '<p class="muted small" style="margin:10px 0 8px">'+g.pct+'% complete · '+g.done+' of '+g.total+' tasks'+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
+   '<p class="muted small" style="margin:10px 0 8px">'+projPctText(g)+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
    repoHtml+
    '<div class="frow" style="margin:0"><button class="btn sm primary" data-act="pjOpen" data-id="'+esc(p.id)+'">Open</button><button class="btn sm" data-act="openProj" data-id="'+esc(p.id)+'">View tasks</button><button class="btn sm" data-act="pin" data-id="'+esc(p.id)+'" aria-pressed="'+!!p.pinned+'">'+ic('pin')+(p.pinned?'Pinned':'Pin')+'</button>'+
    '<button class="btn sm ib" data-act="editProj" data-id="'+esc(p.id)+'" aria-label="Edit project '+esc(p.name)+'">'+ic('edit')+'</button><button class="btn sm ib" data-act="archive" data-id="'+esc(p.id)+'" data-fk="ar'+esc(p.id)+'" aria-label="Archive project '+esc(p.name)+'" title="Archive">'+ic('archive')+'</button>'+del+'</div></section>'}).join('')+'</div>';
@@ -2281,7 +2304,7 @@ function pjSummary(p){
   else if(!b.open)fl='Every task is done.';
   else if(!fc)fl='Not enough data yet. Finish a few tasks and a date appears here.';
   else{fl='At this pace the open tasks finish around <b>'+esc(pbDate(fc))+'</b>.';if(p.due&&fc>p.due)fl+=' That is after the due date ('+esc(pbDate(p.due))+').'}
-  return '<section class="card pb-sum" aria-label="Project summary"><h2>Summary<span class="sub">'+b.pct+'% done</span></h2>'+
+  return '<section class="card pb-sum" aria-label="Project summary"><h2>Summary<span class="sub">'+(projCleanPct(p.progress)!=null?projCleanPct(p.progress)+'% done · set by you':b.pct+'% done')+'</span></h2>'+
    '<div class="pb-seg" role="img" aria-label="'+PB_STATUSES.map(s=>PB_LABELS[s]+' '+b.counts[s]).join(', ')+'">'+seg+'</div>'+
    '<ul class="pb-leg">'+legend+'</ul>'+
    '<p class="small'+(b.overdue?' pb-over':' muted')+'" style="margin:10px 0 0">'+(b.overdue?b.overdue+' overdue task'+(b.overdue===1?'':'s'):'Nothing overdue')+'</p>'+
@@ -6154,7 +6177,7 @@ function openProjDlg(id,focusRepos){
   const sts=PSTAT.slice();if(p&&p.status&&sts.indexOf(p.status)<0)sts.push(p.status);
   $('#pStatus').innerHTML=sts.map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
   $('#pStatus').value=p?(p.status||'Planning'):'Planning';
-  $('#pName').value=p?p.name:'';$('#pDue').value=p&&p.due||'';
+  $('#pName').value=p?p.name:'';$('#pDue').value=p&&p.due||'';$('#pProg').value=p&&projCleanPct(p.progress)!=null?projCleanPct(p.progress):'';
   const used=S.projects.map(x=>x.color),cur=p?p.color:(PCOL.find(c=>used.indexOf(c[0])<0)||PCOL[0])[0];
   const cols=PCOL.slice();if(p&&!cols.some(c=>c[0]===p.color))cols.push([p.color,'Current']);
   $('#pColor').innerHTML='<legend class="field">Color</legend>'+cols.map(c=>'<label><input type="radio" name="pcol" value="'+esc(c[0])+'" aria-label="'+c[1]+'"'+(c[0]===cur?' checked':'')+'><span style="--c:'+esc(c[0])+'"></span></label>').join('');
@@ -6175,7 +6198,9 @@ $('#projForm').addEventListener('submit',e=>{
   if(name.length>60){perr('Use 60 characters or fewer.');$('#pName').focus();return}
   {const dup=S.projects.find(p=>p.id!==projEditId&&p.name.trim().toLowerCase()===name.toLowerCase());if(dup){perr(dup.archivedAt?'A project named "'+name+'" is archived. Restore it or choose another name.':'A project named "'+name+'" already exists.');$('#pName').focus();return}}
   projAddDraftInput();
-  const c=$('#pColor input:checked'),vals={name,status:$('#pStatus').value,due:$('#pDue').value||null,color:c?c.value:PCOL[0][0],repos:projCleanRepos(projDraftRepos)};
+  const progRaw=$('#pProg').value.trim(),prog=projCleanPct(progRaw);
+  if(progRaw!==''&&prog==null){perr('Progress must be a number from 0 to 100, or empty.');$('#pProg').focus();return}
+  const c=$('#pColor input:checked'),vals={name,status:$('#pStatus').value,due:$('#pDue').value||null,progress:prog,color:c?c.value:PCOL[0][0],repos:projCleanRepos(projDraftRepos)};
   if(projEditId){Object.assign(S.projects.find(p=>p.id===projEditId),vals);toast('Project updated')}
   else{S.projects.push(Object.assign({id:'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),pinned:false},vals));toast('Project added')}
   save();$('#projDlg').close();render();
@@ -6223,7 +6248,7 @@ function vArchived(){
      :'<button class="btn sm danger" data-act="adAsk" data-id="'+esc(p.id)+'" data-fk="aa'+esc(p.id)+'" aria-label="Delete project '+esc(p.name)+' permanently">'+ic('trash')+'Delete permanently</button>';
     return '<section class="card" aria-label="'+esc(p.name)+' (archived)"><h2><i class="dot" style="--c:'+esc(p.color)+'"></i><span style="min-width:0;overflow-wrap:anywhere">'+esc(p.name)+'</span><span class="sub"><span class="status" style="--c:'+(SCOL[st]||'var(--muted)')+'">'+esc(st)+'</span></span></h2>'+
      '<div class="bar" role="progressbar" aria-label="'+esc(p.name)+' final progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+g.pct+'"><i style="width:'+g.pct+'%;--c:'+esc(p.color)+'"></i></div>'+
-     '<p class="muted small" style="margin:10px 0 4px">'+g.pct+'% complete · '+g.done+' of '+g.total+' tasks'+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
+     '<p class="muted small" style="margin:10px 0 4px">'+projPctText(g)+(p.due?' · due '+esc(parse(p.due).toLocaleDateString([],{month:'short',day:'numeric'})):'')+'</p>'+
      '<p class="muted small" style="margin:0 0 12px">Archived on '+esc(archDate(p.archivedAt))+'</p>'+
      '<button class="btn sm" data-act="archToggle" data-id="'+esc(p.id)+'" data-fk="at'+esc(p.id)+'" aria-expanded="'+open+'" aria-controls="al'+esc(p.id)+'">'+(open?'Hide':'Show')+' tasks ('+tasks.length+')</button>'+
      (open?'<ul class="list" id="al'+esc(p.id)+'" aria-label="Tasks in '+esc(p.name)+', read only" style="margin-top:10px">'+(tasks.map(t=>'<li class="row'+(t.done?' done':'')+'" style="flex-wrap:wrap"><div class="t"><b style="white-space:normal;overflow-wrap:anywhere">'+esc(t.title)+'</b><span>'+(t.done?'Done':'Open')+' · '+cap(t.priority)+' · '+(t.due?esc(parse(t.due).toLocaleDateString([],{month:'short',day:'numeric'})):'No date')+'</span></div></li>').join('')||'<li class="empty">No tasks.</li>')+'</ul>':'')+
@@ -8674,21 +8699,14 @@ function lvRepoMatchesProj(repoName,projId){
 function lvHasProjectLinks(){return liveProjects().some(p=>Array.isArray(p.repos)&&p.repos.length>0)}
 function lvAllRepos(){
   const m=new Map(),projs=liveProjects();
-  const get=name=>{let r=m.get(name);if(!r){const pr=name==='local terminals'?null:projForRepo(projs,name);m.set(name,r={name,repoId:'',proj:pr,list:[],terms:[],git:null,calls:0,tokens:0,working:0,need:0,unfin:0,pct:null,doneN:0,local:name==='local terminals',col:lvRepoCol(name,name==='local terminals')})}return r};
+  const get=name=>{let r=m.get(name);if(!r){const pr=name==='local terminals'?null:projForRepo(projs,name);m.set(name,r={name,repoId:'',proj:pr,list:[],terms:[],git:null,calls:0,tokens:0,working:0,need:0,unfin:0,pct:null,pctSrc:'',act:null,actN:0,doneN:0,local:name==='local terminals',col:lvRepoCol(name,name==='local terminals')})}return r};
   lvVisSessions().forEach(s=>{const r=get(s.repo);if(s.repoId&&!r.repoId)r.repoId=s.repoId;r.list.push(s);r.calls+=s.calls;r.tokens+=s.tokens;if(s.status==='working')r.working++;if(s.status==='needs_you')r.need++;if(s.status==='unfinished')r.unfin++});
   lvVisTerminals().forEach(t=>{const r=get(t.repo||'local terminals');r.terms.push(t);if(t.status==='working')r.working++;if(t.status==='needs_you')r.need++;if(t.status==='unfinished')r.unfin++});
   ((LV.d&&LV.d.repos)||[]).forEach(g=>{if(!g||!g.name||lvIsRepoHidden(g.name))return;const r=get(g.name);r.git=g});
   m.forEach(r=>{
-    if(!r.local&&r.list.length){
-      let sum=0,done=0;
-      r.list.forEach(s=>{
-        const p=typeof s.progress==='number'?Math.max(0,Math.min(100,s.progress)):(s.status==='dormant'?100:50);
-        sum+=p;
-        if(p>=85||s.status==='dormant')done++;
-      });
-      r.pct=Math.round(sum/r.list.length);
-      r.doneN=done;
-    }
+    if(!r.local&&r.list.length){const w=lvActiveWork(r.list);r.act=w.act;r.actN=w.actN;r.doneN=w.doneN}
+    /* pct is the PROJECT's progress (typed by the owner, else from its tasks); act is the open work in this repo */
+    if(r.proj&&!r.local){const g=projProgress(r.proj);if(g.known){r.pct=g.pct;r.pctSrc=g.manual!=null?'manual':'tasks'}}
   });
   return Array.from(m.values()).sort((a,b)=>(b.need+b.unfin+b.working+(b.git&&b.git.committingNow?1:0))-(a.need+a.unfin+a.working+(a.git&&a.git.committingNow?1:0))||(b.proj?1:0)-(a.proj?1:0)||(b.terms.length?1:0)-(a.terms.length?1:0)||a.name.localeCompare(b.name)).slice(0,120);
 }
@@ -8761,8 +8779,10 @@ function lvProjectBuckets(repos){
   const repoActive=lvRepoRecent;
   const finish=b=>{
     b.active=b.repos.some(repoActive);
-    const withPct=b.repos.filter(r=>typeof r.pct==='number');
-    if(withPct.length)b.pct=Math.round(withPct.reduce((a,r)=>a+r.pct,0)/withPct.length);
+    const pr=b.isUnassigned?null:projs.find(x=>x.id===b.id),g=pr?projProgress(pr):null;
+    if(g&&g.known){b.pct=g.pct;b.pctSrc=g.manual!=null?'manual':'tasks'}
+    let as=0,an=0;b.repos.forEach(r=>{if(r.actN){as+=r.act*r.actN;an+=r.actN}});
+    b.actN=an;b.act=an?Math.round(as/an):null;
     return b;
   };
   const out=Array.from(byId.values()).map(finish);
@@ -8775,6 +8795,9 @@ function lvHasNeeds(){
   const ss=lvScopedSessions(),ts=lvScopedTerminals();
   return ss.some(s=>s.status==='needs_you')||ts.some(t=>t.kind!=='external'&&t.status==='needs_you');
 }
+function lvBucketTip(b){
+  return (typeof b.pct==='number'?'Project progress '+b.pct+'% ('+(b.pctSrc==='manual'?'set by you':'from finished tasks')+'). ':(b.isUnassigned?'These repos are not linked to a project, so there is no project progress. Link them on the Projects page. ':'No project progress yet: add tasks or set a number when editing the project. '))+(typeof b.act==='number'?lvActiveText(b.act,b.actN)+'.':'No session is open right now.');
+}
 function lvBucketsHtml(){
   if(!lvHasProjectLinks())return '';
   const all=lvAllRepos(),buckets=lvProjectBuckets(all);
@@ -8782,8 +8805,8 @@ function lvBucketsHtml(){
   if(LV.proj&&!buckets.some(b=>b.id===LV.proj))LV.proj='';
   const allBtn='<button type="button" class="lv-bucket" data-lv="proj" data-id="" aria-pressed="'+(!LV.proj)+'" style="--c:var(--lv-accent)"><i aria-hidden="true"></i>All projects<em>'+all.length+'</em></button>';
   const btns=buckets.map(b=>{
-    const meta=b.repos.length+(typeof b.pct==='number'?' · '+b.pct+'%':'');
-    return '<button type="button" class="lv-bucket" data-lv="proj" data-id="'+esc(b.id)+'" aria-pressed="'+(LV.proj===b.id)+'" style="--c:'+esc(b.color)+'"><i aria-hidden="true"></i>'+esc(b.name)+'<em>'+esc(meta)+'</em></button>';
+    const meta=b.repos.length+(typeof b.pct==='number'?' · '+b.pct+'%':'')+(typeof b.act==='number'?' · active '+b.act+'%':'');
+    return '<button type="button" class="lv-bucket" data-lv="proj" data-id="'+esc(b.id)+'" aria-pressed="'+(LV.proj===b.id)+'" style="--c:'+esc(b.color)+'" title="'+esc(lvBucketTip(b))+'"><i aria-hidden="true"></i>'+esc(b.name)+'<em>'+esc(meta)+'</em></button>';
   }).join('');
   return allBtn+btns+'<a class="lv-bucket-link" href="#/projects">+ Assign repos</a>';
 }
@@ -9051,7 +9074,8 @@ function lvSideDetails(){
       const hub=lvAllRepos().find(r=>r.name===LV.repo);
       const rid=hub?lvRepoIdFor({repo:hub.name,repoId:hub.repoId}):'';
       const hubCol=lvRepoCol(LV.repo,LV.repo==='local terminals');
-      const hubPct=(hub&&typeof hub.pct==='number')?'<div class="lv-pct" style="--c:'+hubCol+'"><span>'+hub.pct+'% total work · '+hub.doneN+'/'+hub.list.length+' ready</span><span class="lv-bar"><i style="width:'+hub.pct+'%"></i></span></div>':'';
+      const hubBar=(txt,v)=>'<div class="lv-pct" style="--c:'+hubCol+'"><span>'+txt+'</span><span class="lv-bar"><i style="width:'+v+'%"></i></span></div>';
+      const hubPct=hub?((typeof hub.pct==='number'?hubBar('Project '+hub.pct+'% · '+(hub.pctSrc==='manual'?'set by you':'from finished tasks'),hub.pct):'')+(typeof hub.act==='number'?hubBar(lvActiveText(hub.act,hub.actN),hub.act):'')):'';
       const isLocal=LV.repo==='local terminals'||!!(hub&&hub.local);
       const actProjs=liveProjects();
       const curPid=hub&&hub.proj?hub.proj.id:'';
@@ -9102,9 +9126,10 @@ function lvRepoCardHtml(r){
     r.terms.length?(r.terms.length+(r.terms.length===1?' terminal':' terminals')+(r.working?' · '+r.working+' active':'')):
     r.list.length?(r.need+r.unfin?((r.need+r.unfin)+' to resume · '+r.list.length+' sess'):(r.calls+'/min · '+lvNum(r.tokens)+' tok · '+r.working+' working')):
     (gitSub||'Tracked repo');
-  const pctBadge=typeof r.pct==='number'?'<em>'+r.pct+'%</em>':'';
+  const subFull=sub+(typeof r.act==='number'?' · active '+r.act+'%':'');
+  const pctBadge=typeof r.pct==='number'?'<em title="Project progress '+r.pct+'% ('+(r.pctSrc==='manual'?'set by you':'from finished tasks')+')">'+r.pct+'%</em>':'';
   const pctBar=typeof r.pct==='number'?'<span class="lv-card-bar" aria-hidden="true"><i style="width:'+r.pct+'%"></i></span>':'';
-  return '<div class="lv-card-w'+(LV.repo===r.name?' act':'')+'" style="--rc:'+r.col+'"><button type="button" class="lv-card" data-lv="r" data-id="'+esc(r.name)+'" aria-pressed="'+(LV.repo===r.name)+'"><b><i aria-hidden="true"></i>'+esc(r.name)+pctBadge+'</b><span>'+esc(sub)+'</span>'+pctBar+'</button>'+
+  return '<div class="lv-card-w'+(LV.repo===r.name?' act':'')+'" style="--rc:'+r.col+'"><button type="button" class="lv-card" data-lv="r" data-id="'+esc(r.name)+'" aria-pressed="'+(LV.repo===r.name)+'"><b><i aria-hidden="true"></i>'+esc(r.name)+pctBadge+'</b><span>'+esc(subFull)+'</span>'+pctBar+'</button>'+
     '<button type="button" class="lv-card-x" data-lv="hideRepo" data-id="'+esc(r.name)+'" title="Mute / remove '+esc(r.name)+' planet from Live view" aria-label="Hide '+esc(r.name)+' planet from Live view">&times;</button></div>';
 }
 function lvCards(){
@@ -9114,7 +9139,7 @@ function lvCards(){
   if(hasLinks&&!LV.proj){
     const buckets=lvProjectBuckets(repos).filter(b=>b.repos.length>0);
     if(buckets.length){
-      return buckets.map(b=>'<div class="lv-bgrp" style="--bc:'+esc(b.color)+'"><div class="lv-bgrp-h"><i aria-hidden="true"></i><b>'+esc(b.name)+'</b><span>'+b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'% avg':'')+'</span><button type="button" class="btn sm" data-lv="proj" data-id="'+esc(b.id)+'">Focus bucket</button></div><div class="lv-bgrp-cards">'+b.repos.map(lvRepoCardHtml).join('')+'</div></div>').join('')+mutedBtn;
+      return buckets.map(b=>'<div class="lv-bgrp" style="--bc:'+esc(b.color)+'"><div class="lv-bgrp-h"><i aria-hidden="true"></i><b>'+esc(b.name)+'</b><span>'+b.repos.length+' repo'+(b.repos.length===1?'':'s')+(typeof b.pct==='number'?' · '+b.pct+'%':'')+(typeof b.act==='number'?' · active '+b.act+'%':'')+'</span><button type="button" class="btn sm" data-lv="proj" data-id="'+esc(b.id)+'">Focus bucket</button></div><div class="lv-bgrp-cards">'+b.repos.map(lvRepoCardHtml).join('')+'</div></div>').join('')+mutedBtn;
     }
   }
   const cards=repos.map(lvRepoCardHtml).join('');
@@ -10219,7 +10244,7 @@ function lvDraw(t){
     const gZoom=gInfo?((gInfo.folder?gInfo.folder+'/':'')+gInfo.branch+(gInfo.lastAuthor?' · '+gInfo.lastAuthor:'')+(gInfo.lastSubject?': '+gInfo.lastSubject.slice(0,36):'')):'';
     const sub2=detail&&!narrow&&!r.local?(gZoom||(r.list.length+' sess'+(r.terms.length?' · '+r.terms.length+' term':'')+(r.repoId?' · resumable':''))):'';
     /* quiet repos lose their label while something is hot; zoom in to read them */
-    if(!(hot.length&&heat==='rest'&&!detail&&LV.repo!==r.name))hubLabels.push({sx:hs.x,sy:hs.y+25*Math.max(.85,rsc)*Math.min(1.3,Z),ax:hs.x,ay:hs.y,title:r.name.toUpperCase().slice(0,narrow?13:20),pct:r.pct,sub:narrow?sub.replace(' to resume',' left'):sub,sub2,col:hubCol,alpha:rDim?.32:1});
+    if(!(hot.length&&heat==='rest'&&!detail&&LV.repo!==r.name))hubLabels.push({sx:hs.x,sy:hs.y+25*Math.max(.85,rsc)*Math.min(1.3,Z),ax:hs.x,ay:hs.y,title:r.name.toUpperCase().slice(0,narrow?13:20),pct:r.pct,sub:narrow?sub.replace(' to resume',' left'):(typeof r.act==='number'?sub+' · active '+r.act+'%':sub),sub2,col:hubCol,alpha:rDim?.32:1});
     const nodes=r.list.slice(0,8).map(s=>({kind:'s',v:s})).concat(r.terms.slice(0,8).map(tm=>({kind:'t',v:tm})));
     const termSeen=new Set();
     nodes.forEach((node,j)=>{

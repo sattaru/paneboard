@@ -235,7 +235,7 @@ class LiveUiStaticTest(unittest.TestCase):
                     'data-lv="hideSess"', 'data-lv="restoreAll"', "Mute planet",
                     "function lvAskBox(", "Needs your answer",
                     "const LV_THEMES={", "function lvTheme()", "lv-card-bar",
-                    "total work"):
+                    "Project '+hub.pct+'%", "lvActiveText(hub.act,hub.actN)"):
             self.assertIn(tok, self.html, tok)
 
     def test_extract_questions_and_suggestions(self):
