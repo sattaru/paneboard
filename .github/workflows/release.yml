@@ -144,7 +144,7 @@ jobs:
       TARGET_SHA: ${{ github.sha }}
     steps:
       # Pinned to major tags; pin to full 40-char commit SHAs before release (requires GitHub network lookup).
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
           merge-multiple: true
