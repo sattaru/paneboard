@@ -77,6 +77,18 @@ class LiveFeedTest(unittest.TestCase):
         self.assertEqual((terms["ext-4552"]["kind"], terms["ext-4552"]["procKind"], terms["ext-4552"]["repo"]), ("external", "agent", "local terminals"))
         self.assertEqual((terms["ext-7516"]["status"], terms["ext-7516"]["age"]), ("external", 300))
 
+    def test_external_terminal_joins_the_repo_it_works_in(self):
+        external = [
+            {"pid": 11, "name": "claude", "label": "Claude Code", "kind": "agent", "ageSecs": 5, "workRepo": "alpha-repo"},
+            {"pid": 12, "name": "powershell", "label": "PowerShell", "kind": "shell", "ageSecs": 5, "workRepo": ""},
+        ]
+        with tempfile.TemporaryDirectory() as root:
+            feed = live.LiveFeed(root, list, lambda s, n: str(s)[:n], lambda: [], lambda: external)
+            d = feed.snapshot(time.time())
+        terms = {t["id"]: t for t in d["terminals"]}
+        self.assertEqual(terms["ext-11"]["repo"], "alpha-repo")
+        self.assertEqual(terms["ext-12"]["repo"], "local terminals")
+
     def test_terminal_errors_are_counted_not_fatal(self):
         def boom():
             raise RuntimeError("boom")

@@ -2318,7 +2318,7 @@ class LiveFeed:
                         "adapter": self.safe_text(e.get("name") or "", 40),
                         "label": self.safe_text(e.get("label") or e.get("name") or "Terminal", 60),
                         "procKind": self.safe_text(e.get("kind") or "shell", 20),
-                        "repo": "local terminals",
+                        "repo": work_repo or guess or "local terminals",
                         "status": "external",
                         "rawStatus": "external",
                         "age": int(max(0, age_s)) if isinstance(age_s, (int, float)) else 0,
