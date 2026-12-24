@@ -114,8 +114,10 @@ class GitUtilTests(unittest.TestCase):
         self.assertEqual(git_util.discover_child_repos(parent, max_scan=10, max_results=1), [r1])
 
         now = time.time()
-        os.utime(os.path.join(r1, ".git"), (now - 100, now - 100))
-        os.utime(os.path.join(r2, ".git"), (now, now))
+        # pin every stat the recency score reads, so a coarse folder timestamp cannot tip the order
+        for d, t in ((r1, now - 100), (r2, now)):
+            os.utime(os.path.join(d, ".git"), (t, t))
+            os.utime(d, (t, t))
 
         selected = git_util.select_active_repos(
             [r1, r2, r2, plain],
