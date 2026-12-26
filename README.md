@@ -1,6 +1,15 @@
-# Paneboard
+# Worktavo
 
-Paneboard is an open-source, local-first dashboard and CLI command center for developers, engineering managers, and TPMs on **Windows and macOS/Linux**. One page brings together your tasks (**Owner Review Queue** for Jira + ad-hoc sessions), **Team & TPM Insights** (team tasks, Jira-to-commit linkage, and cross-repo delivery tracking), calendar, open work, Claude Code and Antigravity (`agy`) activity, **Leadership Wins & Delivered Value**, **Session Outcomes Tracking**, and optional managed terminals. It runs as a small Python server on your own machine, uses only the Python standard library (with optional `pywinpty` on Windows for full ConPTY terminals), and has no build step and no telemetry. On startup, Paneboard automatically discovers accessible local git repositories so core views work out of the box without editing JSON; optional sources (Obsidian, Jira, calendars) stay off until you configure them.
+**One workspace. Everything coordinated.**
+
+## TAVO — Tasks, Agents, Visibility, Orchestration
+
+- **T** — Tasks and projects
+- **A** — AI agents and automation
+- **V** — Visibility through dashboards and analytics
+- **O** — Orchestration across tools and teams
+
+Worktavo (formerly Paneboard) is an open-source, local-first dashboard and CLI command center for developers, engineering managers, and TPMs on **Windows and macOS/Linux**. One page brings together your tasks (**Owner Review Queue** for Jira + ad-hoc sessions), **Team & TPM Insights** (team tasks, Jira-to-commit linkage, and cross-repo delivery tracking), calendar, open work, Claude Code and Antigravity (`agy`) activity, **Leadership Wins & Delivered Value**, **Session Outcomes Tracking**, and optional managed terminals. It runs as a small Python server on your own machine, uses only the Python standard library (with optional `pywinpty` on Windows for full ConPTY terminals), and has no build step and no telemetry. On startup, Paneboard automatically discovers accessible local git repositories so core views work out of the box without editing JSON; optional sources (Obsidian, Jira, calendars) stay off until you configure them.
 
 - **Try it in your browser (zero backend, canned data):** [Interactive Static Demo](docs/demo/index.html)
 - **Architecture, specs & build status:** [Product Storyboard](docs/storyboard/index.html)
